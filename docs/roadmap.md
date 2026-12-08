@@ -565,3 +565,13 @@ exige la versión fijada de Playwright. Corregido, con tests en `tests/test_fres
 3. Antes de correr A3 falta validar y congelar el gold set: ninguna casilla de
    `validacion.md` está marcada. También hay que decidir si se puntúan todas las afirmaciones
    (regla 3.1) o una muestra fija por respuesta.
+
+## Prueba con usuario simulado (2026-12-08)
+
+`scripts/simulate_user.py` corre una prueba de punta a punta sin una persona: una sesión de
+Claude Code hace de tesista (sin herramientas, solo escribe mensajes) y otra opera EZ siguiendo
+`AGENTS.md`. El script pasa los mensajes y registra por turno tiempo, tokens y costo en
+`transcript.jsonl` y `summary.json`. No juzga citas: la tesista pide `--verify` antes de terminar.
+Dueño: **usuario** para correrla (necesita el login de NotebookLM y la cuenta de Claude Code);
+**código** para el script y sus pruebas. Es la línea base para medir tiempo, tokens y fallos
+antes de priorizar arreglos.

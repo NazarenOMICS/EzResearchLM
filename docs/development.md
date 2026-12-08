@@ -52,6 +52,7 @@ Before committing edits to long-lived Markdown or index files:
 | Tests | `tests/`, `packages/paper_search/tests/` |
 | Claude Desktop extension | `desktop/` |
 | Benchmark and gold set | `gold_set_benchmark/` |
+| Simulated end-to-end test (student agent and operator agent) | `scripts/simulate_user.py` |
 | Plan in force | `docs/roadmap.md` |
 
 Runs live outside the repository, in `~/.ezresearch/runs` by default (`EZRESEARCH_RUNS_ROOT`
