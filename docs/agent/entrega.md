@@ -35,11 +35,21 @@ por separado el juicio que una persona hizo al leer el PDF.
 ## Verificar antes de redactar
 
 `ez continue <corrida> --verify` le pregunta a NotebookLM si las fuentes respaldan las 10
-afirmaciones centrales; `--verify qa1-2,qa3-1` verifica las elegidas (unas 2 consultas por
-cada 10). Es automático: no leas ni revises a mano la QA. La entrega verificada reemplaza
+afirmaciones centrales, que es una **selección parcial** por respaldo, no lo que pidió la
+persona; `--verify qa1-2,qa3-1` verifica las elegidas y `--verify qa2,qa3` verifica todas las
+afirmaciones de esas preguntas del plan, que es lo que pide quien dice «los puntos 2 y 3»
+(unas 2 consultas por cada 10). No abras otra corrida para verificar otra parte de la misma
+entrega. Es automático: no leas ni revises a mano la QA. La entrega verificada reemplaza
 `answer.json` y `report.md`; la directa queda en `direct/`. Las afirmaciones sin respaldo
 quedan retenidas con su motivo y no arrastran a las demás. El respaldo automatizado no
 equivale a una revisión científica humana.
+
+El resultado trae `verification`: `mode` (`verified` o `direct`), `audited`, `not_audited`,
+`supported`, `withheld` (con id, marcador, motivo y veredicto) y `must_tell`. **Dile a la
+persona lo que dice `must_tell`, tal cual y antes de cualquier síntesis**, y nombra cada
+afirmación retenida o parcial con su marcador. Nunca presentes como confirmada una afirmación
+retenida, ni digas que ninguna quedó sin respaldo cuando `withheld` no está vacío, ni des por
+verificadas las `not_audited`.
 
 ## Redactar
 

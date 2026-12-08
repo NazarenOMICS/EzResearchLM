@@ -605,3 +605,27 @@ Cambios, dueño **código**:
 
 Los umbrales de `corpus_fit` son un primer corte sobre las medidas del 2026-12-08. Calibrarlos
 contra un corpus real con `puntuar_recall.py` es dueño **usuario** y está pendiente.
+
+## Informe fiel de la verificación (2026-12-08)
+
+La corrida del 2026-12-08 mostró el fallo que más daño hace: los datos estaban en los archivos
+y la persona oyó lo contrario. La primera verificación auditó 8 de 120 afirmaciones, dos
+volvieron sin respaldo pleno, el operador presentó una como confirmada y no mencionó las 112
+sin auditar; en otra parte dijo «14 fuentes cargadas» cuando los archivos registran 18.
+
+Cambios, dueño **código**:
+
+1. El estado que devuelve `ez continue` trae `verification`: `mode`, `audited`, `not_audited`,
+   `supported`, `withheld` (id, marcador, motivo, veredicto) y `must_tell`, la frase que el
+   operador tiene que decir. Cuando hay retenidas o afirmaciones sin auditar, `next_action`
+   empieza por esa frase, porque es lo que el operador lee primero.
+2. `--verify` acepta ids de pregunta del plan (`--verify qa2,qa3`), además de ids de
+   afirmación, y su ayuda dice que sin argumento la selección es parcial y por respaldo. Así
+   verificar dos secciones de una entrega no obliga a abrir otra corrida.
+3. Regla nueva en `OPERATOR_REMINDER` y en `docs/agent/entrega.md`: decir `must_tell` tal cual
+   antes de cualquier síntesis, nombrar cada retenida con su marcador, y no dar por verificadas
+   las no auditadas.
+4. `scripts/check_report.py` compara lo que el operador dijo, en el transcripto del arnés, con
+   los archivos de la corrida: retenidas no informadas, respaldo total afirmado con retenidas,
+   afirmaciones sin auditar no informadas, recuento de fuentes que no coincide y marcadores
+   inexistentes. Las cuatro discrepancias de aquella corrida son casos de prueba.

@@ -1,0 +1,111 @@
+"""What the verification checked must reach the person, and verifying must follow what they asked."""
+import json
+from pathlib import Path
+import tempfile
+import types
+import unittest
+
+from ez.deliver import verification_summary
+from ez.engine import Engine
+
+VERIFIED = 'mechanical_traceability_and_notebooklm_support'
+
+
+def answer(kind=VERIFIED, claims=3, withheld=()):
+    return {'audit_kind': kind, 'claims': [{'id': f'qa1-{i}', 'marker': f'[EZ:qa1-{i}]'} for i in range(claims)],
+            'withheld_claims': [dict(w, marker='[EZ:' + w['id'] + ']') for w in withheld]}
+
+
+class VerificationSummaryTests(unittest.TestCase):
+    def test_a_direct_delivery_never_reads_as_verified(self):
+        summary = verification_summary(answer(kind='notebooklm_native_citations'))
+        self.assertEqual((summary['mode'], summary['audited']), ('direct', 0))
+        self.assertIn('Ninguna afirmación pasó verificación automática', summary['must_tell'])
+
+    def test_the_claims_left_unchecked_are_counted_against_the_whole_delivery(self):
+        # 2026-12-08: 8 of 120 claims were audited and the person was told nothing about the other 112.
+        summary = verification_summary(answer(claims=8), direct_total=120)
+        self.assertEqual((summary['audited'], summary['not_audited']), (8, 112))
+        self.assertIn('Se verificaron 8 afirmaciones de 120.', summary['must_tell'])
+        self.assertIn('Las 112 restantes no se verificaron', summary['must_tell'])
+
+    def test_a_withheld_claim_is_named_with_its_marker_and_cannot_be_cited(self):
+        summary = verification_summary(answer(claims=2, withheld=[
+            {'id': 'qa2-23', 'reason': 'verdict_unsupported', 'verification': {'verdict': 'unsupported'}}]))
+        self.assertEqual(summary['withheld'], [{'id': 'qa2-23', 'marker': '[EZ:qa2-23]', 'reason': 'verdict_unsupported',
+                                                'verdict': 'unsupported'}])
+        self.assertIn('1 no quedaron respaldadas y no se pueden citar: [EZ:qa2-23].', summary['must_tell'])
+
+    def test_a_clean_verification_says_so_instead_of_staying_silent(self):
+        summary = verification_summary(answer(claims=4), direct_total=4)
+        self.assertEqual(summary['not_audited'], 0)
+        self.assertIn('Ninguna de las verificadas quedó sin respaldo.', summary['must_tell'])
+
+
+class PublishedStateTests(unittest.TestCase):
+    def publish(self, report, direct_total=None):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            if direct_total is not None:
+                (folder / 'direct').mkdir()
+                (folder / 'direct' / 'answer.json').write_text(
+                    json.dumps({'claims': [{'id': str(i)} for i in range(direct_total)]}), encoding='utf-8')
+            engine = types.SimpleNamespace(folder=folder, state={}, store=None)
+            captured = {}
+            engine.publish = types.MethodType(Engine.publish.__wrapped__ if hasattr(Engine.publish, '__wrapped__')
+                                              else Engine.publish, engine)
+            engine.store = types.SimpleNamespace(commit=lambda *a, **k: captured.setdefault('committed', True))
+            engine.checkpoint = lambda **k: None
+            try:
+                engine.publish(report, report['claims'], {'answer': {'status': 'partial'}}, None, 'Guardado.')
+            except (OSError, KeyError, AttributeError, TypeError):
+                pass  # publish also writes the report; the state it set is what this test reads
+            return engine.state
+
+    def test_what_the_operator_must_say_goes_first_in_next_action(self):
+        report = answer(claims=8, withheld=[{'id': 'qa2-23', 'reason': 'verdict_unsupported', 'verification': {}}])
+        state = self.publish(report, direct_total=120)
+        # 8 supported and 1 withheld make 9 reviewed, so 111 of the delivery stayed unchecked.
+        self.assertEqual((state['verification']['audited'], state['verification']['not_audited']), (9, 111))
+        self.assertTrue(state['next_action'].startswith('Dile esto a la persona antes de resumir:'))
+        self.assertIn('[EZ:qa2-23]', state['next_action'])
+
+    def test_a_complete_clean_verification_does_not_shout(self):
+        state = self.publish(answer(claims=3), direct_total=3)
+        self.assertEqual(state['verification']['withheld'], [])
+        self.assertFalse(state['next_action'].startswith('Dile esto'))
+
+
+class VerifyByQuestionTests(unittest.TestCase):
+    """`--verify qa2` is how a person asks for «los puntos 2 y 3»."""
+    def review(self, ids):
+        claims = [{'id': 'qa1-1', 'text': 'a', 'question_id': 'qa1', 'citation_numbers': [], 'scope_ids': ['s1']},
+                  {'id': 'qa2-1', 'text': 'b', 'question_id': 'qa2', 'citation_numbers': [], 'scope_ids': ['s1']},
+                  {'id': 'qa2-2', 'text': 'c', 'question_id': 'qa2', 'citation_numbers': [], 'scope_ids': ['s1']}]
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / 'answer.json').write_text(json.dumps(
+                {'delivery': 'direct', 'corpus_hash': 'c', 'contract_hash': 'h', 'claims': claims}), encoding='utf-8')
+            (folder / 'report.md').write_text('informe', encoding='utf-8')
+            engine = types.SimpleNamespace(
+                folder=folder, state={'corpus_hash': 'c', 'contract_hash': 'h'},
+                contract={'plan': {'notebook_questions': [{'id': 'qa1', 'scope_ids': ['s1']}, {'id': 'qa2', 'scope_ids': ['s1']}]},
+                          'scope': [{'id': 's1'}]})
+            engine.review_from_direct = types.MethodType(Engine.review_from_direct, engine)
+            return engine.review_from_direct(ids)
+
+    def test_a_question_id_stands_for_every_claim_of_that_question(self):
+        self.assertEqual([c['id'] for c in self.review(['qa2'])['claims']], ['qa2-1', 'qa2-2'])
+
+    def test_claim_ids_and_question_ids_mix_without_repeating_a_claim(self):
+        self.assertEqual([c['id'] for c in self.review(['qa2', 'qa2-1'])['claims']], ['qa2-1', 'qa2-2'])
+
+    def test_an_unknown_name_says_which_questions_exist(self):
+        from ez.contracts import ContractError
+        with self.assertRaises(ContractError) as caught:
+            self.review(['qa9'])
+        self.assertIn('qa1, qa2', str(caught.exception))
+
+
+if __name__ == '__main__':
+    unittest.main()

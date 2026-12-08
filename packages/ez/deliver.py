@@ -30,6 +30,37 @@ def bibliography(answer):
     return order
 
 
+def verification_summary(answer, direct_total=None):
+    """What the verification actually checked, in the shape the operator must repeat to the person.
+
+    The data existed in answer.json and the person heard the opposite: in a live run the first
+    automatic verification audited 8 of 120 claims, two came back without full support, and the
+    operator presented one of them as confirmed and said nothing about the 112 left unchecked
+    (2026-12-08). `must_tell` is that sentence, ready to be said before any synthesis.
+    """
+    verified = answer.get('audit_kind') == 'mechanical_traceability_and_notebooklm_support'
+    withheld = [{'id': c.get('id'), 'marker': c.get('marker'), 'reason': c.get('reason'),
+                 'verdict': (c.get('verification') or {}).get('verdict')}
+                for c in answer.get('withheld_claims', [])]
+    audited = len(answer.get('claims', [])) + len(withheld) if verified else 0
+    total = direct_total if direct_total is not None else audited
+    unchecked = max(0, total - audited)
+    parts = []
+    if not verified:
+        parts.append('Ninguna afirmación pasó verificación automática: son citas de NotebookLM sin segunda consulta.')
+    else:
+        parts.append(f'Se verificaron {audited} afirmaciones' + (f' de {total}.' if total != audited else '.'))
+    if withheld:
+        markers = ', '.join(w['marker'] or w['id'] or '?' for w in withheld)
+        parts.append(f'{len(withheld)} no quedaron respaldadas y no se pueden citar: {markers}.')
+    elif verified:
+        parts.append('Ninguna de las verificadas quedó sin respaldo.')
+    if unchecked:
+        parts.append(f'Las {unchecked} restantes no se verificaron: no digas que lo están.')
+    return {'mode': 'verified' if verified else 'direct', 'audited': audited, 'not_audited': unchecked,
+            'supported': len(answer.get('claims', [])), 'withheld': withheld, 'must_tell': ' '.join(parts)}
+
+
 def key_claims(answer, limit=8):
     """The claims backed by the most distinct sources, in delivery order on ties."""
     def sources(claim):

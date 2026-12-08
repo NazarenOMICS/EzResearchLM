@@ -22,7 +22,8 @@ from . import __version__
 # Repeated in every JSON answer: a host agent whose context was compacted, or a small model, still sees the rules on each call.
 OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:…]. 2) Seguimiento: lo entregado, luego ez recall, luego '
                      'ez ask; artículos nuevos solo con ez research. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
-                     'no del corpus». 4) Borradores: ez draft y --check. 5) ez plan / ez screen; no editar la corrida. '
+                     'no del corpus». 4) Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
+                     'antes de resumir. 5) ez plan / ez screen; no editar la corrida. '
                      '6) No leer docs/history. 7) NotebookLM solo con ez, nunca por su web. 8) Con EZ trabajando, no '
                      'cierres el turno: espera con ez wait.')
 
@@ -839,7 +840,8 @@ def main(argv=None):
     p.add_argument('--check', action='store_true', help='Validar la propuesta o la revisión sin modificar la corrida ni consultar servicios.')
     p.add_argument('--skip-missing', action='store_true', help='Seguir sin los PDFs que no se pudieron descargar.')
     p.add_argument('--verify', nargs='?', const='', metavar='IDS', help='Verificar afirmaciones de la entrega directa: '
-                   'sin IDS, las 10 respaldadas por más fuentes; o IDs separados por comas.')
+                   'sin IDS, las 10 respaldadas por más fuentes, que es una selección parcial; o IDs de '
+                   'afirmación o de pregunta del plan (qa2), separados por comas.')
     p = sub.add_parser('plan', help='Armar el plan de una corrida con preguntas QA y búsquedas, sin escribir JSON.'); p.add_argument('run')
     p.add_argument('--qa', action='append', metavar='PREGUNTA', help='Pregunta para NotebookLM, una por subpregunta (repetible).')
     p.add_argument('--query', action='append', metavar='PROVEEDOR:TEXTO', help='Búsqueda, p. ej. pubmed:"seed germination temperature" (repetible).')
