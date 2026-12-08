@@ -238,7 +238,8 @@ def projects(runs_root, question=None):
     result = []
     for name in sorted(names):
         runs = history(runs_root, name, limit=500)
-        library = project_sources(runs_root, name)
+        library = project_sources(runs_root, name, runs=runs)  # the history is already read: reading it twice per project
+
         context_file = runs_root.parent / 'contexts' / (name + '.json')
         context = read_json(context_file) if context_file.exists() else {}
         notebooks = runs_root / 'projects' / slug(name) / 'notebooks.json'

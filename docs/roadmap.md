@@ -639,3 +639,28 @@ a un borrador apuntaba a otra cosa. Cambios, dueño **código**: cada afirmació
 `ez draft --check` compara el borrador contra la entrega anterior de la misma corrida (la
 directa que reemplazó una verificación) e informa `moved_markers`, con el id y qué hacer. Los
 ids siguen siendo secuenciales: cambiarlos rompería los marcadores ya entregados.
+
+## Velocidad: medir antes de optimizar (2026-12-08)
+
+Las diez preguntas de `recall` tardaron entre 8,28 y 8,81 s cada una, es decir que el costo no
+depende de la pregunta, y `ez projects --json` tardó 14,87 s, más que un `recall`, siendo el
+primer comando que corre un usuario nuevo.
+
+Cambios, dueño **código**:
+
+1. `scripts/profile_recall.py` mide `recall` por etapa en el mismo proceso: historial,
+   afirmaciones, fuentes, integridad y texto de los PDFs, troceado, tokenizado y las dos pasadas
+   de BM25, más el arranque del intérprete que toda llamada por CLI paga. Antes de tocar el
+   troceado hay que correrlo sobre un corpus real: el perfil previo atribuyó el 72 % a
+   `pdf_chunks`, que incluye comprobar la integridad de cada PDF, y son cosas distintas.
+2. El historial se lee una vez por proceso (`context.runs_seen`), con la clave formada por el
+   tamaño y la fecha del contrato y del diario de cada corrida, así que una corrida escrita
+   mientras tanto se vuelve a leer. `workspace.projects` además reutiliza el historial que ya
+   leyó en lugar de pedirlo otra vez a `project_sources`. En un banco con 40 corridas, 8
+   proyectos y diarios de 2 MB, las lecturas de diario bajan de 80 a 40 y el listado de 0,05 s
+   a 0,02 s. Cuánto de los 14,87 s era esto se mide en la máquina de la persona.
+
+Pendiente, dueño **usuario**: correr el perfilador y el puntuador sobre el corpus real, y con
+esos números decidir si hace falta un índice persistido de pasajes y si conviene registrar
+tamaño y fecha de cada PDF para no volver a hashearlo en cada llamada, que es un cambio de
+garantía, no solo de velocidad.
