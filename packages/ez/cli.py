@@ -22,7 +22,8 @@ from . import __version__
 # Repeated in every JSON answer: a host agent whose context was compacted, or a small model, still sees the rules on each call.
 OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:…]. 2) Seguimiento: lo entregado, luego ez recall, luego '
                      'ez ask; artículos nuevos solo con ez research. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
-                     'no del corpus». 4) Borradores: ez draft y --check. 5) ez plan / ez screen; no editar la corrida. '
+                     'no del corpus». 4) Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
+                     'antes de resumir. 5) ez plan / ez screen; no editar la corrida. '
                      '6) No leer docs/history. 7) NotebookLM solo con ez, nunca por su web. 8) Con EZ trabajando, no '
                      'cierres el turno: espera con ez wait.')
 
@@ -587,6 +588,18 @@ def recall_command(root, args):
         hint = (', '.join(result['named_works_absent']) + ' no está entre las fuentes del proyecto: no digas qué encontró ni lo '
                 'completes con memoria. Un pdf_passage con in_references que lo nombre solo prueba que otro artículo lo cita. '
                 'Responde con lo que sí hay, si sirve, y ofrece sumarlo con una investigación nueva (ez research).')
+    elif result.get('corpus_fit') == 'absent':
+        # The subject, not only a named work, is outside the corpus: the generic hint sent the operator to NotebookLM
+        # with a corpus that never mentions it, and sounded the same as for a covered question (2026-12-08).
+        hint = ('El corpus no menciona el tema de la pregunta' + (': falta ' + ', '.join(result['off_corpus_words'][:6])
+                if result.get('off_corpus_words') else '') + '. Lo recuperado es lo más parecido que hay, no una '
+                'respuesta: no la completes con memoria ni con ez ask, que consultaría el mismo corpus. Dilo así a la '
+                'persona y ofrece sumar bibliografía con una investigación nueva (ez research).')
+    elif result.get('corpus_fit') == 'thin':
+        hint = ('El corpus roza el tema pero puede no responder la pregunta' + (': falta ' +
+                ', '.join(result['off_corpus_words'][:6]) if result.get('off_corpus_words') else '') + '. Lee lo '
+                'recuperado: si responde literalmente, contesta con su marcador; si no, dilo y ofrece ez ask para '
+                'preguntarle al corpus, o ez research para sumar bibliografía.')
     elif result['hits'] or result['pdf_passages']:
         hint = ('Se recuperaron coincidencias; EZ no juzga si responden la pregunta. Si una afirmación o un pasaje la '
                 'responde literalmente, con el alcance y el contexto pedidos, contesta con ellos y su marcador, sin consultar '
@@ -698,7 +711,7 @@ def export_command(folder, args):
 
 def draft_command(folder, args):
     """Read-only: the verified claims to write from, or a check of a draft that cites them as [EZ:<id>]."""
-    from .deliver import check_draft
+    from .deliver import check_draft, fingerprint as claim_fingerprint
     from .presenter import claim_citation
     state = Store(folder).state()
     if not state or state.get('answer', {}).get('status') not in ('complete', 'partial'):
@@ -739,7 +752,11 @@ def draft_command(folder, args):
                 if source['content_sha256'].startswith(sha12):
                     return 1 <= page <= len(page_cache(folder.parent, source))
             return False
-        result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page)
+        # The direct delivery a verification replaced is where a marker already copied into a draft came from.
+        earlier = folder / 'direct' / 'answer.json'
+        previous = {c['id']: c.get('fingerprint') or claim_fingerprint(c)
+                    for c in read_json(earlier).get('claims', [])} if earlier.is_file() else None
+        result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page, previous)
         emit(result, args.json)
         return 0 if result['valid'] else 4
     emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'),
@@ -827,7 +844,8 @@ def main(argv=None):
     p.add_argument('--check', action='store_true', help='Validar la propuesta o la revisión sin modificar la corrida ni consultar servicios.')
     p.add_argument('--skip-missing', action='store_true', help='Seguir sin los PDFs que no se pudieron descargar.')
     p.add_argument('--verify', nargs='?', const='', metavar='IDS', help='Verificar afirmaciones de la entrega directa: '
-                   'sin IDS, las 10 respaldadas por más fuentes; o IDs separados por comas.')
+                   'sin IDS, las 10 respaldadas por más fuentes, que es una selección parcial; o IDs de '
+                   'afirmación o de pregunta del plan (qa2), separados por comas.')
     p = sub.add_parser('plan', help='Armar el plan de una corrida con preguntas QA y búsquedas, sin escribir JSON.'); p.add_argument('run')
     p.add_argument('--qa', action='append', metavar='PREGUNTA', help='Pregunta para NotebookLM, una por subpregunta (repetible).')
     p.add_argument('--query', action='append', metavar='PROVEEDOR:TEXTO', help='Búsqueda, p. ej. pubmed:"seed germination temperature" (repetible).')

@@ -204,6 +204,70 @@ def named_works(question):
     return works
 
 
+def kin(word, vocabulary):
+    """Does the corpus hold this word, or a near form of it?
+
+    Asking in Spanish about PDFs in English, and the domain's own compounds, hid words the corpus
+    does have: «arabinosiltransferasas» missed «arabinofuranosiltransferasas», whose inventory the
+    corpus held (2026-12-08). A shared prefix catches the language pairs (proteoma/proteome), a
+    shared tail catches the compounds of a family (…transferasas).
+    """
+    if word in vocabulary:
+        return True
+    for other in vocabulary:
+        if len(word) >= 6 and len(other) >= 6 and (word[:6] == other[:6]
+                                                   or (len(word) >= 10 and len(other) >= 10 and word[-8:] == other[-8:])):
+            return True
+    return False
+
+
+# Thresholds of corpus_fit, a first cut over the measurements of 2026-12-08, to calibrate with
+# gold_set_benchmark/puntuar_recall.py over a real corpus before anyone leans on the exact numbers.
+COVERED_COVERAGE, ABSENT_COVERAGE, VOCABULARY_FLOOR = 0.55, 0.45, 0.5
+DISTINCTIVE_WORDS, ABSENT_HITS = 2, 3
+
+
+def distinctive(asked):
+    """The words that make the question this question, taken as the longest ones.
+
+    Coverage counts every word alike, so the generic half of a question («qué efecto tiene … en
+    células tratadas») hid that its subject was missing: the corpus matched everything except
+    «bedaquilina» and still read as covered (2026-12-08).
+    """
+    return set(sorted(asked, key=lambda word: (-len(word), word))[:DISTINCTIVE_WORDS])
+
+
+def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works):
+    """Whether the corpus holds the question's subject: `covered`, `thin` or `absent`.
+
+    It reports reach, never truth: EZ does not judge whether what it found answers. Before this,
+    `evidence` was the only signal and stayed at `needs_judgment` for every question, because BM25
+    always scores something in a real corpus, so a question about a subject the corpus never
+    mentions read exactly like one it covers (2026-12-08).
+
+    `absent` is the claim that costs the person a search, so it is only made when the corpus could
+    have matched: when most of the question is foreign to the corpus, which is what a question in
+    another language looks like, EZ cannot tell absence from translation and says `thin`.
+    """
+    if absent_works:  # a work the question names by DOI is not among the sources: nothing else can answer for it
+        return 'absent', []
+    if not asked:
+        return 'thin', []
+    off = sorted(w for w in asked if not kin(w, vocabulary))
+    held = (len(asked) - len(off)) / len(asked)
+    # Delivered claims speak the person's language and the PDFs their own: whichever reached further decides.
+    reach = max(coverage, pdf_coverage)
+    if held < VOCABULARY_FLOOR:
+        return 'thin', off
+    if distinctive(asked) <= set(off):  # the corpus holds the question's context and not its subject
+        return 'absent', off
+    if off and reach < ABSENT_COVERAGE:
+        return 'absent', off
+    if reach < COVERED_COVERAGE or (off and not pdf_coverage):
+        return 'thin', off
+    return 'covered', off
+
+
 def recall(runs_root, project, question, limit=8, pdf_limit=6):
     """BM25 over each claim with its passages and source titles; coverage says how much of the question they touch."""
     from .library import project_sources
@@ -253,19 +317,30 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         passages.append(dict(chunk, score=round(score, 2)))
         if len(passages) == pdf_limit:
             break
-    # A reference list only shows that a work is cited, so it does not count towards answering.
+    # A reference list only shows that a work is cited, so it does not count towards answering, and it
+    # goes last: in a live check 5 of 6 passages of a well covered question were bibliography (2026-12-08).
+    passages.sort(key=lambda p: (p['in_references'], -p['score']))
     body = [p for p in passages if not p['in_references']][:COVERAGE_HITS]
     pdf_touched = set().union(*(topic_words(p['text']) for p in body)) if body else set()
     pdf_coverage = round(len(asked & pdf_touched) / len(asked), 2) if asked else 0.0
     # Questions in one language over PDFs in another match little more than the organism's name (9 of 9 follow-ups of a
     # live run, 2026-10-11); a word that is not a proper name and appears in the PDFs is what tells them apart.
     vocabulary = set().union(*map(set, chunk_words)) if chunks else set()
-    common = topic_words(' '.join(t for t in re.findall(r"[\w'’-]+", question) if not t[:1].isupper())) & vocabulary
-    mismatch = bool(chunks) and len(common) < 3 and len(asked - vocabulary) >= max(1, len(common))
+    vocabulary |= set().union(*map(set, documents)) if documents else set()
+    common = {w for w in topic_words(' '.join(t for t in re.findall(r"[\w'’-]+", question) if not t[:1].isupper()))
+              if kin(w, vocabulary)}
+    mismatch = bool(chunks) and len(common) < 3 and len([w for w in asked if not kin(w, vocabulary)]) >= max(1, len(common))
     # Retrieval cannot tell whether the matches answer; the agent reads them («partial» claimed a judgment it never made).
     evidence = 'needs_judgment' if hits or passages else 'none'
+    fit, off_corpus = corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works)
+    if fit == 'absent':
+        # Filling the limit with the best of what there is reads as an answer by abundance: 8 claims came back
+        # for a subject the corpus never mentions (2026-12-08).
+        hits = hits[:ABSENT_HITS]
     return {'claims_in_project': len(rows), 'hits': hits, 'coverage': coverage, 'evidence': evidence,
+            'corpus_fit': fit, 'off_corpus_words': off_corpus,
             'missing_words': sorted(asked - touched - pdf_touched), 'pdf_passages': passages, 'pdf_coverage': pdf_coverage,
+            'reference_passages': sum(p['in_references'] for p in passages),
             'pdfs_searched': len({c['source']['source_id'] for c in chunks}), 'named_works_absent': absent_works,
             'named_works_unresolved': unresolved_works, 'integrity_issues': integrity_issues,
             'retrieval_coverage': coverage, 'answer_assessed': False,

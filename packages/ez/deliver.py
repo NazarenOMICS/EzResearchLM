@@ -30,6 +30,51 @@ def bibliography(answer):
     return order
 
 
+def fingerprint(claim):
+    """A short digest of what a claim says and what backs it, so a marker can be told apart from a renumbering.
+
+    Ids are sequential per question, so a second run of the same corpus moved `qa2-23` to `qa2-8` and left
+    `qa2-23` naming another claim: a marker already copied into a thesis pointed elsewhere (2026-12-08).
+    """
+    from hashlib import sha256
+    import unicodedata
+    text = unicodedata.normalize('NFKD', (claim.get('text') or '').casefold())
+    body = ''.join(c for c in text if not unicodedata.combining(c))
+    sources = sorted({(r.get('source') or {}).get('source_id') or r.get('source_id') or '' for r in claim.get('references', [])})
+    return sha256(' '.join([' '.join(body.split()), *sources]).encode('utf-8')).hexdigest()[:12]
+
+
+def verification_summary(answer, direct_total=None):
+    """What the verification actually checked, in the shape the operator must repeat to the person.
+
+    The data existed in answer.json and the person heard the opposite: in a live run the first
+    automatic verification audited 8 of 120 claims, two came back without full support, and the
+    operator presented one of them as confirmed and said nothing about the 112 left unchecked
+    (2026-12-08). `must_tell` is that sentence, ready to be said before any synthesis.
+    """
+    verified = answer.get('audit_kind') == 'mechanical_traceability_and_notebooklm_support'
+    withheld = [{'id': c.get('id'), 'marker': c.get('marker'), 'reason': c.get('reason'),
+                 'verdict': (c.get('verification') or {}).get('verdict')}
+                for c in answer.get('withheld_claims', [])]
+    audited = len(answer.get('claims', [])) + len(withheld) if verified else 0
+    total = direct_total if direct_total is not None else audited
+    unchecked = max(0, total - audited)
+    parts = []
+    if not verified:
+        parts.append('Ninguna afirmación pasó verificación automática: son citas de NotebookLM sin segunda consulta.')
+    else:
+        parts.append(f'Se verificaron {audited} afirmaciones' + (f' de {total}.' if total != audited else '.'))
+    if withheld:
+        markers = ', '.join(w['marker'] or w['id'] or '?' for w in withheld)
+        parts.append(f'{len(withheld)} no quedaron respaldadas y no se pueden citar: {markers}.')
+    elif verified:
+        parts.append('Ninguna de las verificadas quedó sin respaldo.')
+    if unchecked:
+        parts.append(f'Las {unchecked} restantes no se verificaron: no digas que lo están.')
+    return {'mode': 'verified' if verified else 'direct', 'audited': audited, 'not_audited': unchecked,
+            'supported': len(answer.get('claims', [])), 'withheld': withheld, 'must_tell': ' '.join(parts)}
+
+
 def key_claims(answer, limit=8):
     """The claims backed by the most distinct sources, in delivery order on ties."""
     def sources(claim):
@@ -180,13 +225,15 @@ def report_markdown(answer, contract, state):
     return '\n'.join(lines)
 
 
-def check_draft(answer, text, other_run=None, pdf_page=None):
+def check_draft(answer, text, other_run=None, pdf_page=None, previous=None):
     """Every marker must name a delivered claim; sentences without a marker are listed for review.
 
     [EZ:<id>] names a claim of this run; [EZ:<run_id>/<id>] a claim of another research of the
     project, found by ez recall or ez ask. other_run(run_id) returns that run's answer or None.
     [EZ:pdf-<sha12>-p<page>] names a literal passage of a verified project PDF found by ez recall;
-    pdf_page(sha12, page) says whether that PDF and page exist.
+    pdf_page(sha12, page) says whether that PDF and page exist. previous maps claim id to fingerprint in
+    an earlier delivery of the same run (the direct one a verification replaced): a marker whose id is in
+    both with another fingerprint names other content than it did when it was copied.
     """
     def claims_of(value):
         return {c['id'] for c in value.get('claims', [])}, {c['id'] for c in value.get('withheld_claims', [])}
@@ -212,6 +259,10 @@ def check_draft(answer, text, other_run=None, pdf_page=None):
                 refused.add(claim_id)
             elif local not in known:
                 unknown.add(claim_id)
+    current = {c['id']: c.get('fingerprint') or fingerprint(c) for c in answer.get('claims', [])}
+    moved = sorted(claim_id for claim_id in used
+                   if claim_id in current and (previous or {}).get(claim_id)
+                   and previous[claim_id] != current[claim_id])
     unmarked = []
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith(('#', '>', '|', '```')):
@@ -220,13 +271,18 @@ def check_draft(answer, text, other_run=None, pdf_page=None):
             plain = MARKER.sub('', sentence).strip()
             if len(plain) >= 40 and not MARKER.search(sentence):
                 unmarked.append(plain)
-    return {'kind': 'draft_check', 'valid': not unknown and not refused, 'claims_used': sorted(used - unknown - refused),
-            'unknown_markers': sorted(unknown), 'withheld_markers': sorted(refused),
+    return {'kind': 'draft_check', 'valid': not unknown and not refused and not moved,
+            'claims_used': sorted(used - unknown - refused - set(moved)),
+            'unknown_markers': sorted(unknown), 'withheld_markers': sorted(refused), 'moved_markers': moved,
             'unmarked_sentences': unmarked[:50], 'unmarked_count': len(unmarked),
             'next_action': ('Los marcadores son válidos; esto no verifica el significado ni el respaldo de las frases. '
                             'Revisa el estado de verificación, el alcance y las oraciones sin marcador.')
-            if not unknown and not refused else
-            'El borrador cita afirmaciones inexistentes o retenidas. Corrígelo antes de entregarlo.'}
+            if not unknown and not refused and not moved else
+            ('Estos marcadores ya no nombran lo que nombraban cuando se copiaron, porque la corrida los renumeró: '
+             + ', '.join(moved) + '. Busca cada afirmación por su texto y corrige el marcador antes de entregar. '
+             if moved else '')
+            + ('El borrador cita afirmaciones inexistentes o retenidas. Corrígelo antes de entregarlo.'
+               if unknown or refused else '').strip()}
 
 
 def citation_key(source, used):

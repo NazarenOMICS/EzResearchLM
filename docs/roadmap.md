@@ -565,3 +565,102 @@ exige la versión fijada de Playwright. Corregido, con tests en `tests/test_fres
 3. Antes de correr A3 falta validar y congelar el gold set: ninguna casilla de
    `validacion.md` está marcada. También hay que decidir si se puntúan todas las afirmaciones
    (regla 3.1) o una muestra fija por respuesta.
+
+## Prueba con usuario simulado (2026-12-08)
+
+`scripts/simulate_user.py` corre una prueba de punta a punta sin una persona: una sesión de
+Claude Code hace de tesista (sin herramientas, solo escribe mensajes) y otra opera EZ siguiendo
+`AGENTS.md`. El script pasa los mensajes y registra por turno tiempo, tokens y costo en
+`transcript.jsonl` y `summary.json`. No juzga citas: la tesista pide `--verify` antes de terminar.
+Dueño: **usuario** para correrla (necesita el login de NotebookLM y la cuenta de Claude Code);
+**código** para el script y sus pruebas. Es la línea base para medir tiempo, tokens y fallos
+antes de priorizar arreglos.
+
+## Veredicto de alcance en `recall` y su medición (2026-12-08)
+
+Medición previa: diez preguntas sobre un corpus consolidado de 57 afirmaciones y 18 PDFs
+devolvieron `evidence: needs_judgment` en todas, incluidas tres de temas que el corpus no
+menciona, con el mismo `next_action` que una pregunta cubierta y sugiriendo `ez ask`. La causa
+era que `evidence` solo separa «se recuperó algo» de «nada», y BM25 siempre puntúa algo en un
+corpus real. El detalle, con tiempos y campos por pregunta, está en el informe de la corrida.
+
+Cambios, dueño **código**:
+
+1. `ez recall` informa `corpus_fit` (`covered`, `thin`, `absent`) y `off_corpus_words`.
+   `absent` se decide por las palabras distintivas de la pregunta, no por la cobertura
+   promedio, que quedaba alta por las palabras genéricas. Una pregunta mayormente ajena al
+   vocabulario del corpus, que es como se ve una pregunta en otro idioma, nunca se informa como
+   `absent`. `evidence` y `answer_assessed` conservan su significado.
+2. `next_action` cambia con el veredicto: con `absent` ofrece `ez research` y no `ez ask`.
+3. Los pasajes de bibliografía van al final de la lista y se cuentan en `reference_passages`.
+   No se quitan: un `in_references` es lo que prueba que otro artículo cita una obra ausente.
+4. Con `absent`, la respuesta deja de rellenar el límite de afirmaciones (`ABSENT_HITS`).
+5. Las variantes morfológicas cuentan como vocabulario del corpus: «arabinosiltransferasas» ya
+   encuentra «arabinofuranosiltransferasas», cuyo inventario el corpus tenía.
+6. `low_lexical_overlap` se calcula con esas variantes, así que deja de valer `true` siempre.
+7. `gold_set_benchmark/preguntas_recall.csv` (50 preguntas con su veredicto esperado, derivadas
+   de las misiones y de `lagunas_esperadas.csv`) y `gold_set_benchmark/puntuar_recall.py`
+   puntúan `recall`: acierto exacto, cuántas ausentes no se prometieron como cubiertas, matriz
+   de confusión, dispersión de cobertura por etiqueta y tiempos.
+
+Los umbrales de `corpus_fit` son un primer corte sobre las medidas del 2026-12-08. Calibrarlos
+contra un corpus real con `puntuar_recall.py` es dueño **usuario** y está pendiente.
+
+## Informe fiel de la verificación (2026-12-08)
+
+La corrida del 2026-12-08 mostró el fallo que más daño hace: los datos estaban en los archivos
+y la persona oyó lo contrario. La primera verificación auditó 8 de 120 afirmaciones, dos
+volvieron sin respaldo pleno, el operador presentó una como confirmada y no mencionó las 112
+sin auditar; en otra parte dijo «14 fuentes cargadas» cuando los archivos registran 18.
+
+Cambios, dueño **código**:
+
+1. El estado que devuelve `ez continue` trae `verification`: `mode`, `audited`, `not_audited`,
+   `supported`, `withheld` (id, marcador, motivo, veredicto) y `must_tell`, la frase que el
+   operador tiene que decir. Cuando hay retenidas o afirmaciones sin auditar, `next_action`
+   empieza por esa frase, porque es lo que el operador lee primero.
+2. `--verify` acepta ids de pregunta del plan (`--verify qa2,qa3`), además de ids de
+   afirmación, y su ayuda dice que sin argumento la selección es parcial y por respaldo. Así
+   verificar dos secciones de una entrega no obliga a abrir otra corrida.
+3. Regla nueva en `OPERATOR_REMINDER` y en `docs/agent/entrega.md`: decir `must_tell` tal cual
+   antes de cualquier síntesis, nombrar cada retenida con su marcador, y no dar por verificadas
+   las no auditadas.
+4. `scripts/check_report.py` compara lo que el operador dijo, en el transcripto del arnés, con
+   los archivos de la corrida: retenidas no informadas, respaldo total afirmado con retenidas,
+   afirmaciones sin auditar no informadas, recuento de fuentes que no coincide y marcadores
+   inexistentes. Las cuatro discrepancias de aquella corrida son casos de prueba.
+
+## Identidad de los marcadores (2026-12-08)
+
+Los ids de afirmación son secuenciales por pregunta, así que al verificar en una corrida nueva
+`qa2-23` pasó a ser `qa2-8` y `qa2-23` quedó nombrando otra afirmación: un marcador ya copiado
+a un borrador apuntaba a otra cosa. Cambios, dueño **código**: cada afirmación lleva
+`fingerprint`, un digest corto de su texto normalizado y de las fuentes que la respaldan, y
+`ez draft --check` compara el borrador contra la entrega anterior de la misma corrida (la
+directa que reemplazó una verificación) e informa `moved_markers`, con el id y qué hacer. Los
+ids siguen siendo secuenciales: cambiarlos rompería los marcadores ya entregados.
+
+## Velocidad: medir antes de optimizar (2026-12-08)
+
+Las diez preguntas de `recall` tardaron entre 8,28 y 8,81 s cada una, es decir que el costo no
+depende de la pregunta, y `ez projects --json` tardó 14,87 s, más que un `recall`, siendo el
+primer comando que corre un usuario nuevo.
+
+Cambios, dueño **código**:
+
+1. `scripts/profile_recall.py` mide `recall` por etapa en el mismo proceso: historial,
+   afirmaciones, fuentes, integridad y texto de los PDFs, troceado, tokenizado y las dos pasadas
+   de BM25, más el arranque del intérprete que toda llamada por CLI paga. Antes de tocar el
+   troceado hay que correrlo sobre un corpus real: el perfil previo atribuyó el 72 % a
+   `pdf_chunks`, que incluye comprobar la integridad de cada PDF, y son cosas distintas.
+2. El historial se lee una vez por proceso (`context.runs_seen`), con la clave formada por el
+   tamaño y la fecha del contrato y del diario de cada corrida, así que una corrida escrita
+   mientras tanto se vuelve a leer. `workspace.projects` además reutiliza el historial que ya
+   leyó en lugar de pedirlo otra vez a `project_sources`. En un banco con 40 corridas, 8
+   proyectos y diarios de 2 MB, las lecturas de diario bajan de 80 a 40 y el listado de 0,05 s
+   a 0,02 s. Cuánto de los 14,87 s era esto se mide en la máquina de la persona.
+
+Pendiente, dueño **usuario**: correr el perfilador y el puntuador sobre el corpus real, y con
+esos números decidir si hace falta un índice persistido de pasajes y si conviene registrar
+tamaño y fecha de cada PDF para no volver a hashearlo en cada llamada, que es un cambio de
+garantía, no solo de velocidad.

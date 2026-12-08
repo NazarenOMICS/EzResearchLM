@@ -8,25 +8,51 @@ from .doctor import diagnose
 from .state import Store, link_or_copy, lock, read_json
 
 
-def history(root, project, limit=20):
-    results = []
-    for path in Path(root).glob('ez-*/research-contract.json'):
+_RUNS = {}  # per process: every run already read, while no run's contract or journal has changed
+
+
+def runs_seen(root):
+    """Every run under the folder, read once per process: run_id, project, question and saved state.
+
+    Reading the history replays each run's journal, and a journal reached 95 MB in a live run. Listing the
+    projects read the history twice per project, so the scan grew with the number of projects: `ez projects
+    --json` took 14,9 s, more than a recall (2026-12-08). The key is the size and time of each contract and
+    journal, so a run written meanwhile is read again.
+    """
+    paths = sorted(Path(root).glob('ez-*/research-contract.json'))
+
+    def stamp(path):
+        try:
+            info = path.stat()
+            return info.st_size, info.st_mtime_ns
+        except OSError:
+            return None
+    key = (str(Path(root)), tuple((str(p), stamp(p), stamp(p.parent / 'events.jsonl')) for p in paths))
+    if _RUNS.get('key') == key:
+        return _RUNS['rows']
+    rows = []
+    for path in paths:
         try:
             contract = read_json(path)
-            if (contract.get('context', {}).get('project') or 'general') != project:
-                continue
             state = Store(path.parent).state()
             if not state or digest(contract) != state.get('contract_hash'):
                 continue
-            results.append({'run_id': state['run_id'], 'question': contract['question']['original'],
-                            # ez ask marks its runs; earlier ones are known by the stop rule it always wrote.
-                            'follow_up': bool(contract.get('context', {}).get('follow_up')) or contract.get('plan', {}).get(
-                                'stop_rule') == 'Pregunta de seguimiento respondida solo con la biblioteca del proyecto.',
-                            'saved_answer_status': state['answer']['status'], 'updated_at': state['updated_at'],
-                            'path': str(path.parent.resolve()), 'evidence_must_be_rechecked': True})
+            rows.append({'project': contract.get('context', {}).get('project') or 'general',
+                         'run_id': state['run_id'], 'question': contract['question']['original'],
+                         # ez ask marks its runs; earlier ones are known by the stop rule it always wrote.
+                         'follow_up': bool(contract.get('context', {}).get('follow_up')) or contract.get('plan', {}).get(
+                             'stop_rule') == 'Pregunta de seguimiento respondida solo con la biblioteca del proyecto.',
+                         'saved_answer_status': state['answer']['status'], 'updated_at': state['updated_at'],
+                         'path': str(path.parent.resolve()), 'evidence_must_be_rechecked': True})
         except (OSError, ValueError, KeyError):
             continue
-    return sorted(results, key=lambda r: r['updated_at'], reverse=True)[:limit]
+    _RUNS.update(key=key, rows=rows)
+    return rows
+
+
+def history(root, project, limit=20):
+    rows = [{k: v for k, v in row.items() if k != 'project'} for row in runs_seen(root) if row['project'] == project]
+    return sorted(rows, key=lambda r: r['updated_at'], reverse=True)[:limit]
 
 
 def reuse_sources(origin, destination):
