@@ -59,7 +59,8 @@ el resultado completo; en MCP usa `full=true`. Su `evidence` (`needs_judgment` o
 recuperó algo, no si basta: `answer_assessed` queda en `false` y el juicio es tuyo. Escribe solo con las
 afirmaciones entregadas que puedas atribuir (también puedes usar marcadores de `ez recall`:
 `[EZ:<corrida>/<id>]` y `[EZ:pdf-…]`), cita cada una con autor y año más su marcador, y comprueba
-con `ez draft <corrida> --check <archivo>`: rechaza marcadores inexistentes o retenidos y lista
+con `ez draft <corrida> --check <archivo>`: rechaza marcadores inexistentes, retenidos o
+renumerados (`moved_markers`: el id nombra hoy otra afirmación que cuando se copió) y lista
 las oraciones sin marcador. Una oración sin marcador que afirme algo de la literatura se
 elimina o se apoya en una afirmación.
 

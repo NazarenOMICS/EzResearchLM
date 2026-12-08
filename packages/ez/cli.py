@@ -711,7 +711,7 @@ def export_command(folder, args):
 
 def draft_command(folder, args):
     """Read-only: the verified claims to write from, or a check of a draft that cites them as [EZ:<id>]."""
-    from .deliver import check_draft
+    from .deliver import check_draft, fingerprint as claim_fingerprint
     from .presenter import claim_citation
     state = Store(folder).state()
     if not state or state.get('answer', {}).get('status') not in ('complete', 'partial'):
@@ -752,7 +752,11 @@ def draft_command(folder, args):
                 if source['content_sha256'].startswith(sha12):
                     return 1 <= page <= len(page_cache(folder.parent, source))
             return False
-        result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page)
+        # The direct delivery a verification replaced is where a marker already copied into a draft came from.
+        earlier = folder / 'direct' / 'answer.json'
+        previous = {c['id']: c.get('fingerprint') or claim_fingerprint(c)
+                    for c in read_json(earlier).get('claims', [])} if earlier.is_file() else None
+        result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page, previous)
         emit(result, args.json)
         return 0 if result['valid'] else 4
     emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'),

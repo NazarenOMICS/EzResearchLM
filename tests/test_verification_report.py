@@ -109,3 +109,37 @@ class VerifyByQuestionTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MarkerIdentityTests(unittest.TestCase):
+    """A marker copied into a thesis must not come to name another claim (2026-12-08)."""
+    def setUp(self):
+        from ez.deliver import fingerprint
+        self.fingerprint = fingerprint
+
+    def claim(self, claim_id, text, source='s1'):
+        return {'id': claim_id, 'text': text, 'references': [{'source_id': source}]}
+
+    def test_the_same_claim_keeps_its_fingerprint_and_another_claim_does_not(self):
+        first = self.claim('qa2-23', 'El fármaco bajó la tasa de crecimiento.')
+        renumbered = self.claim('qa2-8', 'El fármaco  bajó la TASA de crecimiento.')
+        self.assertEqual(self.fingerprint(first), self.fingerprint(renumbered))
+        self.assertNotEqual(self.fingerprint(first), self.fingerprint(self.claim('qa2-23', 'Otra afirmación distinta.')))
+        self.assertNotEqual(self.fingerprint(first), self.fingerprint(self.claim('qa2-23', first['text'], source='s2')))
+
+    def test_a_renumbered_marker_in_a_draft_is_refused_with_what_to_do(self):
+        from ez.deliver import check_draft
+        answer = {'claims': [self.claim('qa2-23', 'Afirmación nueva en este lugar.')]}
+        previous = {'qa2-23': self.fingerprint(self.claim('qa2-23', 'La afirmación que la persona copió.'))}
+        result = check_draft(answer, 'Como se midió antes [EZ:qa2-23], el efecto es claro.', previous=previous)
+        self.assertEqual(result['moved_markers'], ['qa2-23'])
+        self.assertFalse(result['valid'])
+        self.assertNotIn('qa2-23', result['claims_used'])
+        self.assertIn('renumeró', result['next_action'])
+
+    def test_an_unchanged_marker_stays_valid(self):
+        from ez.deliver import check_draft
+        claim = self.claim('qa2-23', 'La misma afirmación de siempre.')
+        result = check_draft({'claims': [claim]}, 'Dice esto [EZ:qa2-23].',
+                             previous={'qa2-23': self.fingerprint(claim)})
+        self.assertEqual((result['moved_markers'], result['valid'], result['claims_used']), ([], True, ['qa2-23']))

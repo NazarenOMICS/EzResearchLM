@@ -629,3 +629,13 @@ Cambios, dueño **código**:
    los archivos de la corrida: retenidas no informadas, respaldo total afirmado con retenidas,
    afirmaciones sin auditar no informadas, recuento de fuentes que no coincide y marcadores
    inexistentes. Las cuatro discrepancias de aquella corrida son casos de prueba.
+
+## Identidad de los marcadores (2026-12-08)
+
+Los ids de afirmación son secuenciales por pregunta, así que al verificar en una corrida nueva
+`qa2-23` pasó a ser `qa2-8` y `qa2-23` quedó nombrando otra afirmación: un marcador ya copiado
+a un borrador apuntaba a otra cosa. Cambios, dueño **código**: cada afirmación lleva
+`fingerprint`, un digest corto de su texto normalizado y de las fuentes que la respaldan, y
+`ez draft --check` compara el borrador contra la entrega anterior de la misma corrida (la
+directa que reemplazó una verificación) e informa `moved_markers`, con el id y qué hacer. Los
+ids siguen siendo secuenciales: cambiarlos rompería los marcadores ya entregados.
