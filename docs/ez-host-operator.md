@@ -138,18 +138,26 @@ Nunca respondas con tu memoria como si fuera evidencia:
       la pregunta (`answer_assessed` es `false`). Júzgalo tú: si una afirmación o un pasaje
       responde literalmente, con el alcance y el contexto pedidos, contesta con ellos y su marcador
       sin consultar NotebookLM; si falta una respuesta explícita, pasa a `ez ask`.
-   2. `pdf_passages` son pasajes literales con página, cita y marcador `[EZ:pdf-<hash>-p<página>]`:
+   2. `corpus_fit` dice hasta dónde llega el corpus, no si la respuesta es correcta:
+      `covered` (el corpus trata el tema), `thin` (lo roza) y `absent` (no lo menciona; las
+      palabras que faltan están en `off_corpus_words`). Con `absent`, dile a la persona que su
+      base no tiene el tema y ofrece sumar bibliografía con `ez research`: no pases a `ez ask`,
+      que consultaría el mismo corpus, y no completes con memoria. Una pregunta en otro idioma
+      que el de los artículos no se informa como `absent`, porque ahí EZ no distingue ausencia
+      de traducción.
+   3. `pdf_passages` son pasajes literales con página, cita y marcador `[EZ:pdf-<hash>-p<página>]`:
       úsalos solo para lo que dicen textualmente. Un `in_references: true` solo muestra que el
-      artículo aparece citado en una bibliografía. Antes de reutilizar texto cacheado, EZ coteja
+      artículo aparece citado en una bibliografía; esos pasajes van al final de la lista y
+      `reference_passages` dice cuántos son. Antes de reutilizar texto cacheado, EZ coteja
       el hash del PDF; un PDF ausente o cambiado queda señalado en `integrity_issues`.
-   3. `named_works_absent` se limita a un DOI que no coincide exactamente con ninguna fuente del
+   4. `named_works_absent` se limita a un DOI que no coincide exactamente con ninguna fuente del
       proyecto. Un nombre de autor y año que no se resuelve de forma inequívoca aparece en
       `named_works_unresolved` («en 2019» o «hasta 2018» no cuentan como trabajos): no lo presentes
       como ausente; ofrece aclarar el trabajo o buscarlo.
-   4. `query_language_mismatch` es `null`: EZ no infiere el idioma de la consulta. Si aparece
+   5. `query_language_mismatch` es `null`: EZ no infiere el idioma de la consulta. Si aparece
       `low_lexical_overlap`, trátalo como señal de poca coincidencia léxica, no como diagnóstico
       de idioma; puedes reformular con términos del artículo sin ampliar el alcance.
-   5. Si ningún pasaje sostiene la afirmación que pide la persona, sigue al paso 3.
+   6. Si ningún pasaje sostiene la afirmación que pide la persona, sigue al paso 3.
 3. Si `ez recall` no alcanza, corre `ez ask "<pregunta>" --project <proyecto>`: NotebookLM
    responde con los PDFs del proyecto, sin buscar ni descargar, en uno o dos minutos. Si se
    corta, repite exactamente la misma pregunta: EZ la retoma. `evidence` dice si alcanzó:

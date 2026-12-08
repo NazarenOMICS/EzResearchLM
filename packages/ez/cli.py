@@ -587,6 +587,18 @@ def recall_command(root, args):
         hint = (', '.join(result['named_works_absent']) + ' no está entre las fuentes del proyecto: no digas qué encontró ni lo '
                 'completes con memoria. Un pdf_passage con in_references que lo nombre solo prueba que otro artículo lo cita. '
                 'Responde con lo que sí hay, si sirve, y ofrece sumarlo con una investigación nueva (ez research).')
+    elif result.get('corpus_fit') == 'absent':
+        # The subject, not only a named work, is outside the corpus: the generic hint sent the operator to NotebookLM
+        # with a corpus that never mentions it, and sounded the same as for a covered question (2026-12-08).
+        hint = ('El corpus no menciona el tema de la pregunta' + (': falta ' + ', '.join(result['off_corpus_words'][:6])
+                if result.get('off_corpus_words') else '') + '. Lo recuperado es lo más parecido que hay, no una '
+                'respuesta: no la completes con memoria ni con ez ask, que consultaría el mismo corpus. Dilo así a la '
+                'persona y ofrece sumar bibliografía con una investigación nueva (ez research).')
+    elif result.get('corpus_fit') == 'thin':
+        hint = ('El corpus roza el tema pero puede no responder la pregunta' + (': falta ' +
+                ', '.join(result['off_corpus_words'][:6]) if result.get('off_corpus_words') else '') + '. Lee lo '
+                'recuperado: si responde literalmente, contesta con su marcador; si no, dilo y ofrece ez ask para '
+                'preguntarle al corpus, o ez research para sumar bibliografía.')
     elif result['hits'] or result['pdf_passages']:
         hint = ('Se recuperaron coincidencias; EZ no juzga si responden la pregunta. Si una afirmación o un pasaje la '
                 'responde literalmente, con el alcance y el contexto pedidos, contesta con ellos y su marcador, sin consultar '

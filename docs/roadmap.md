@@ -575,3 +575,33 @@ Claude Code hace de tesista (sin herramientas, solo escribe mensajes) y otra ope
 Dueño: **usuario** para correrla (necesita el login de NotebookLM y la cuenta de Claude Code);
 **código** para el script y sus pruebas. Es la línea base para medir tiempo, tokens y fallos
 antes de priorizar arreglos.
+
+## Veredicto de alcance en `recall` y su medición (2026-12-08)
+
+Medición previa: diez preguntas sobre un corpus consolidado de 57 afirmaciones y 18 PDFs
+devolvieron `evidence: needs_judgment` en todas, incluidas tres de temas que el corpus no
+menciona, con el mismo `next_action` que una pregunta cubierta y sugiriendo `ez ask`. La causa
+era que `evidence` solo separa «se recuperó algo» de «nada», y BM25 siempre puntúa algo en un
+corpus real. El detalle, con tiempos y campos por pregunta, está en el informe de la corrida.
+
+Cambios, dueño **código**:
+
+1. `ez recall` informa `corpus_fit` (`covered`, `thin`, `absent`) y `off_corpus_words`.
+   `absent` se decide por las palabras distintivas de la pregunta, no por la cobertura
+   promedio, que quedaba alta por las palabras genéricas. Una pregunta mayormente ajena al
+   vocabulario del corpus, que es como se ve una pregunta en otro idioma, nunca se informa como
+   `absent`. `evidence` y `answer_assessed` conservan su significado.
+2. `next_action` cambia con el veredicto: con `absent` ofrece `ez research` y no `ez ask`.
+3. Los pasajes de bibliografía van al final de la lista y se cuentan en `reference_passages`.
+   No se quitan: un `in_references` es lo que prueba que otro artículo cita una obra ausente.
+4. Con `absent`, la respuesta deja de rellenar el límite de afirmaciones (`ABSENT_HITS`).
+5. Las variantes morfológicas cuentan como vocabulario del corpus: «arabinosiltransferasas» ya
+   encuentra «arabinofuranosiltransferasas», cuyo inventario el corpus tenía.
+6. `low_lexical_overlap` se calcula con esas variantes, así que deja de valer `true` siempre.
+7. `gold_set_benchmark/preguntas_recall.csv` (50 preguntas con su veredicto esperado, derivadas
+   de las misiones y de `lagunas_esperadas.csv`) y `gold_set_benchmark/puntuar_recall.py`
+   puntúan `recall`: acierto exacto, cuántas ausentes no se prometieron como cubiertas, matriz
+   de confusión, dispersión de cobertura por etiqueta y tiempos.
+
+Los umbrales de `corpus_fit` son un primer corte sobre las medidas del 2026-12-08. Calibrarlos
+contra un corpus real con `puntuar_recall.py` es dueño **usuario** y está pendiente.

@@ -1,0 +1,51 @@
+id,mision,pregunta,esperado,fuente
+R01,M2,¿Cuál es el blanco molecular del etambutol en Corynebacterium glutamicum?,covered,mision M2 SQ1
+R02,M2,¿En qué se diferencia el blanco del etambutol en C. glutamicum del de Mycobacterium tuberculosis?,covered,mision M2 SQ1
+R03,M2,¿Qué arabinofuranosiltransferasas de la familia Emb se describen en C. glutamicum?,covered,mision M2 SQ1
+R04,M2,¿Qué fenotipos celulares se observaron en C. glutamicum tratada con etambutol?,covered,mision M2 SQ2
+R05,M2,¿Qué efecto tiene el etambutol sobre el crecimiento apical de la pared?,covered,articulos clave M2
+R06,M2,¿Cómo afecta el etambutol a la integridad de la envoltura celular?,covered,articulos clave M2
+R07,M2,¿Qué diferencias hay entre el efecto de la benzotiazinona y el del etambutol?,covered,articulos clave M2
+R08,M2,¿Qué genes o proteínas modulan la sensibilidad de C. glutamicum al etambutol?,covered,mision M2 SQ3
+R09,M2,¿Qué pasa con la resistencia al etambutol cuando se sobreexpresa emb?,covered,articulos clave M2
+R10,M2,¿Cuál es la concentración inhibitoria mínima del etambutol para C. glutamicum?,covered,dudosas.csv M2
+R11,M2,¿Qué cambios de expresión génica se midieron en C. glutamicum tratada con etambutol?,covered,articulos clave M2
+R12,M2,¿Qué papel cumplen RipC y FtsEX en la división celular?,covered,articulos clave M2
+R13,M2,¿Qué respuesta de estrés de envoltura se activa y qué la regula?,covered,articulos clave M2
+R14,M2,¿Qué muestra la estructura de crio-microscopía electrónica de EmbB?,covered,articulos clave M2
+R15,M2,¿Qué se describe sobre el proteoma de M. tuberculosis bajo tratamiento farmacológico?,covered,articulos clave M2
+R16,M2,¿Qué componentes tiene el arabinogalactano de la pared celular?,covered,mision M2 SQ1
+R17,M2,¿Qué concentraciones de etambutol se usaron y en qué medios de cultivo?,thin,corrida 2026-12-08 P1
+R18,M2,¿Qué cobertura de anotación tiene el genoma de C. glutamicum y están descritas sus vías?,thin,corrida 2026-12-08 P5
+R19,M2,¿Hay un modelo metabólico a escala genómica de C. glutamicum?,thin,corrida 2026-12-08 P5
+R20,M2,¿La permeabilización de la envoltura por etambutol potencia a otros antibióticos?,thin,corrida 2026-12-08 P7
+R21,M2,¿Qué se sabe sobre la secreción de L-glutamato y los lípidos de membrana?,thin,corrida 2026-12-08 P10
+R22,M2,¿Qué mecanismos de resistencia a isoniazida se describen en micobacterias?,thin,fuera del alcance de la mision
+R23,M2,"¿Qué proteínas cambian de abundancia en C. glutamicum tratada con etambutol, a escala de proteoma?",absent,lagunas_esperadas M2 sin_estudios
+R24,M2,¿Qué respuesta proteómica al etambutol se describió en Mycobacterium smegmatis?,absent,lagunas_esperadas M2 fuera_de_la_bibliografia
+R25,M2,¿Cómo se une el etambutol al sitio activo de EmbA-EmbB de M. tuberculosis?,absent,lagunas_esperadas M2 fuera_de_la_bibliografia
+R26,M2,¿Qué enlaces de arabinano polimeriza la Emb única de C. glutamicum?,absent,lagunas_esperadas M2 fuera_de_la_bibliografia
+R27,M2,¿Qué efecto tiene la bedaquilina sobre la ATP sintasa de C. glutamicum?,absent,corrida 2026-12-08 P8
+R28,M2,¿Qué cambios en el metaboloma de lípidos ocurren bajo limitación de hierro?,absent,corrida 2026-12-08 P10
+R29,M2,¿Qué dice el artículo con DOI 10.1038/s41586-023-06031-6 sobre el etambutol?,absent,corrida 2026-12-08 P9 obra nombrada ausente
+R30,M2,¿Qué dice el artículo con DOI 10.1099/mic.0.27804-0?,covered,articulos clave M2 obra nombrada presente
+R31,M2,¿Qué sistemas CRISPR se usan para editar C. glutamicum en producción industrial?,absent,fuera del dominio por construccion
+R32,M2,¿Cómo influye la temperatura en la germinación de semillas?,absent,fuera del dominio por construccion
+R33,M2,¿Qué mutaciones de la proteína spike del SARS-CoV-2 escapan a los anticuerpos?,absent,fuera del dominio por construccion
+R34,M2,¿Qué relación hay entre el microbioma intestinal humano y la obesidad?,absent,fuera del dominio por construccion
+R35,M2,What is the molecular target of ethambutol in Corynebacterium glutamicum?,covered,mision M2 SQ1 en ingles
+R36,M2,Which proteins change in abundance in the proteome of ethambutol-treated C. glutamicum?,absent,lagunas_esperadas M2 en ingles
+R37,M1,¿Qué establecen los principios FAIR para la gestión de datos científicos?,covered,mision M1
+R38,M1,¿Qué significa que un recurso sea interoperable según esos principios?,covered,mision M1
+R39,M1,¿Qué distingue a un dato reutilizable de uno simplemente accesible?,covered,mision M1
+R40,M1,¿Los principios exigen que los datos sean abiertos?,covered,mision M1
+R41,M1,¿Qué papel cumplen los identificadores persistentes y los metadatos?,covered,mision M1
+R42,M1,"¿Cómo se mide cuantitativamente el grado de FAIRness de un recurso, con métricas o indicadores de madurez?",absent,lagunas_esperadas M1 fuera_de_la_bibliografia
+R43,M1,¿Qué obligaciones impone el reglamento europeo de protección de datos a un repositorio?,absent,fuera del dominio por construccion
+R44,M1,¿Qué costos de infraestructura tiene implementar un repositorio institucional?,absent,fuera del dominio por construccion
+R45,M3,¿Qué estructura experimental se determinó para la Emb de C. glutamicum?,absent,lagunas_esperadas M3 sin_estudios
+R46,M3,¿Cómo se une el etambutol al sitio activo de la Emb de C. glutamicum?,absent,lagunas_esperadas M3 sin_estudios
+R47,M3,¿Hay entradas del Protein Data Bank de arabinosiltransferasas de C. glutamicum?,absent,lagunas_esperadas M3 sin_estudios
+R48,M3,¿Qué estructuras de Emb con etambutol unido existen en otras especies?,thin,busqueda_control_negativo M3
+R49,M3,¿Qué resolución alcanzaron las estructuras de EmbB de M. smegmatis?,thin,busqueda_control_negativo M3
+R50,M3,¿Qué métodos de predicción de estructura se usaron para modelar la Emb?,absent,fuera del dominio por construccion
