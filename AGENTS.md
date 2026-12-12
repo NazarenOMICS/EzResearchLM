@@ -50,12 +50,15 @@ offer to resume them.
 ## Waiting
 
 `ez continue`, `ez screen`, `ez ask` and `--verify` take minutes, and every check re-sends your
-whole context. They run in a process of their own that outlives your terminal: when they
-answer `running: true`, wait with `ez wait <run> --seconds 290` (after `ez ask`,
-`ez wait --project <project> --seconds 290`), giving that call your tool's longest wait, never
-less than 300 s: in Codex `yield_time_ms: 300000` (on `exec_command` or `write_stdin`), in
-Claude Code `timeout: 600000`. Repeat that same wait until EZ pauses or finishes. Never relaunch
-the command, poll processes or loop on `ez status`. «Otra ejecución de EZ está trabajando» means
+whole context, which is the largest cost of a run: a 43-minute verification is nine checks at
+290 s and five at 570 s, so wait as long as your tool allows. They run in a process of their own
+that outlives your terminal: when they answer `running: true`, wait with
+`ez wait <run> --seconds 570` (after `ez ask`, `ez wait --project <project> --seconds 570`), or
+`--seconds 290` where your tool waits no more than 300 s, giving that call your tool's longest
+wait, never less than 300 s: in Codex `yield_time_ms: 300000` (on `exec_command` or
+`write_stdin`), in Claude Code `timeout: 600000`. Repeat that same wait until EZ pauses or
+finishes. Never relaunch the command, poll processes or loop on `ez status`. «Otra ejecución de
+EZ está trabajando» means
 a live process, not a broken lock: wait. `stopped: true` means the process died: relaunch
 `ez continue` once. Tell the person one line per stage, not per check. JSON answers are
 summarized; use `--full` or the report only when you need the passages.

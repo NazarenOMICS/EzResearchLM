@@ -784,3 +784,13 @@ De ahí un arreglo, dueño **código**: el campo se llamaba `must_tell` como el 
 pero son de distinta especie. El de la verificación es una frase que se transmite palabra por
 palabra; el de `recall` es una instrucción al operador, y dicha tal cual a la persona sería
 incomprensible. Se llama ahora `must_do`, y el recordatorio pide cumplirlo en lugar de decirlo.
+
+## Esperas más largas, que es donde se va el costo (2026-12-12)
+
+En la corrida de línea base el operador leyó 21,8 millones de tokens de caché y gastó 23,73 USD,
+y el gasto no está en lo que EZ imprime sino en cuántas veces el agente vuelve a preguntar:
+cada comprobación reenvía su contexto entero, y el turno de entrega solo leyó 15,5 millones en
+31 llamadas. Así que la espera recomendada pasa de 290 s a 570 s, con 290 s para herramientas
+que no esperan más de 300 s, y los textos lo explican para que el agente no la acorte. Una
+verificación de 43 minutos son nueve comprobaciones con 290 s y cinco con 570 s. Dueño
+**código**; queda medir el efecto en la próxima corrida simulada, dueño **usuario**.

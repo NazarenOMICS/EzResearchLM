@@ -46,7 +46,7 @@ def atomic_json(path, value):
 
 
 BUSY_MESSAGE = ('Otra ejecución de EZ está trabajando en esta corrida ahora mismo; no es un bloqueo roto, se libera sola '
-                'cuando termina. Espera con ez wait <corrida> --seconds 290 y no la relances.')
+                'cuando termina. Espera con ez wait <corrida> --seconds 570 y no la relances.')
 
 
 @contextmanager

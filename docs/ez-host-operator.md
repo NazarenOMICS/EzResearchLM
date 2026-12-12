@@ -145,8 +145,9 @@ Nunca respondas con tu memoria como si fuera evidencia:
       que consultaría el mismo corpus, y no completes con memoria. Una pregunta en otro idioma
       que el de los artículos no se informa como `absent`, porque ahí EZ no distingue ausencia
       de traducción. Con `covered` o `thin` viene `must_do`, que no se dice tal cual
-      (eso es el `must_tell` de la verificación) sino que se cumple: nombrar el marcador de la afirmación o el pasaje que responde literalmente, o
-      decirle a la persona que su corpus no responde la pregunta. El veredicto mide alcance, no
+      (eso es el `must_tell` de la verificación) sino que se cumple: nombrar el marcador de la
+      afirmación o el pasaje que responde literalmente, o decirle a la persona que su corpus no
+      responde la pregunta. El veredicto mide alcance, no
       respuesta, y no puede pasarse como respuesta: hay preguntas vecinas al corpus que toda
       medida léxica da por cubiertas sin que nada las responda.
    3. `focus` dice cuánto de la pregunta sostiene *una sola* afirmación o pasaje (`claim_focus` y
@@ -195,11 +196,14 @@ fueron el 41 % de los tokens.
    propio que no depende de tu terminal: si terminan rápido devuelven su resultado; si no,
    responden `running: true`. No los relances ni consultes procesos (`Get-Process`,
    `Start-Sleep`, `ez status` en bucle).
-2. Espera con `ez wait <corrida> --seconds 290` (tras un `ez ask`, `ez wait --project
-   <proyecto> --seconds 290`) y dale a esa llamada la espera más larga de tu herramienta, nunca
-   menos de 300 s: en Codex, `yield_time_ms: 300000` (en `exec_command` o en `write_stdin`); en
-   Claude Code, `timeout: 600000`. Con esperas de 30 s, `ez wait` nunca llega a contestar. Repite
-   la misma espera hasta que EZ se pause o termine, **sin cerrar tu turno**.
+2. Espera con `ez wait <corrida> --seconds 570` (tras un `ez ask`, `ez wait --project
+   <proyecto> --seconds 570`), o `--seconds 290` si tu herramienta no espera más de 300 s, y
+   dale a esa llamada la espera más larga de tu herramienta, nunca menos de 300 s: en Codex,
+   `yield_time_ms: 300000` (en `exec_command` o en `write_stdin`); en Claude Code,
+   `timeout: 600000`. Con esperas de 30 s, `ez wait` nunca llega a contestar. Cada comprobación
+   reenvía tu contexto entero y es el gasto más grande de una corrida: una verificación de 43
+   minutos son nueve comprobaciones con 290 s y cinco con 570 s. Repite la misma espera hasta
+   que EZ se pause o termine, **sin cerrar tu turno**.
 3. «Otra ejecución de EZ está trabajando» es un proceso vivo, no un bloqueo roto: espera. Si
    `ez wait` o `ez status` responden `stopped: true`, el proceso murió sin terminar: relanza una
    sola vez `ez continue <corrida>` y avísale a la persona. `ez status --answer` y `ez draft`

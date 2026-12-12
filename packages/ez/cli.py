@@ -168,7 +168,7 @@ def stopped(folder, state):
 
 def stopped_action(folder, state):
     return (f'El proceso de EZ se detuvo sin terminar ({progress(folder, state)}); lo ya hecho quedó guardado. Relanza una sola '
-            f'vez ez continue {folder.name} y espera con ez wait {folder.name} --seconds 290. Avísale a la persona.')
+            f'vez ez continue {folder.name} y espera con ez wait {folder.name} --seconds 570. Avísale a la persona.')
 
 
 def latest_run(root, project):
@@ -648,7 +648,7 @@ def ask_command(root, args):
                     and r['question'] == args.question and r['saved_answer_status'] == 'unavailable'), None)
     if pending and run_busy(pending):
         emit({'kind': 'ask', 'path': str(pending), 'running': True,
-              'next_action': f'Esta pregunta ya se está respondiendo. Espera con ez wait {pending} --seconds 290.'}, args.json)
+              'next_action': f'Esta pregunta ya se está respondiendo. Espera con ez wait {pending} --seconds 570.'}, args.json)
         return 2
     if pending:
         folder = pending
@@ -731,7 +731,7 @@ def draft_command(folder, args):
         if run_busy(folder):
             # In the live test the agent wrote the paragraph anyway, from NotebookLM's web page, while EZ was still answering.
             raise ContractError(f'La investigación sigue en curso ({progress(folder, state or {})}). Espera con ez wait '
-                                f'{folder.name} --seconds 290 y redacta cuando termine; no escribas el borrador por otra vía.')
+                                f'{folder.name} --seconds 570 y redacta cuando termine; no escribas el borrador por otra vía.')
         raise ContractError('Todavía no hay afirmaciones verificadas para redactar.')
     answer = read_json(folder / 'answer.json')
     if answer.get('contract_hash') != state['contract_hash'] or answer.get('corpus_hash') != state.get('corpus_hash') \
@@ -828,7 +828,8 @@ def in_background(root, argv, args):
     target = f'--project {args.project}' if args.command == 'ask' else Path(args.run).name
     emit({'kind': 'background', 'command': args.command, 'running': True, 'pid': process.pid, 'log': str(log),
           'next_action': f'EZ sigue trabajando en un proceso propio, que no depende de esta terminal. Espera con ez wait {target} '
-                         '--seconds 290 usando la espera más larga de tu herramienta; no cierres tu turno, no relances el '
+                         '--seconds 570, o 290 si tu herramienta no espera más de 300 s, porque cada comprobación '
+                         'reenvía tu contexto entero y es lo que más cuesta de una corrida; no cierres tu turno, no relances el '
                          'comando y no consultes NotebookLM por otra vía. Avísale a la persona solo cuando cambie de etapa.'},
          getattr(args, 'json', False), reminder=False)
     return 0
@@ -1040,7 +1041,7 @@ def main(argv=None):
                 state = Store(folder).state() or {}
                 emit(dict(state, snapshot_only=True, running=True,
                           next_action=f'EZ sigue trabajando ({progress(folder, state)}). Espera con ez wait {folder.name} '
-                                      '--seconds 290; la respuesta aparece cuando termine. No consultes NotebookLM por otra vía.'),
+                                      '--seconds 570; la respuesta aparece cuando termine. No consultes NotebookLM por otra vía.'),
                      args.json)
                 return 0
             with lock(folder):
