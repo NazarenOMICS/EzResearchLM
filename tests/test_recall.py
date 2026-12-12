@@ -399,3 +399,25 @@ class LanguageGuardTests(unittest.TestCase):
 
     def test_with_claims_an_off_topic_question_is_absent(self):
         self.assertEqual(self.fit(claims=True), 'absent')
+
+
+class WordsThatDecidedForTheWrongReasonTests(unittest.TestCase):
+    """Calibrating on the real corpus (2026-12-12) showed two words deciding reach for no reason of subject."""
+    def test_a_generic_verb_is_not_a_subject_word(self):
+        # «¿Qué pasa con la resistencia…» and «¿Qué componentes tiene el arabinogalactano…» came back thin:
+        # the verb cannot be in English PDFs, and it said nothing about what was asked.
+        from ez.workspace import topic_words
+        self.assertEqual(topic_words('¿Qué pasa con la resistencia y qué componentes tiene?'),
+                         {'resistencia', 'componentes'})
+
+    def test_the_same_genus_in_two_languages_is_one_word(self):
+        # «mecanismos de las micobacterias» was declared absent from a corpus that speaks of mycobacteria.
+        from ez.vault import kin
+        self.assertTrue(kin('micobacterias', {'mycobacteria'}))
+        self.assertTrue(kin('micolicos', {'mycolic'}))
+        self.assertTrue(kin('fenotipo', {'phenotype'}))
+
+    def test_a_foreign_subject_stays_foreign_after_the_respelling(self):
+        from ez.vault import kin
+        self.assertFalse(kin('micobacterias', {'arabinan', 'envelope', 'proteome'}))
+        self.assertFalse(kin('bedaquilina', {'ethambutol', 'arabinan'}))

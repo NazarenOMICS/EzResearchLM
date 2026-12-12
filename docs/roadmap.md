@@ -703,3 +703,25 @@ tendría efecto, y sigue pendiente.
 Pendiente, dueño **código**: la métrica de fondo, comparar la pregunta con lo que las
 afirmaciones afirman y no con el vocabulario compartido, y resolver el idioma por separado para
 poder retirar la guarda. Pendiente, dueño **usuario**: M1 y M3 del banco, que no se corrieron.
+
+## Segunda medición y dos palabras que decidían mal (2026-12-12)
+
+Con los cambios de la tanda anterior, las mismas 36 preguntas de M2 sobre el corpus real
+pasaron de 0,53 a **0,76** de acierto exacto, con cuatro graves en lugar de cinco, y `recall`
+por CLI quedó en 5,54 s contra 5,45 s de la versión instalada, es decir que la regresión del
+historial está eliminada. El barrido sobre la lógica nueva da techo 0,76: los umbrales ya
+están en su óptimo y dejaron de ser el cuello de botella. Cambios de esta tanda, dueño
+**código**:
+
+1. `topic_words` descarta los verbos genéricos castellanos («pasa», «tiene», «hay», «puede» y
+   compañía). Un corpus en inglés no puede contenerlos y no dicen nada del tema, pero
+   disparaban la cláusula `off and not pdf_coverage` y mandaban a `thin` dos preguntas que el
+   corpus sí responde.
+2. `kin` compara además la grafía castellanizada de ambas palabras (ph→f, th→t, y→i, k→c), de
+   modo que «micobacterias» encuentra «mycobacteria». La diferencia caía en la segunda letra,
+   así que la regla de prefijo no las unía y el género quedaba declarado ausente de un corpus
+   que habla de él.
+
+Lo que queda es la familia de preguntas contiguas al corpus (algo cercano al tema, pero que los
+artículos no responden), que ningún umbral arregla: es el trabajo de la métrica de fondo ya
+anotado arriba.

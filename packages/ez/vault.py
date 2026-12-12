@@ -17,6 +17,7 @@ say word for word (methods, conditions, reference lists) without a NotebookLM qu
 they are not syntheses, so each is used only for what it says literally.
 """
 from collections import Counter
+from functools import lru_cache
 import math
 from pathlib import Path
 import re
@@ -206,19 +207,41 @@ def named_works(question):
     return works
 
 
+TRANSLITERATIONS = (('ph', 'f'), ('th', 't'), ('y', 'i'), ('k', 'c'))
+
+
+@lru_cache(maxsize=100000)
+def latinize(word):
+    """Spell a scientific term the way Spanish spells it.
+
+    The same genus is «mycobacteria» in the PDFs and «micobacterias» in the question, and the
+    prefix rule below could not join them: the difference falls on the second letter
+    (2026-12-12). Greek digraphs and the Latin k are where the two languages part.
+    """
+    for foreign, local in TRANSLITERATIONS:
+        word = word.replace(foreign, local)
+    return word
+
+
 def kin(word, vocabulary):
     """Does the corpus hold this word, or a near form of it?
 
     Asking in Spanish about PDFs in English, and the domain's own compounds, hid words the corpus
     does have: «arabinosiltransferasas» missed «arabinofuranosiltransferasas», whose inventory the
     corpus held (2026-12-08). A shared prefix catches the language pairs (proteoma/proteome), a
-    shared tail catches the compounds of a family (…transferasas).
+    shared tail catches the compounds of a family (…transferasas), and comparing the two spellings
+    catches the Greek and Latin ones (mycobacteria/micobacterias).
     """
     if word in vocabulary:
         return True
+    asked = latinize(word)
     for other in vocabulary:
-        if len(word) >= 6 and len(other) >= 6 and (word[:6] == other[:6]
-                                                   or (len(word) >= 10 and len(other) >= 10 and word[-8:] == other[-8:])):
+        if len(word) < 6 or len(other) < 6:
+            continue
+        near = latinize(other)
+        if word[:6] == other[:6] or asked[:6] == near[:6]:
+            return True
+        if len(word) >= 10 and len(other) >= 10 and (word[-8:] == other[-8:] or asked[-8:] == near[-8:]):
             return True
     return False
 
