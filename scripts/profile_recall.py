@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""¿En qué se van los segundos de `ez recall`?
+
+    python scripts/profile_recall.py --project <proyecto> --question "<pregunta>" [--repeat 3] [--json]
+
+Mide por etapa, dentro del mismo proceso: leer las afirmaciones del proyecto, comprobar la
+integridad y leer el texto cacheado de cada PDF, trocear ese texto en pasajes, y las dos pasadas
+de BM25. Imprime también el arranque del intérprete, que una llamada por CLI paga siempre.
+
+Solo lee. No imprime texto de afirmaciones ni de pasajes: etapas, segundos y conteos.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+import importlib.util
+
+if importlib.util.find_spec('ez') is None:
+    sys.path[:0] = [str(ROOT / 'packages'), str(ROOT / 'packages' / 'paper_search')]
+
+STARTED = time.perf_counter()
+
+
+def stages(runs_root, project, question):
+    """One pass of recall, stage by stage, with the same calls recall makes."""
+    from ez import vault
+    from ez.context import history
+    from ez.contracts import ContractError
+    from ez.library import project_sources
+    from ez.workspace import topic_words
+    timing, counts = {}, {}
+
+    def clock(name, work):
+        start = time.perf_counter()
+        value = work()
+        timing[name] = round(time.perf_counter() - start, 3)
+        return value
+
+    runs = clock('historial', lambda: history(Path(runs_root), project, limit=500))
+    rows = clock('afirmaciones', lambda: vault.records(runs_root, project, [], runs))
+    sources = clock('fuentes', lambda: project_sources(runs_root, project, runs=runs))
+    pages = {}
+
+    def read_pages():
+        for source in sources:
+            try:
+                pages[source['source_id']] = vault.page_cache(runs_root, source)
+            except ContractError:
+                pages[source['source_id']] = []
+    clock('integridad_y_texto', read_pages)
+
+    def chunk():
+        made = []
+        for source in sources:
+            if pages.get(source['source_id']):
+                try:
+                    made.extend(vault.pdf_chunks(runs_root, project, [source]))
+                except ContractError:
+                    pass
+        return made
+    chunks = clock('troceado', chunk)
+    query = set(vault.words(question))
+    documents = [vault.words(' '.join([r['text'], r['context'] or '']
+                                      + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
+                 for r in rows]
+    clock('bm25_afirmaciones', lambda: vault.bm25(query, documents))
+    chunk_words = clock('tokenizado_pasajes', lambda: [vault.words(c['text']) for c in chunks])
+    clock('bm25_pasajes', lambda: vault.bm25(query, chunk_words))
+    counts.update(afirmaciones=len(rows), fuentes=len(sources), paginas=sum(len(p) for p in pages.values()),
+                  pasajes=len(chunks), palabras_de_la_pregunta=len(topic_words(question)))
+    return timing, counts
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--project', required=True)
+    parser.add_argument('--question', required=True)
+    parser.add_argument('--repeat', type=int, default=2, help='Pasadas; la primera paga los cachés en frío.')
+    parser.add_argument('--runs-root', type=Path)
+    parser.add_argument('--json', action='store_true')
+    args = parser.parse_args(argv)
+    from ez.paths import data_root
+    startup = round(time.perf_counter() - STARTED, 3)
+    root = (args.runs_root or data_root()).expanduser().resolve()
+    passes = []
+    for _ in range(max(1, args.repeat)):
+        started = time.perf_counter()
+        timing, counts = stages(root, args.project, args.question)
+        passes.append({'etapas': timing, 'total': round(time.perf_counter() - started, 3)})
+    report = {'arranque_e_imports': startup, 'pasadas': passes, 'conteos': counts}
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    print(f'Arranque del intérprete e imports: {startup} s (se paga en cada llamada por CLI).')
+    for number, run in enumerate(passes, 1):
+        order = sorted(run['etapas'].items(), key=lambda item: -item[1])
+        share = [f'{name} {seconds} s ({round(100 * seconds / run["total"])} %)' for name, seconds in order]
+        print(f'Pasada {number}: {run["total"]} s — ' + ', '.join(share))
+    print('Corpus: ' + ', '.join(f'{k} {v}' for k, v in counts.items()))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

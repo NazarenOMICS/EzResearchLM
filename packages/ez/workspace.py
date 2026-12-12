@@ -238,7 +238,8 @@ def projects(runs_root, question=None):
     result = []
     for name in sorted(names):
         runs = history(runs_root, name, limit=500)
-        library = project_sources(runs_root, name)
+        library = project_sources(runs_root, name, runs=runs)  # the history is already read: reading it twice per project
+
         context_file = runs_root.parent / 'contexts' / (name + '.json')
         context = read_json(context_file) if context_file.exists() else {}
         notebooks = runs_root / 'projects' / slug(name) / 'notebooks.json'
@@ -260,7 +261,12 @@ def projects(runs_root, question=None):
 
 
 STOPWORDS = {'que', 'qué', 'como', 'cómo', 'sobre', 'para', 'entre', 'desde', 'cual', 'cuál', 'cuales', 'cuáles', 'what',
-             'which', 'with', 'from', 'this', 'that', 'efecto', 'efectos', 'se', 'sabe', 'conoce', 'según', 'segun'}
+             'which', 'with', 'from', 'this', 'that', 'efecto', 'efectos', 'se', 'sabe', 'conoce', 'según', 'segun',
+             # Generic verbs: a corpus in English does not hold them, and they said nothing about the topic
+             # anyway, so they used to drag a question the corpus answers down to «thin» (2026-12-12).
+             'pasa', 'pasan', 'tiene', 'tienen', 'hay', 'existe', 'existen', 'ocurre', 'ocurren', 'sucede',
+             'suceden', 'puede', 'pueden', 'hace', 'hacen', 'dice', 'dicen', 'muestra', 'muestran', 'usa',
+             'usan', 'usaron', 'describe', 'describen', 'reporta', 'reportan', 'tienes', 'hacer', 'tener'}
 
 
 def topic_words(text):

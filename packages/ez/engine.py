@@ -1180,6 +1180,14 @@ class Engine:
                             'El corpus todavía no respalda una respuesta entregable. Revisa QA y fuentes.')
 
     def publish(self, report, delivered, result, review_key, next_action):
+        from .deliver import verification_summary
+        direct = self.folder / 'direct' / 'answer.json'
+        total = len(read_json(direct).get('claims', [])) if direct.exists() else None
+        verification = verification_summary(report, total)
+        if verification['withheld'] or verification['not_audited']:
+            # The operator reads next_action and often nothing else: what it must say goes first.
+            next_action = 'Dile esto a la persona antes de resumir: ' + verification['must_tell'] + ' ' + next_action
+        self.state['verification'] = verification
         self.state['choices'] = DELIVERY_CHOICES if delivered else []
         self.state.update(result, review_hash=review_key, phase='done' if delivered else 'audit',
                           execution={'status': 'completed' if delivered else 'waiting_user'}, next_action=next_action)
@@ -1218,10 +1226,23 @@ class Engine:
                 or answer.get('contract_hash') != self.state.get('contract_hash'):
             raise ContractError('No hay una entrega directa vigente para verificar; usa ez continue primero.')
         by_id = {c['id']: c for c in answer['claims']}
-        unknown = [i for i in claim_ids or [] if i not in by_id]
+        # A person asks for «los puntos 2 y 3», not for claim ids: a plan question stands for all its claims.
+        # Without this, verifying two sections of the answer took a whole second run (2026-12-08).
+        by_question = {}
+        for claim in answer['claims']:
+            by_question.setdefault(claim['question_id'], []).append(claim)
+        asked, unknown = [], []
+        for name in claim_ids or []:
+            if name in by_id:
+                asked.append(by_id[name])
+            elif name in by_question:
+                asked += by_question[name]
+            else:
+                unknown.append(name)
         if unknown:
-            raise ContractError('Afirmaciones inexistentes en la entrega directa: ' + ', '.join(unknown))
-        chosen = [by_id[i] for i in claim_ids] if claim_ids else key_claims(answer, limit)
+            raise ContractError('Afirmaciones o preguntas inexistentes en la entrega directa: ' + ', '.join(unknown)
+                                + '. Preguntas: ' + ', '.join(sorted(by_question)) + '.')
+        chosen = list({c['id']: c for c in asked}.values()) if claim_ids else key_claims(answer, limit)
         planned = {q['id']: q['scope_ids'] for q in self.contract['plan']['notebook_questions']}
         claims = [{'id': c['id'], 'text': c['text'], 'question_id': c['question_id'], 'citation_numbers': c['citation_numbers'],
                    'scope_ids': [x for x in c['scope_ids'] if x in planned[c['question_id']]] or planned[c['question_id']],

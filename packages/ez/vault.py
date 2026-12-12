@@ -17,6 +17,7 @@ say word for word (methods, conditions, reference lists) without a NotebookLM qu
 they are not syntheses, so each is used only for what it says literally.
 """
 from collections import Counter
+from functools import lru_cache
 import math
 from pathlib import Path
 import re
@@ -191,7 +192,9 @@ def named_works(question):
 
     works = []
     for doi in DOI_IN_TEXT.findall(question):
-        doi = doi.rstrip('.,')
+        # Closing punctuation of the sentence, not of the DOI: «¿qué dice el DOI 10.1128/mbio.02213-16?» took the
+        # question mark as part of it and EZ declared absent a paper the person had loaded (2026-12-12).
+        doi = doi.rstrip('.,;:!?¡¿»”\'"')
         while doi.endswith(')') and doi.count(')') > doi.count('('):
             doi = doi[:-1]
         works.append((doi, lambda s, d=normalize_doi(doi): bool(s.get('doi')) and normalize_doi(s['doi']) == d))
@@ -202,6 +205,95 @@ def named_works(question):
         works.append((f'{name} {year}', lambda s, n=set(surname), y=year:
                       str(s.get('year') or '')[:4] == y and n <= author_words(s)))
     return works
+
+
+TRANSLITERATIONS = (('ph', 'f'), ('th', 't'), ('y', 'i'), ('k', 'c'))
+
+
+@lru_cache(maxsize=100000)
+def latinize(word):
+    """Spell a scientific term the way Spanish spells it.
+
+    The same genus is «mycobacteria» in the PDFs and «micobacterias» in the question, and the
+    prefix rule below could not join them: the difference falls on the second letter
+    (2026-12-12). Greek digraphs and the Latin k are where the two languages part.
+    """
+    for foreign, local in TRANSLITERATIONS:
+        word = word.replace(foreign, local)
+    return word
+
+
+def kin(word, vocabulary):
+    """Does the corpus hold this word, or a near form of it?
+
+    Asking in Spanish about PDFs in English, and the domain's own compounds, hid words the corpus
+    does have: «arabinosiltransferasas» missed «arabinofuranosiltransferasas», whose inventory the
+    corpus held (2026-12-08). A shared prefix catches the language pairs (proteoma/proteome), a
+    shared tail catches the compounds of a family (…transferasas), and comparing the two spellings
+    catches the Greek and Latin ones (mycobacteria/micobacterias).
+    """
+    if word in vocabulary:
+        return True
+    asked = latinize(word)
+    for other in vocabulary:
+        if len(word) < 6 or len(other) < 6:
+            continue
+        near = latinize(other)
+        if word[:6] == other[:6] or asked[:6] == near[:6]:
+            return True
+        if len(word) >= 10 and len(other) >= 10 and (word[-8:] == other[-8:] or asked[-8:] == near[-8:]):
+            return True
+    return False
+
+
+# Thresholds of corpus_fit, a first cut over the measurements of 2026-12-08, to calibrate with
+# gold_set_benchmark/puntuar_recall.py over a real corpus before anyone leans on the exact numbers.
+COVERED_COVERAGE, ABSENT_COVERAGE, VOCABULARY_FLOOR = 0.5, 0.35, 0.5
+DISTINCTIVE_WORDS, ABSENT_HITS = 2, 3
+
+
+def distinctive(asked):
+    """The words that make the question this question, taken as the longest ones.
+
+    Coverage counts every word alike, so the generic half of a question («qué efecto tiene … en
+    células tratadas») hid that its subject was missing: the corpus matched everything except
+    «bedaquilina» and still read as covered (2026-12-08).
+    """
+    return set(sorted(asked, key=lambda word: (-len(word), word))[:DISTINCTIVE_WORDS])
+
+
+def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=True):
+    """Whether the corpus holds the question's subject: `covered`, `thin` or `absent`.
+
+    It reports reach, never truth: EZ does not judge whether what it found answers. Before this,
+    `evidence` was the only signal and stayed at `needs_judgment` for every question, because BM25
+    always scores something in a real corpus, so a question about a subject the corpus never
+    mentions read exactly like one it covers (2026-12-08).
+
+    `absent` is the claim that costs the person a search, so it is only made when the corpus could
+    have matched. A question in another language than the PDFs looks like one about another subject:
+    almost every word is foreign to the corpus. What tells them apart is the delivered claims, which
+    are written in the person's own language, so the guard against that confusion only applies while
+    the project has none; with claims, holding the guard cost two plainly off-topic questions their
+    `absent` (36 questions of the bank over a real corpus, 2026-12-12).
+    """
+    if absent_works:  # a work the question names by DOI is not among the sources: nothing else can answer for it
+        return 'absent', []
+    if not asked:
+        return 'thin', []
+    off = sorted(w for w in asked if not kin(w, vocabulary))
+    held = (len(asked) - len(off)) / len(asked)
+    # Delivered claims speak the person's language and the PDFs their own: whichever reached further decides.
+    reach = max(coverage, pdf_coverage)
+    if not claims and held < VOCABULARY_FLOOR:
+        return 'thin', off
+    if distinctive(asked) <= set(off):  # the corpus holds the question's context and not its subject
+        return 'absent', off
+    if off and reach < ABSENT_COVERAGE:
+        return 'absent', off
+    if reach < COVERED_COVERAGE or (off and not pdf_coverage):
+        return 'thin', off
+    return 'covered', off
 
 
 def recall(runs_root, project, question, limit=8, pdf_limit=6):
@@ -253,19 +345,38 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         passages.append(dict(chunk, score=round(score, 2)))
         if len(passages) == pdf_limit:
             break
-    # A reference list only shows that a work is cited, so it does not count towards answering.
+    # A reference list only shows that a work is cited, so it does not count towards answering, and it
+    # goes last: in a live check 5 of 6 passages of a well covered question were bibliography (2026-12-08).
+    passages.sort(key=lambda p: (p['in_references'], -p['score']))
     body = [p for p in passages if not p['in_references']][:COVERAGE_HITS]
     pdf_touched = set().union(*(topic_words(p['text']) for p in body)) if body else set()
     pdf_coverage = round(len(asked & pdf_touched) / len(asked), 2) if asked else 0.0
+    # Coverage unions what the best hits touch, so a question whose words are scattered over the corpus looks
+    # answered: «proteómica a escala de proteoma» reached 1.00 with no answer anywhere (2026-12-12). Focus asks
+    # the other question, how much of what was asked a *single* claim or passage holds at once.
+    focus_of = lambda text: len(asked & topic_words(text)) / len(asked) if asked else 0.0
+    claim_focus = round(max((focus_of(' '.join([h['text'], h['context'] or ''])) for h in hits[:COVERAGE_HITS]),
+                            default=0.0), 2)
+    pdf_focus = round(max((focus_of(p['text']) for p in body), default=0.0), 2)
     # Questions in one language over PDFs in another match little more than the organism's name (9 of 9 follow-ups of a
     # live run, 2026-10-11); a word that is not a proper name and appears in the PDFs is what tells them apart.
     vocabulary = set().union(*map(set, chunk_words)) if chunks else set()
-    common = topic_words(' '.join(t for t in re.findall(r"[\w'’-]+", question) if not t[:1].isupper())) & vocabulary
-    mismatch = bool(chunks) and len(common) < 3 and len(asked - vocabulary) >= max(1, len(common))
+    vocabulary |= set().union(*map(set, documents)) if documents else set()
+    common = {w for w in topic_words(' '.join(t for t in re.findall(r"[\w'’-]+", question) if not t[:1].isupper()))
+              if kin(w, vocabulary)}
+    mismatch = bool(chunks) and len(common) < 3 and len([w for w in asked if not kin(w, vocabulary)]) >= max(1, len(common))
     # Retrieval cannot tell whether the matches answer; the agent reads them («partial» claimed a judgment it never made).
     evidence = 'needs_judgment' if hits or passages else 'none'
+    fit, off_corpus = corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=bool(rows))
+    if fit == 'absent':
+        # Filling the limit with the best of what there is reads as an answer by abundance: 8 claims came back
+        # for a subject the corpus never mentions (2026-12-08).
+        hits = hits[:ABSENT_HITS]
     return {'claims_in_project': len(rows), 'hits': hits, 'coverage': coverage, 'evidence': evidence,
+            'corpus_fit': fit, 'off_corpus_words': off_corpus,
             'missing_words': sorted(asked - touched - pdf_touched), 'pdf_passages': passages, 'pdf_coverage': pdf_coverage,
+            'reference_passages': sum(p['in_references'] for p in passages),
+            'focus': max(claim_focus, pdf_focus), 'claim_focus': claim_focus, 'pdf_focus': pdf_focus,
             'pdfs_searched': len({c['source']['source_id'] for c in chunks}), 'named_works_absent': absent_works,
             'named_works_unresolved': unresolved_works, 'integrity_issues': integrity_issues,
             'retrieval_coverage': coverage, 'answer_assessed': False,

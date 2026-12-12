@@ -316,8 +316,10 @@ def direct_claims(question, response, sources, minimum=25):
             continue
         refs = references(response, sources, numbers)
         claim_id = re.sub(r'[^A-Za-z0-9_-]', '-', question['id'])[:56] + '-' + str(len(claims) + 1)
-        claims.append({'id': claim_id, 'text': text, 'scope_ids': question['scope_ids'], 'question_id': question['id'],
-                       'citation_numbers': numbers, 'references': [refs[n] for n in numbers], **({'context': context} if context else {})})
+        claim = {'id': claim_id, 'text': text, 'scope_ids': question['scope_ids'], 'question_id': question['id'],
+                 'citation_numbers': numbers, 'references': [refs[n] for n in numbers], **({'context': context} if context else {})}
+        from .deliver import fingerprint
+        claims.append(dict(claim, fingerprint=fingerprint(claim)))
     return claims, uncited[:10]
 
 

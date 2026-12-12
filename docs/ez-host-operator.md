@@ -138,18 +138,35 @@ Nunca respondas con tu memoria como si fuera evidencia:
       la pregunta (`answer_assessed` es `false`). Júzgalo tú: si una afirmación o un pasaje
       responde literalmente, con el alcance y el contexto pedidos, contesta con ellos y su marcador
       sin consultar NotebookLM; si falta una respuesta explícita, pasa a `ez ask`.
-   2. `pdf_passages` son pasajes literales con página, cita y marcador `[EZ:pdf-<hash>-p<página>]`:
+   2. `corpus_fit` dice hasta dónde llega el corpus, no si la respuesta es correcta:
+      `covered` (el corpus trata el tema), `thin` (lo roza) y `absent` (no lo menciona; las
+      palabras que faltan están en `off_corpus_words`). Con `absent`, dile a la persona que su
+      base no tiene el tema y ofrece sumar bibliografía con `ez research`: no pases a `ez ask`,
+      que consultaría el mismo corpus, y no completes con memoria. Una pregunta en otro idioma
+      que el de los artículos no se informa como `absent`, porque ahí EZ no distingue ausencia
+      de traducción. Con `covered` o `thin` viene `must_do`, que no se dice tal cual
+      (eso es el `must_tell` de la verificación) sino que se cumple: nombrar el marcador de la
+      afirmación o el pasaje que responde literalmente, o decirle a la persona que su corpus no
+      responde la pregunta. El veredicto mide alcance, no
+      respuesta, y no puede pasarse como respuesta: hay preguntas vecinas al corpus que toda
+      medida léxica da por cubiertas sin que nada las responda.
+   3. `focus` dice cuánto de la pregunta sostiene *una sola* afirmación o pasaje (`claim_focus` y
+      `pdf_focus` por separado), mientras que `coverage` suma lo que tocan todos juntos. Un foco
+      bajo con cobertura alta significa que el corpus tiene las piezas repartidas y no la
+      respuesta: no la armes tú juntando pasajes de temas distintos.
+   4. `pdf_passages` son pasajes literales con página, cita y marcador `[EZ:pdf-<hash>-p<página>]`:
       úsalos solo para lo que dicen textualmente. Un `in_references: true` solo muestra que el
-      artículo aparece citado en una bibliografía. Antes de reutilizar texto cacheado, EZ coteja
+      artículo aparece citado en una bibliografía; esos pasajes van al final de la lista y
+      `reference_passages` dice cuántos son. Antes de reutilizar texto cacheado, EZ coteja
       el hash del PDF; un PDF ausente o cambiado queda señalado en `integrity_issues`.
-   3. `named_works_absent` se limita a un DOI que no coincide exactamente con ninguna fuente del
+   5. `named_works_absent` se limita a un DOI que no coincide exactamente con ninguna fuente del
       proyecto. Un nombre de autor y año que no se resuelve de forma inequívoca aparece en
       `named_works_unresolved` («en 2019» o «hasta 2018» no cuentan como trabajos): no lo presentes
       como ausente; ofrece aclarar el trabajo o buscarlo.
-   4. `query_language_mismatch` es `null`: EZ no infiere el idioma de la consulta. Si aparece
+   6. `query_language_mismatch` es `null`: EZ no infiere el idioma de la consulta. Si aparece
       `low_lexical_overlap`, trátalo como señal de poca coincidencia léxica, no como diagnóstico
       de idioma; puedes reformular con términos del artículo sin ampliar el alcance.
-   5. Si ningún pasaje sostiene la afirmación que pide la persona, sigue al paso 3.
+   7. Si ningún pasaje sostiene la afirmación que pide la persona, sigue al paso 3.
 3. Si `ez recall` no alcanza, corre `ez ask "<pregunta>" --project <proyecto>`: NotebookLM
    responde con los PDFs del proyecto, sin buscar ni descargar, en uno o dos minutos. Si se
    corta, repite exactamente la misma pregunta: EZ la retoma. `evidence` dice si alcanzó:
@@ -179,11 +196,14 @@ fueron el 41 % de los tokens.
    propio que no depende de tu terminal: si terminan rápido devuelven su resultado; si no,
    responden `running: true`. No los relances ni consultes procesos (`Get-Process`,
    `Start-Sleep`, `ez status` en bucle).
-2. Espera con `ez wait <corrida> --seconds 290` (tras un `ez ask`, `ez wait --project
-   <proyecto> --seconds 290`) y dale a esa llamada la espera más larga de tu herramienta, nunca
-   menos de 300 s: en Codex, `yield_time_ms: 300000` (en `exec_command` o en `write_stdin`); en
-   Claude Code, `timeout: 600000`. Con esperas de 30 s, `ez wait` nunca llega a contestar. Repite
-   la misma espera hasta que EZ se pause o termine, **sin cerrar tu turno**.
+2. Espera con `ez wait <corrida> --seconds 570` (tras un `ez ask`, `ez wait --project
+   <proyecto> --seconds 570`), o `--seconds 290` si tu herramienta no espera más de 300 s, y
+   dale a esa llamada la espera más larga de tu herramienta, nunca menos de 300 s: en Codex,
+   `yield_time_ms: 300000` (en `exec_command` o en `write_stdin`); en Claude Code,
+   `timeout: 600000`. Con esperas de 30 s, `ez wait` nunca llega a contestar. Cada comprobación
+   reenvía tu contexto entero y es el gasto más grande de una corrida: una verificación de 43
+   minutos son nueve comprobaciones con 290 s y cinco con 570 s. Repite la misma espera hasta
+   que EZ se pause o termine, **sin cerrar tu turno**.
 3. «Otra ejecución de EZ está trabajando» es un proceso vivo, no un bloqueo roto: espera. Si
    `ez wait` o `ez status` responden `stopped: true`, el proceso murió sin terminar: relanza una
    sola vez `ez continue <corrida>` y avísale a la persona. `ez status --answer` y `ez draft`

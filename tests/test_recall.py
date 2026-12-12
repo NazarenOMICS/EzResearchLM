@@ -241,3 +241,238 @@ class FullTextRecallTests(unittest.TestCase):
         result = check_draft({'claims': []}, text, pdf_page=exists)
         self.assertEqual(result['unknown_markers'], ['pdf-' + 'ab' * 6 + '-p9'])
         self.assertIn('pdf-' + 'ab' * 6 + '-p1', result['claims_used'])
+
+
+class CorpusFitTests(unittest.TestCase):
+    """What the corpus holds is not what it answers: `corpus_fit` reports reach, never truth."""
+    # A corpus wide enough for absence to mean something: with two sentences every question looks foreign.
+    PAGES = ['Results. Cells grown in CGXII medium with 10 mg/L of ethambutol showed a lower growth rate, and the '
+             'arabinofuranosyltransferase Emb was required for the arabinan of the cell envelope. Morphology changed '
+             'at the poles and the septum, where peptidoglycan synthesis continued under treatment.',
+             'Discussion. The envelope proteome of treated cells kept its porins, while mycolic acid transport and '
+             'the arabinogalactan layer were altered. Concentrations above the minimal inhibitory concentration '
+             'stopped elongation in rich and in minimal media, and viability dropped after four hours of exposure.',
+             'Methods. Strains were cultured in brain heart infusion broth and in minimal medium with glucose, '
+             'harvested by centrifugation, and analysed by microscopy and by mass spectrometry of membrane fractions.',
+             'Discussion of the envelope proteome.\nReferences\nGarcia E, Lopez A (2019) Earlier work. J Bact 1:1-2.']
+
+    def recall(self, question, pages=None):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez.vault import recall
+        source = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'title': 'Growth under ethambutol',
+                  'authors': ['Kim J', 'Lee S'], 'year': 2020, 'pdf_path': 'x.pdf'}
+        with tempfile.TemporaryDirectory() as temp, patch('ez.library.project_sources', return_value=[source]), \
+                patch('ez.vault.page_cache', return_value=pages or self.PAGES):
+            return recall(Path(temp) / 'runs', 'p', question)
+
+    def test_a_subject_the_corpus_never_mentions_is_absent_not_a_judgement_call(self):
+        # 2026-12-08: eight claims and the hint of a covered question came back for bedaquiline, absent from the corpus.
+        result = self.recall('What does bedaquiline do to the ATP synthase of treated cells in minimal medium?')
+        self.assertEqual(result['corpus_fit'], 'absent')
+        self.assertIn('bedaquiline', result['off_corpus_words'])
+        self.assertFalse(result['answer_assessed'])  # the corpus's reach is not a judgement of the answer
+
+    def test_a_covered_subject_stays_covered(self):
+        result = self.recall('ethambutol CGXII medium growth rate arabinan envelope')
+        self.assertEqual(result['corpus_fit'], 'covered')
+        self.assertEqual(result['off_corpus_words'], [])
+
+    def test_a_named_work_outside_the_corpus_is_absent_whatever_else_matched(self):
+        result = self.recall('growth in 10.1128/other.2019. with ethambutol in CGXII medium')
+        self.assertEqual((result['corpus_fit'], result['named_works_absent']), ('absent', ['10.1128/other.2019']))
+
+    def test_a_question_the_corpus_only_brushes_is_thin(self):
+        # Every word is in the corpus, but only its bibliography matched: that is not an answer either.
+        self.assertEqual(self.recall('earlier work growth')['corpus_fit'], 'thin')
+
+    def test_the_corpus_own_words_count_even_in_another_form(self):
+        # The inventory of arabinofuranosyltransferases was in the corpus and the question missed it (2026-12-08).
+        result = self.recall('arabinosiltransferases of the envelope arabinan under ethambutol')
+        self.assertNotIn('arabinosiltransferases', result['off_corpus_words'])
+        self.assertNotEqual(result['corpus_fit'], 'absent')
+
+    def test_low_lexical_overlap_is_not_true_for_every_question(self):
+        self.assertFalse(self.recall('ethambutol CGXII medium growth rate arabinan envelope')['low_lexical_overlap'])
+
+    def test_a_question_in_another_language_is_thin_because_absence_cannot_be_told_from_translation(self):
+        result = self.recall('¿Qué efecto tiene la bedaquilina sobre la ATP sintasa?')
+        self.assertEqual(result['corpus_fit'], 'thin')
+        self.assertTrue(result['off_corpus_words'])
+
+    def test_an_absent_subject_returns_few_claims_instead_of_filling_the_limit(self):
+        from ez.vault import ABSENT_HITS
+        from unittest.mock import patch
+        hits = [{'text': 'x', 'context': None, 'passages': [], 'key': i} for i in range(8)]
+        with patch('ez.vault.records', return_value=hits), patch('ez.vault.bm25', side_effect=lambda q, d: [1.0] * len(d)):
+            result = self.recall('What does bedaquiline do to the ATP synthase of treated cells in minimal medium?')
+        self.assertEqual(result['corpus_fit'], 'absent')
+        self.assertEqual(len(result['hits']), ABSENT_HITS)
+
+    def test_bibliography_passages_come_after_the_body_and_are_counted(self):
+        result = self.recall('Garcia 2019 earlier work envelope proteome')
+        self.assertFalse(result['pdf_passages'][0]['in_references'])
+        self.assertEqual(result['reference_passages'], sum(p['in_references'] for p in result['pdf_passages']))
+
+    def test_an_empty_question_is_thin_rather_than_absent(self):
+        self.assertEqual(self.recall('de la')['corpus_fit'], 'thin')
+
+
+class RecallHintTests(unittest.TestCase):
+    def hint(self, result):
+        import json
+        import tempfile
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez import cli
+        with tempfile.TemporaryDirectory() as temp, patch('ez.cli.recall_project', return_value=('p', 'q')), \
+                patch('ez.vault.recall', return_value=result):
+            out = StringIO()
+            with redirect_stdout(out):
+                cli.recall_command(Path(temp), Namespace(project='p', question=['q'], limit=8, json=True, full=True))
+        return json.loads(out.getvalue())['next_action']
+
+    def result(self, **extra):
+        base = {'claims_in_project': 1, 'hits': [{'text': 'x'}], 'coverage': 0.4, 'evidence': 'needs_judgment',
+                'corpus_fit': 'covered', 'off_corpus_words': [], 'missing_words': [], 'pdf_passages': [],
+                'pdf_coverage': 0.0, 'pdfs_searched': 1, 'named_works_absent': [], 'named_works_unresolved': [],
+                'integrity_issues': [], 'low_lexical_overlap': False, 'query_language_mismatch': None}
+        base.update(extra)
+        return base
+
+    def test_an_absent_subject_is_told_as_absent_and_does_not_send_the_agent_to_notebooklm(self):
+        hint = self.hint(self.result(corpus_fit='absent', off_corpus_words=['bedaquilina', 'sintasa']))
+        self.assertIn('no menciona el tema', hint)
+        self.assertIn('bedaquilina', hint)
+        self.assertIn('ez research', hint)
+        self.assertIn('no la completes con memoria ni con ez ask', hint)
+
+    def test_a_thin_subject_is_told_apart_from_a_covered_one(self):
+        thin = self.hint(self.result(corpus_fit='thin'))
+        covered = self.hint(self.result(corpus_fit='covered'))
+        self.assertIn('roza el tema', thin)
+        self.assertNotEqual(thin, covered)
+        self.assertIn('EZ no juzga', covered)
+
+
+class DoiPunctuationTests(unittest.TestCase):
+    """A DOI at the end of a question keeps the sentence's punctuation out of it (2026-12-12)."""
+    def works(self, question):
+        from ez.vault import named_works
+        return [label for label, _ in named_works(question)]
+
+    def test_closing_punctuation_is_not_part_of_the_doi(self):
+        for ending in ('?', '.', '!', '?»', '",'):
+            self.assertEqual(self.works(f'¿Qué dice el DOI 10.1128/mbio.02213-16{ending}'),
+                             ['10.1128/mbio.02213-16'], ending)
+
+    def test_a_loaded_paper_asked_about_with_a_question_mark_is_not_declared_absent(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez.vault import recall
+        source = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'title': 'Growth under ethambutol', 'doi': '10.1128/mbio.02213-16',
+                  'authors': ['Kim J'], 'year': 2020, 'pdf_path': 'x.pdf'}
+        with tempfile.TemporaryDirectory() as temp, patch('ez.library.project_sources', return_value=[source]), \
+                patch('ez.vault.page_cache', return_value=['Results. The drug lowered the growth rate in the medium.']):
+            result = recall(Path(temp) / 'runs', 'p', '¿Qué dice el artículo con DOI 10.1128/mbio.02213-16?')
+        self.assertEqual(result['named_works_absent'], [])
+        self.assertNotEqual(result['corpus_fit'], 'absent')
+
+
+class LanguageGuardTests(unittest.TestCase):
+    """The guard against «another language» must not swallow «another subject» once the project has claims."""
+    def fit(self, **extra):
+        from ez.vault import corpus_fit
+        asked = {'microbioma', 'intestinal', 'obesidad'}
+        base = dict(asked=asked, vocabulary={'ethambutol', 'arabinan', 'envelope'}, coverage=0.1, pdf_coverage=0.0,
+                    absent_works=[])
+        base.update(extra)
+        return corpus_fit(**base)[0]
+
+    def test_without_claims_the_corpus_speaks_only_the_pdfs_language_so_absence_is_not_claimed(self):
+        self.assertEqual(self.fit(claims=False), 'thin')
+
+    def test_with_claims_an_off_topic_question_is_absent(self):
+        self.assertEqual(self.fit(claims=True), 'absent')
+
+
+class WordsThatDecidedForTheWrongReasonTests(unittest.TestCase):
+    """Calibrating on the real corpus (2026-12-12) showed two words deciding reach for no reason of subject."""
+    def test_a_generic_verb_is_not_a_subject_word(self):
+        # «¿Qué pasa con la resistencia…» and «¿Qué componentes tiene el arabinogalactano…» came back thin:
+        # the verb cannot be in English PDFs, and it said nothing about what was asked.
+        from ez.workspace import topic_words
+        self.assertEqual(topic_words('¿Qué pasa con la resistencia y qué componentes tiene?'),
+                         {'resistencia', 'componentes'})
+
+    def test_the_same_genus_in_two_languages_is_one_word(self):
+        # «mecanismos de las micobacterias» was declared absent from a corpus that speaks of mycobacteria.
+        from ez.vault import kin
+        self.assertTrue(kin('micobacterias', {'mycobacteria'}))
+        self.assertTrue(kin('micolicos', {'mycolic'}))
+        self.assertTrue(kin('fenotipo', {'phenotype'}))
+
+    def test_a_foreign_subject_stays_foreign_after_the_respelling(self):
+        from ez.vault import kin
+        self.assertFalse(kin('micobacterias', {'arabinan', 'envelope', 'proteome'}))
+        self.assertFalse(kin('bedaquilina', {'ethambutol', 'arabinan'}))
+
+
+class FocusTests(CorpusFitTests):
+    """Focus asks how much of the question one claim or passage holds at once, which a union cannot say."""
+    def test_a_question_one_passage_answers_has_more_focus_than_one_scattered_over_the_corpus(self):
+        together = self.recall('ethambutol CGXII medium growth rate')
+        scattered = self.recall('centrifugation porins septum viability glucose')
+        self.assertGreater(together['focus'], scattered['focus'])
+        # The union of the passages never holds less than the best single one of them.
+        self.assertLessEqual(scattered['pdf_focus'], scattered['pdf_coverage'])
+
+    def test_focus_is_reported_for_claims_and_for_pdfs_apart(self):
+        result = self.recall('ethambutol CGXII medium growth rate')
+        self.assertEqual(result['focus'], max(result['claim_focus'], result['pdf_focus']))
+        self.assertGreater(result['pdf_focus'], 0.0)
+
+    def test_an_empty_question_has_no_focus_instead_of_failing(self):
+        self.assertEqual(self.recall('de la')['focus'], 0.0)
+
+
+class ReachIsNotAnAnswerTests(RecallHintTests):
+    """No lexical measure separates a question next to the corpus from one it answers (2026-12-12)."""
+    def payload(self, **extra):
+        import json
+        import tempfile
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez import cli
+        with tempfile.TemporaryDirectory() as temp, patch('ez.cli.recall_project', return_value=('p', 'q')), \
+                patch('ez.vault.recall', return_value=self.result(**extra)):
+            out = StringIO()
+            with redirect_stdout(out):
+                cli.recall_command(Path(temp), Namespace(project='p', question=['q'], limit=8, json=True, full=True))
+        return json.loads(out.getvalue())
+
+    def test_a_covered_verdict_cannot_be_passed_on_as_an_answer(self):
+        payload = self.payload(corpus_fit='covered')
+        self.assertIn('nombra el marcador', payload['must_do'])
+        self.assertTrue(payload['next_action'].startswith(payload['must_do']))
+
+    def test_the_same_holds_for_thin_because_it_also_retrieved_something(self):
+        self.assertIn('no la responde', self.payload(corpus_fit='thin')['must_do'])
+
+    def test_an_absent_verdict_has_nothing_to_point_at(self):
+        self.assertNotIn('must_do', self.payload(corpus_fit='absent'))
+
+    def test_nor_does_a_search_that_retrieved_nothing(self):
+        self.assertNotIn('must_do', self.payload(corpus_fit='covered', hits=[], pdf_passages=[]))
+
+    def test_it_is_not_named_like_the_sentence_the_verification_has_the_operator_say(self):
+        # Said word for word to the person it is gibberish: it tells the operator what to do (2026-12-12).
+        self.assertNotIn('must_tell', self.payload(corpus_fit='covered'))

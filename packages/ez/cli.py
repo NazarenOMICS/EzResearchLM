@@ -21,8 +21,9 @@ from . import __version__
 
 # Repeated in every JSON answer: a host agent whose context was compacted, or a small model, still sees the rules on each call.
 OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:…]. 2) Seguimiento: lo entregado, luego ez recall, luego '
-                     'ez ask; artículos nuevos solo con ez research. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
-                     'no del corpus». 4) Borradores: ez draft y --check. 5) ez plan / ez screen; no editar la corrida. '
+                     'ez ask; artículos nuevos solo con ez research, y cumple el must_do de recall. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
+                     'no del corpus». 4) Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
+                     'antes de resumir. 5) ez plan / ez screen; no editar la corrida. '
                      '6) No leer docs/history. 7) NotebookLM solo con ez, nunca por su web. 8) Con EZ trabajando, no '
                      'cierres el turno: espera con ez wait.')
 
@@ -167,7 +168,7 @@ def stopped(folder, state):
 
 def stopped_action(folder, state):
     return (f'El proceso de EZ se detuvo sin terminar ({progress(folder, state)}); lo ya hecho quedó guardado. Relanza una sola '
-            f'vez ez continue {folder.name} y espera con ez wait {folder.name} --seconds 290. Avísale a la persona.')
+            f'vez ez continue {folder.name} y espera con ez wait {folder.name} --seconds 570. Avísale a la persona.')
 
 
 def latest_run(root, project):
@@ -587,6 +588,18 @@ def recall_command(root, args):
         hint = (', '.join(result['named_works_absent']) + ' no está entre las fuentes del proyecto: no digas qué encontró ni lo '
                 'completes con memoria. Un pdf_passage con in_references que lo nombre solo prueba que otro artículo lo cita. '
                 'Responde con lo que sí hay, si sirve, y ofrece sumarlo con una investigación nueva (ez research).')
+    elif result.get('corpus_fit') == 'absent':
+        # The subject, not only a named work, is outside the corpus: the generic hint sent the operator to NotebookLM
+        # with a corpus that never mentions it, and sounded the same as for a covered question (2026-12-08).
+        hint = ('El corpus no menciona el tema de la pregunta' + (': falta ' + ', '.join(result['off_corpus_words'][:6])
+                if result.get('off_corpus_words') else '') + '. Lo recuperado es lo más parecido que hay, no una '
+                'respuesta: no la completes con memoria ni con ez ask, que consultaría el mismo corpus. Dilo así a la '
+                'persona y ofrece sumar bibliografía con una investigación nueva (ez research).')
+    elif result.get('corpus_fit') == 'thin':
+        hint = ('El corpus roza el tema pero puede no responder la pregunta' + (': falta ' +
+                ', '.join(result['off_corpus_words'][:6]) if result.get('off_corpus_words') else '') + '. Lee lo '
+                'recuperado: si responde literalmente, contesta con su marcador; si no, dilo y ofrece ez ask para '
+                'preguntarle al corpus, o ez research para sumar bibliografía.')
     elif result['hits'] or result['pdf_passages']:
         hint = ('Se recuperaron coincidencias; EZ no juzga si responden la pregunta. Si una afirmación o un pasaje la '
                 'responde literalmente, con el alcance y el contexto pedidos, contesta con ellos y su marcador, sin consultar '
@@ -594,6 +607,18 @@ def recall_command(root, args):
                 '--project ' + args.project + '.')
     else:
         hint = 'No se recuperaron coincidencias. Eso no prueba ausencia de respuesta. Usa ez ask "<pregunta>" --project ' + args.project + '.'
+    # Four questions next to the corpus («proteómica temporal a escala de proteoma») were scored `covered` by
+    # every lexical measure tried, coverage and focus alike, with no answer in the corpus (2026-12-12). Retrieval
+    # cannot tell the difference, so the verdict stops being something the operator can pass on as an answer:
+    # a marker, or the plain sentence that the corpus does not answer.
+    # It is an instruction to the operator, not a sentence to relay, so it is not called must_tell: the
+    # verification's must_tell is said word for word, and one name for both would mix them up.
+    must_do = ''
+    if result.get('corpus_fit') in ('covered', 'thin') and (result['hits'] or result['pdf_passages']):
+        must_do = ('El veredicto es sobre el alcance del corpus, no sobre la respuesta: nombra el marcador de la '
+                   'afirmación o del pasaje que responde literalmente la pregunta, o dile a la persona que su corpus '
+                   'no la responde. No presentes el veredicto como respuesta.')
+        hint = must_do + ' ' + hint
     if result.get('named_works_unresolved') and not result['named_works_absent']:
         # Added, not replacing the hint: «Smith 2019» alone must not hide what recall did find (2026-10-12).
         hint += (' No se pudo identificar de forma inequívoca: ' + ', '.join(result['named_works_unresolved']) + '. '
@@ -605,7 +630,8 @@ def recall_command(root, args):
         hint += ' Hay poca coincidencia léxica; revisa sinónimos y el idioma de los artículos, que EZ no ha inferido.'
     if result.get('integrity_issues'):
         hint = 'Hay PDFs ausentes o cambiados: se omitió su evidencia. Revisa integrity_issues antes de usar el corpus. ' + hint
-    emit(dict(result, kind='recall', project=args.project, next_action=hint), args.json)
+    emit(dict(result, kind='recall', project=args.project, **({'must_do': must_do} if must_do else {}),
+              next_action=hint), args.json)
     return 0
 
 
@@ -622,7 +648,7 @@ def ask_command(root, args):
                     and r['question'] == args.question and r['saved_answer_status'] == 'unavailable'), None)
     if pending and run_busy(pending):
         emit({'kind': 'ask', 'path': str(pending), 'running': True,
-              'next_action': f'Esta pregunta ya se está respondiendo. Espera con ez wait {pending} --seconds 290.'}, args.json)
+              'next_action': f'Esta pregunta ya se está respondiendo. Espera con ez wait {pending} --seconds 570.'}, args.json)
         return 2
     if pending:
         folder = pending
@@ -698,14 +724,14 @@ def export_command(folder, args):
 
 def draft_command(folder, args):
     """Read-only: the verified claims to write from, or a check of a draft that cites them as [EZ:<id>]."""
-    from .deliver import check_draft
+    from .deliver import check_draft, fingerprint as claim_fingerprint
     from .presenter import claim_citation
     state = Store(folder).state()
     if not state or state.get('answer', {}).get('status') not in ('complete', 'partial'):
         if run_busy(folder):
             # In the live test the agent wrote the paragraph anyway, from NotebookLM's web page, while EZ was still answering.
             raise ContractError(f'La investigación sigue en curso ({progress(folder, state or {})}). Espera con ez wait '
-                                f'{folder.name} --seconds 290 y redacta cuando termine; no escribas el borrador por otra vía.')
+                                f'{folder.name} --seconds 570 y redacta cuando termine; no escribas el borrador por otra vía.')
         raise ContractError('Todavía no hay afirmaciones verificadas para redactar.')
     answer = read_json(folder / 'answer.json')
     if answer.get('contract_hash') != state['contract_hash'] or answer.get('corpus_hash') != state.get('corpus_hash') \
@@ -739,7 +765,11 @@ def draft_command(folder, args):
                 if source['content_sha256'].startswith(sha12):
                     return 1 <= page <= len(page_cache(folder.parent, source))
             return False
-        result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page)
+        # The direct delivery a verification replaced is where a marker already copied into a draft came from.
+        earlier = folder / 'direct' / 'answer.json'
+        previous = {c['id']: c.get('fingerprint') or claim_fingerprint(c)
+                    for c in read_json(earlier).get('claims', [])} if earlier.is_file() else None
+        result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page, previous)
         emit(result, args.json)
         return 0 if result['valid'] else 4
     emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'),
@@ -798,7 +828,8 @@ def in_background(root, argv, args):
     target = f'--project {args.project}' if args.command == 'ask' else Path(args.run).name
     emit({'kind': 'background', 'command': args.command, 'running': True, 'pid': process.pid, 'log': str(log),
           'next_action': f'EZ sigue trabajando en un proceso propio, que no depende de esta terminal. Espera con ez wait {target} '
-                         '--seconds 290 usando la espera más larga de tu herramienta; no cierres tu turno, no relances el '
+                         '--seconds 570, o 290 si tu herramienta no espera más de 300 s, porque cada comprobación '
+                         'reenvía tu contexto entero y es lo que más cuesta de una corrida; no cierres tu turno, no relances el '
                          'comando y no consultes NotebookLM por otra vía. Avísale a la persona solo cuando cambie de etapa.'},
          getattr(args, 'json', False), reminder=False)
     return 0
@@ -827,7 +858,8 @@ def main(argv=None):
     p.add_argument('--check', action='store_true', help='Validar la propuesta o la revisión sin modificar la corrida ni consultar servicios.')
     p.add_argument('--skip-missing', action='store_true', help='Seguir sin los PDFs que no se pudieron descargar.')
     p.add_argument('--verify', nargs='?', const='', metavar='IDS', help='Verificar afirmaciones de la entrega directa: '
-                   'sin IDS, las 10 respaldadas por más fuentes; o IDs separados por comas.')
+                   'sin IDS, las 10 respaldadas por más fuentes, que es una selección parcial; o IDs de '
+                   'afirmación o de pregunta del plan (qa2), separados por comas.')
     p = sub.add_parser('plan', help='Armar el plan de una corrida con preguntas QA y búsquedas, sin escribir JSON.'); p.add_argument('run')
     p.add_argument('--qa', action='append', metavar='PREGUNTA', help='Pregunta para NotebookLM, una por subpregunta (repetible).')
     p.add_argument('--query', action='append', metavar='PROVEEDOR:TEXTO', help='Búsqueda, p. ej. pubmed:"seed germination temperature" (repetible).')
@@ -1009,7 +1041,7 @@ def main(argv=None):
                 state = Store(folder).state() or {}
                 emit(dict(state, snapshot_only=True, running=True,
                           next_action=f'EZ sigue trabajando ({progress(folder, state)}). Espera con ez wait {folder.name} '
-                                      '--seconds 290; la respuesta aparece cuando termine. No consultes NotebookLM por otra vía.'),
+                                      '--seconds 570; la respuesta aparece cuando termine. No consultes NotebookLM por otra vía.'),
                      args.json)
                 return 0
             with lock(folder):
