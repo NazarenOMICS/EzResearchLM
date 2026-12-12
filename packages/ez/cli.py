@@ -48,6 +48,9 @@ def verdict_digest(verdict):
     if not isinstance(verdict, dict):
         return verdict
     digest = {k: verdict[k] for k in VERDICT_KEYS if k in verdict}
+    # It only says something when the verification stated one thing and EZ read another.
+    if 'stated_verdict' in digest and digest['stated_verdict'] == digest.get('verdict'):
+        del digest['stated_verdict']
     rationale = verdict.get('rationale') or ''
     if rationale:
         digest['rationale'] = rationale if len(rationale) <= 200 else rationale[:200].rsplit(' ', 1)[0] + ' …'
@@ -59,6 +62,24 @@ def verdict_digest(verdict):
     if verdict.get('quote'):
         digest['quote_source_id'] = (verdict['quote'] or {}).get('source_id')
     return digest
+
+
+def thin_exclusion(entry):
+    """A work left out, with what the person acts on: its name, its DOI and why.
+
+    The routes an acquisition tried and the whole screening note rode along in `status` and again in the
+    delivery: 7.940 bytes in a run of eight claims, 39 % of the answer with the withheld ones (2026-12-12).
+    """
+    thin = {k: entry[k] for k in ('source_id', 'doi', 'reason') if k in entry}
+    title = entry.get('title') or ''
+    if title:
+        thin['title'] = title if len(title) <= 120 else title[:120].rsplit(' ', 1)[0] + ' …'
+    detail = entry.get('detail') or ''
+    if detail:
+        thin['detail'] = detail if len(detail) <= 160 else detail[:160].rsplit(' ', 1)[0] + ' …'
+    if entry.get('routes'):
+        thin['routes_tried'] = len(entry['routes'])
+    return thin
 
 
 def claim_sources(references):
@@ -94,7 +115,8 @@ def compact(value):
     if isinstance(exclusions, list) and exclusions:
         value['corpus_exclusions_summary'] = dict(Counter(e.get('reason') for e in exclusions))
         # Works left out at screening are a decision already taken; the ones the person can act on stay listed.
-        value['corpus_exclusions'] = [e for e in exclusions if e.get('reason') != 'excluded_by_screening'][:15]
+        value['corpus_exclusions'] = [thin_exclusion(e) for e in exclusions
+                                      if e.get('reason') != 'excluded_by_screening'][:15]
         value['omitted_exclusions'] = len(exclusions) - len(value['corpus_exclusions'])
     claims = value.get('claims')
     if isinstance(claims, list) and claims and isinstance(claims[0], dict) and 'references' in claims[0]:

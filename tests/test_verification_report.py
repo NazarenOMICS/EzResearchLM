@@ -182,3 +182,20 @@ class VerdictDigestTests(unittest.TestCase):
         before = len(json.dumps(claims, ensure_ascii=False))
         after = len(json.dumps(compact({'claims': claims})['claims'], ensure_ascii=False))
         self.assertLess(after * 3, before)
+
+
+class StatedVerdictTests(unittest.TestCase):
+    """It is worth bytes only when EZ read something other than what the verification stated."""
+    def digest(self, verdict):
+        from ez.cli import verdict_digest
+        return verdict_digest(verdict)
+
+    def test_the_echo_of_the_verdict_does_not_travel(self):
+        self.assertNotIn('stated_verdict', self.digest({'verdict': 'supported', 'stated_verdict': 'supported'}))
+
+    def test_a_disagreement_travels(self):
+        digest = self.digest({'verdict': 'unverified', 'stated_verdict': 'partial'})
+        self.assertEqual(digest['stated_verdict'], 'partial')
+
+    def test_a_verdict_without_the_field_is_left_alone(self):
+        self.assertEqual(self.digest({'verdict': 'supported'}), {'verdict': 'supported'})

@@ -227,3 +227,31 @@ class GuideSectionTests(unittest.TestCase):
             code, state = call('continue', created['path'], '--root', str(root))
             self.assertIn('NEEDS_PLAN', state['legacy_signals'])
             self.assertEqual(state['read'], 'docs/agent/corpus.md, sección «El plan»')
+
+
+class ExclusionsCarryWhatThePersonActsOn(unittest.TestCase):
+    """The routes an acquisition tried rode along in status and again in the delivery (2026-12-12)."""
+    def thin(self, **extra):
+        from ez.cli import thin_exclusion
+        entry = {'source_id': 'k1', 'title': 'Un título', 'doi': '10.1/x', 'reason': 'not_acquired'}
+        entry.update(extra)
+        return thin_exclusion(entry)
+
+    def test_the_name_the_doi_and_the_reason_survive(self):
+        self.assertEqual(self.thin(), {'source_id': 'k1', 'doi': '10.1/x', 'reason': 'not_acquired',
+                                       'title': 'Un título'})
+
+    def test_the_routes_become_their_number(self):
+        self.assertEqual(self.thin(routes=['unpaywall', 'pmc', 'publisher'])['routes_tried'], 3)
+
+    def test_a_long_screening_note_is_clipped_and_a_short_one_is_not(self):
+        self.assertTrue(self.thin(detail='x ' * 200)['detail'].endswith('…'))
+        self.assertEqual(self.thin(detail='Fuera de alcance')['detail'], 'Fuera de alcance')
+
+    def test_the_whole_list_shrinks_in_the_answer_the_agent_receives(self):
+        from ez.cli import compact
+        entries = [{'source_id': f'k{n}', 'title': 'T' * 200, 'doi': '10.1/x', 'reason': 'not_acquired',
+                    'routes': [{'route': 'unpaywall', 'detail': 'd' * 120}] * 3} for n in range(10)]
+        before = len(json.dumps(entries, ensure_ascii=False))
+        after = len(json.dumps(compact({'corpus_exclusions': entries})['corpus_exclusions'], ensure_ascii=False))
+        self.assertLess(after * 3, before)

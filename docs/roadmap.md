@@ -839,3 +839,19 @@ pasajes aportó. Dueño **código**; falta volver a pesar, dueño **usuario**.
 El `rationale` recortado a 200 caracteres cumple su función (el motivo está siempre, y
 `rationale_truncated` avisa cuando sigue), pero si alguna vez el motivo de no usar una
 afirmación es largo, esos 200 pueden quedar cortos: el entero está en el informe y en `--full`.
+
+## El tercer bulto: lo que viaja dos veces (2026-12-12)
+
+Con las fuentes agrupadas por obra, la entrega de 49 afirmaciones quedó en 65.628 bytes, un
+76,3 % menos que los 276.640 del principio, y el contenido que la persona lee pasó de ser el
+8,2 % de lo que se paga a ser el 32,9 %. Ninguna afirmación perdió una obra, una página ni un
+veredicto, comprobado afirmación por afirmación contra `--full`, que sigue idéntico byte a byte.
+Lo único que la agrupación ya no permite reconstruir es cuántos pasajes caen en cada página
+concreta; obra y página, que es lo que hace falta para citar, están enteras.
+
+Esta tanda ataca lo que quedaba, dueño **código**: las exclusiones del corpus viajaban con las
+rutas que intentó la adquisición y la nota de cribado entera, en `status` y de nuevo en la
+entrega (7.940 bytes en una corrida de ocho afirmaciones, el 39 % de la respuesta junto con las
+retenidas). Ahora llevan lo que la persona acciona —nombre, DOI, motivo, la nota recortada— y
+las rutas como recuento. Y el `stated_verdict` de cada afirmación deja de viajar cuando repite
+el veredicto, que es casi siempre.
