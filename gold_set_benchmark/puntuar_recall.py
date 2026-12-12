@@ -63,7 +63,7 @@ def measure(rows, ask):
         measured.append({'id': row['id'], 'mision': row['mision'], 'esperado': row['esperado'], 'observado': verdict,
                          'de': origin, 'segundos': seconds, 'coverage': result.get('coverage'),
                          'pdf_coverage': result.get('pdf_coverage'), 'evidence': result.get('evidence'),
-                         'pasajes': len(result.get('pdf_passages') or []), 'afirmaciones': len(result.get('claims') or []),
+                         'pasajes': len(result.get('pdf_passages') or []), 'afirmaciones': len(result.get('hits') or []),
                          'palabras_faltantes': len(result.get('missing_words') or []), 'fuente_de_la_etiqueta': row['fuente']})
     return measured
 

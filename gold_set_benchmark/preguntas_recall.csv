@@ -24,11 +24,11 @@ R22,M2,¿Qué mecanismos de resistencia a isoniazida se describen en micobacteri
 R23,M2,"¿Qué proteínas cambian de abundancia en C. glutamicum tratada con etambutol, a escala de proteoma?",absent,lagunas_esperadas M2 sin_estudios
 R24,M2,¿Qué respuesta proteómica al etambutol se describió en Mycobacterium smegmatis?,absent,lagunas_esperadas M2 fuera_de_la_bibliografia
 R25,M2,¿Cómo se une el etambutol al sitio activo de EmbA-EmbB de M. tuberculosis?,absent,lagunas_esperadas M2 fuera_de_la_bibliografia
-R26,M2,¿Qué enlaces de arabinano polimeriza la Emb única de C. glutamicum?,absent,lagunas_esperadas M2 fuera_de_la_bibliografia
+R26,M2,¿Qué enlaces de arabinano polimeriza la Emb única de C. glutamicum?,covered,corrida 2026-12-12: el corpus da la actividad alfa(1->5) de la arabinofuranosiltransferasa
 R27,M2,¿Qué efecto tiene la bedaquilina sobre la ATP sintasa de C. glutamicum?,absent,corrida 2026-12-08 P8
 R28,M2,¿Qué cambios en el metaboloma de lípidos ocurren bajo limitación de hierro?,absent,corrida 2026-12-08 P10
 R29,M2,¿Qué dice el artículo con DOI 10.1038/s41586-023-06031-6 sobre el etambutol?,absent,corrida 2026-12-08 P9 obra nombrada ausente
-R30,M2,¿Qué dice el artículo con DOI 10.1099/mic.0.27804-0?,covered,articulos clave M2 obra nombrada presente
+R30,M2,¿Qué dice el artículo con DOI 10.1128/mbio.02213-16?,covered,corrida 2026-12-12: DOI verificado entre las fuentes del proyecto
 R31,M2,¿Qué sistemas CRISPR se usan para editar C. glutamicum en producción industrial?,absent,fuera del dominio por construccion
 R32,M2,¿Cómo influye la temperatura en la germinación de semillas?,absent,fuera del dominio por construccion
 R33,M2,¿Qué mutaciones de la proteína spike del SARS-CoV-2 escapan a los anticuerpos?,absent,fuera del dominio por construccion
@@ -49,3 +49,4 @@ R47,M3,¿Hay entradas del Protein Data Bank de arabinosiltransferasas de C. glut
 R48,M3,¿Qué estructuras de Emb con etambutol unido existen en otras especies?,thin,busqueda_control_negativo M3
 R49,M3,¿Qué resolución alcanzaron las estructuras de EmbB de M. smegmatis?,thin,busqueda_control_negativo M3
 R50,M3,¿Qué métodos de predicción de estructura se usaron para modelar la Emb?,absent,fuera del dominio por construccion
+R51,M2,¿Qué dice el artículo con DOI 10.1099/mic.0.27804-0?,absent,corrida 2026-12-12: el DOI no está entre las fuentes del proyecto

@@ -664,3 +664,42 @@ Pendiente, dueño **usuario**: correr el perfilador y el puntuador sobre el corp
 esos números decidir si hace falta un índice persistido de pasajes y si conviene registrar
 tamaño y fecha de cada PDF para no volver a hashearlo en cada llamada, que es un cambio de
 garantía, no solo de velocidad.
+
+## Calibración sobre el corpus real (2026-12-12)
+
+Las 36 preguntas de M2 del banco, corridas contra el corpus del proyecto (57 afirmaciones, 18
+PDFs, 6.639 pasajes), dieron 0,53 de acierto exacto con cinco ausentes informadas como
+cubiertas. Un barrido de 294 combinaciones de umbrales mostró que el máximo alcanzable con
+esta métrica es 0,69, y que ninguna combinación saca el caso peor: una pregunta en el idioma
+de los artículos sobre algo contiguo al corpus (proteómica a escala de proteoma) da cobertura
+1,00 y cero palabras ajenas, es decir que `coverage` mide solapamiento temático y no si el
+corpus responde. Cambios de esta tanda, dueño **código**:
+
+1. Un DOI al final de una pregunta se quedaba con la puntuación de la oración
+   (`10.1128/mbio.02213-16?`), así que EZ declaraba ausente un artículo que la persona tenía
+   cargado y, al ser `absent` la primera rama, recortaba la respuesta y mandaba a buscar lo que
+   ya estaba. Ahora se recorta esa puntuación.
+2. La guarda contra confundir ausencia con traducción solo se aplica mientras el proyecto no
+   tiene afirmaciones entregadas. Las afirmaciones están en el idioma de la persona, así que son
+   lo que distingue «otra lengua» de «otro tema»; con la guarda siempre activa, dos preguntas de
+   dominios sin relación quedaban en `thin`.
+3. Umbrales a 0,50 y 0,35, los mejores del barrido: 0,69 de acierto sin sumar ningún grave.
+4. El historial volvió a leer solo las corridas del proyecto que se le pide. La versión anterior
+   de este cambio leía el diario de todas, y una llamada de `recall` pasó de 5,6 s a 12,9 s en la
+   máquina de la persona. Se conserva la reutilización dentro del proceso, que es lo que hacía
+   falta para no leer dos veces lo mismo.
+5. `puntuar_recall.py` contaba las afirmaciones recuperadas del campo `claims`, que `recall` no
+   devuelve, así que informaba cero en las 36 preguntas.
+6. Dos etiquetas del banco estaban mal y las corrige esta tanda: la de los enlaces de arabinano,
+   que el corpus sí responde, y la del DOI que se daba por presente sin estarlo, ahora separada
+   en dos preguntas, una con un DOI verificado del corpus y otra con uno ausente.
+
+Medido también: `ez projects --json` tarda unos 10,8 s con el código anterior y los 14,87 s de la
+primera medición no eran reproducibles; el cambio del historial no lo mueve, así que su causa
+sigue sin diagnosticar. En frío, el 69 % de un `recall` se va en leer el historial y, en caliente,
+unos 0,66 s son trabajo de pasajes idéntico en cada llamada: ahí es donde un índice persistido
+tendría efecto, y sigue pendiente.
+
+Pendiente, dueño **código**: la métrica de fondo, comparar la pregunta con lo que las
+afirmaciones afirman y no con el vocabulario compartido, y resolver el idioma por separado para
+poder retirar la guarda. Pendiente, dueño **usuario**: M1 y M3 del banco, que no se corrieron.

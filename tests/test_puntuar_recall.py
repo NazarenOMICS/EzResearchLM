@@ -9,7 +9,7 @@ BANK = Path(__file__).resolve().parents[1] / 'gold_set_benchmark' / 'preguntas_r
 
 def answer(**extra):
     base = {'evidence': 'needs_judgment', 'coverage': 0.5, 'pdf_coverage': 0.2, 'pdf_passages': [{}] * 4,
-            'claims': [{}] * 8, 'missing_words': ['x'], 'named_works_absent': []}
+            'hits': [{}] * 8, 'missing_words': ['x'], 'named_works_absent': []}
     base.update(extra)
     return base
 
@@ -26,7 +26,8 @@ class QuestionBankTests(unittest.TestCase):
 
     def test_questions_filters_by_mission(self):
         self.assertTrue(all(r['mision'] == 'M2' for r in questions('M2')))
-        self.assertEqual(len(questions(None)), 50)
+        self.assertGreaterEqual(len(questions(None)), 50)
+        self.assertEqual(len(questions('M2')) + len(questions('M1')) + len(questions('M3')), len(questions(None)))
 
 
 class VerdictTests(unittest.TestCase):
@@ -74,6 +75,11 @@ class ScoreTests(unittest.TestCase):
     def test_seconds_are_measured_per_question(self):
         measured = measure(self.rows()[:1], lambda question: answer())
         self.assertIsInstance(measured[0]['segundos'], float)
+
+    def test_the_recovered_claims_are_counted_from_the_field_recall_returns(self):
+        # The scorer read `claims`, which recall does not return, so every row said zero (2026-12-12).
+        measured = measure(self.rows()[:1], lambda question: answer())
+        self.assertEqual(measured[0]['afirmaciones'], 8)
 
     def test_an_empty_bank_summarizes_without_dividing_by_zero(self):
         summary = summarize([])

@@ -191,7 +191,9 @@ def named_works(question):
 
     works = []
     for doi in DOI_IN_TEXT.findall(question):
-        doi = doi.rstrip('.,')
+        # Closing punctuation of the sentence, not of the DOI: «¿qué dice el DOI 10.1128/mbio.02213-16?» took the
+        # question mark as part of it and EZ declared absent a paper the person had loaded (2026-12-12).
+        doi = doi.rstrip('.,;:!?¡¿»”\'"')
         while doi.endswith(')') and doi.count(')') > doi.count('('):
             doi = doi[:-1]
         works.append((doi, lambda s, d=normalize_doi(doi): bool(s.get('doi')) and normalize_doi(s['doi']) == d))
@@ -223,7 +225,7 @@ def kin(word, vocabulary):
 
 # Thresholds of corpus_fit, a first cut over the measurements of 2026-12-08, to calibrate with
 # gold_set_benchmark/puntuar_recall.py over a real corpus before anyone leans on the exact numbers.
-COVERED_COVERAGE, ABSENT_COVERAGE, VOCABULARY_FLOOR = 0.55, 0.45, 0.5
+COVERED_COVERAGE, ABSENT_COVERAGE, VOCABULARY_FLOOR = 0.5, 0.35, 0.5
 DISTINCTIVE_WORDS, ABSENT_HITS = 2, 3
 
 
@@ -237,7 +239,7 @@ def distinctive(asked):
     return set(sorted(asked, key=lambda word: (-len(word), word))[:DISTINCTIVE_WORDS])
 
 
-def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works):
+def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=True):
     """Whether the corpus holds the question's subject: `covered`, `thin` or `absent`.
 
     It reports reach, never truth: EZ does not judge whether what it found answers. Before this,
@@ -246,8 +248,11 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works):
     mentions read exactly like one it covers (2026-12-08).
 
     `absent` is the claim that costs the person a search, so it is only made when the corpus could
-    have matched: when most of the question is foreign to the corpus, which is what a question in
-    another language looks like, EZ cannot tell absence from translation and says `thin`.
+    have matched. A question in another language than the PDFs looks like one about another subject:
+    almost every word is foreign to the corpus. What tells them apart is the delivered claims, which
+    are written in the person's own language, so the guard against that confusion only applies while
+    the project has none; with claims, holding the guard cost two plainly off-topic questions their
+    `absent` (36 questions of the bank over a real corpus, 2026-12-12).
     """
     if absent_works:  # a work the question names by DOI is not among the sources: nothing else can answer for it
         return 'absent', []
@@ -257,7 +262,7 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works):
     held = (len(asked) - len(off)) / len(asked)
     # Delivered claims speak the person's language and the PDFs their own: whichever reached further decides.
     reach = max(coverage, pdf_coverage)
-    if held < VOCABULARY_FLOOR:
+    if not claims and held < VOCABULARY_FLOOR:
         return 'thin', off
     if distinctive(asked) <= set(off):  # the corpus holds the question's context and not its subject
         return 'absent', off
@@ -332,7 +337,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
     mismatch = bool(chunks) and len(common) < 3 and len([w for w in asked if not kin(w, vocabulary)]) >= max(1, len(common))
     # Retrieval cannot tell whether the matches answer; the agent reads them («partial» claimed a judgment it never made).
     evidence = 'needs_judgment' if hits or passages else 'none'
-    fit, off_corpus = corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works)
+    fit, off_corpus = corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=bool(rows))
     if fit == 'absent':
         # Filling the limit with the best of what there is reads as an answer by abundance: 8 claims came back
         # for a subject the corpus never mentions (2026-12-08).

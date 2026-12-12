@@ -1,4 +1,4 @@
-"""Listing the projects must not replay every run's journal once per project (2026-12-08)."""
+"""Reading the history must replay a journal once, and only for the project asked (2026-12-08, 2026-12-12)."""
 import json
 from pathlib import Path
 import tempfile
@@ -10,7 +10,8 @@ from ez import context
 
 class RunScanTests(unittest.TestCase):
     def setUp(self):
-        context._RUNS.clear()
+        context._CONTRACTS.clear()
+        context._ROWS.clear()
 
     def scan(self, folder, states):
         calls = {'n': 0}
@@ -43,6 +44,14 @@ class RunScanTests(unittest.TestCase):
                                 'answer': {'status': 'complete'}, 'updated_at': f'2026-12-0{number + 1}T00:00:00Z'}
         return states
 
+    def test_only_the_runs_of_the_project_asked_are_replayed(self):
+        # Reading every project's journal to answer about one made a recall 2,3 times slower (2026-12-12).
+        with tempfile.TemporaryDirectory() as folder:
+            states = self.build(folder)
+            for calls in self.scan(folder, states):
+                rows = context.history(folder, 'a', limit=500)
+                self.assertEqual((len(rows), calls['n']), (2, 2))
+
     def test_the_second_history_of_the_same_folder_reads_no_run_again(self):
         with tempfile.TemporaryDirectory() as folder:
             states = self.build(folder)
@@ -50,8 +59,10 @@ class RunScanTests(unittest.TestCase):
                 first = context.history(folder, 'a', limit=500)
                 read_once = calls['n']
                 second = context.history(folder, 'b', limit=500)
-                self.assertEqual(calls['n'], read_once)  # four runs read once, not once per project
-                self.assertEqual(read_once, 4)
+                self.assertEqual(read_once, 2)  # only project a's runs
+                self.assertEqual(calls['n'], 4)  # and then only project b's
+                self.assertEqual(len(context.history(folder, 'a', limit=500)), 2)
+                self.assertEqual(calls['n'], 4)  # the second read of a project replays nothing
                 self.assertEqual([r['question'] for r in first], ['pregunta 1', 'pregunta 0'])
                 self.assertEqual([r['question'] for r in second], ['pregunta 3', 'pregunta 2'])
                 self.assertNotIn('project', first[0])

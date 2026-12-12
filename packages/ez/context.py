@@ -8,50 +8,57 @@ from .doctor import diagnose
 from .state import Store, link_or_copy, lock, read_json
 
 
-_RUNS = {}  # per process: every run already read, while no run's contract or journal has changed
+_CONTRACTS, _ROWS = {}, {}  # per process: each run's contract and its row, while that run's files have not changed
 
 
-def runs_seen(root):
-    """Every run under the folder, read once per process: run_id, project, question and saved state.
+def stamp(path):
+    try:
+        info = path.stat()
+        return info.st_size, info.st_mtime_ns
+    except OSError:
+        return None
 
-    Reading the history replays each run's journal, and a journal reached 95 MB in a live run. Listing the
-    projects read the history twice per project, so the scan grew with the number of projects: `ez projects
-    --json` took 14,9 s, more than a recall (2026-12-08). The key is the size and time of each contract and
-    journal, so a run written meanwhile is read again.
+
+def run_row(path, project):
+    """The history row of one run, or None when it is another project's, unreadable or out of step.
+
+    Replaying a journal is the expensive part, and a journal reached 95 MB in a live run, so the contract
+    is read first and a run of another project costs nothing. Both reads are kept per process, keyed by the
+    size and time of the file they came from, which is what makes reading the history twice free: listing
+    the projects did exactly that, once per project (2026-12-08).
     """
-    paths = sorted(Path(root).glob('ez-*/research-contract.json'))
-
-    def stamp(path):
+    contract_key = (str(path), stamp(path))
+    if _CONTRACTS.get(str(path), (None,))[0] != contract_key[1]:
         try:
-            info = path.stat()
-            return info.st_size, info.st_mtime_ns
-        except OSError:
-            return None
-    key = (str(Path(root)), tuple((str(p), stamp(p), stamp(p.parent / 'events.jsonl')) for p in paths))
-    if _RUNS.get('key') == key:
-        return _RUNS['rows']
-    rows = []
-    for path in paths:
-        try:
-            contract = read_json(path)
-            state = Store(path.parent).state()
-            if not state or digest(contract) != state.get('contract_hash'):
-                continue
-            rows.append({'project': contract.get('context', {}).get('project') or 'general',
-                         'run_id': state['run_id'], 'question': contract['question']['original'],
-                         # ez ask marks its runs; earlier ones are known by the stop rule it always wrote.
-                         'follow_up': bool(contract.get('context', {}).get('follow_up')) or contract.get('plan', {}).get(
-                             'stop_rule') == 'Pregunta de seguimiento respondida solo con la biblioteca del proyecto.',
-                         'saved_answer_status': state['answer']['status'], 'updated_at': state['updated_at'],
-                         'path': str(path.parent.resolve()), 'evidence_must_be_rechecked': True})
-        except (OSError, ValueError, KeyError):
-            continue
-    _RUNS.update(key=key, rows=rows)
-    return rows
+            _CONTRACTS[str(path)] = (contract_key[1], read_json(path))
+        except (OSError, ValueError):
+            _CONTRACTS[str(path)] = (contract_key[1], None)
+    contract = _CONTRACTS[str(path)][1]
+    if not contract or (contract.get('context', {}).get('project') or 'general') != project:
+        return None
+    journal_key = stamp(path.parent / 'events.jsonl')
+    cached = _ROWS.get(str(path))
+    if cached and cached[0] == (contract_key[1], journal_key):
+        return cached[1]
+    row = None
+    try:
+        state = Store(path.parent).state()
+        if state and digest(contract) == state.get('contract_hash'):
+            row = {'run_id': state['run_id'], 'question': contract['question']['original'],
+                   # ez ask marks its runs; earlier ones are known by the stop rule it always wrote.
+                   'follow_up': bool(contract.get('context', {}).get('follow_up')) or contract.get('plan', {}).get(
+                       'stop_rule') == 'Pregunta de seguimiento respondida solo con la biblioteca del proyecto.',
+                   'saved_answer_status': state['answer']['status'], 'updated_at': state['updated_at'],
+                   'path': str(path.parent.resolve()), 'evidence_must_be_rechecked': True}
+    except (OSError, ValueError, KeyError):
+        row = None
+    _ROWS[str(path)] = ((contract_key[1], journal_key), row)
+    return row
 
 
 def history(root, project, limit=20):
-    rows = [{k: v for k, v in row.items() if k != 'project'} for row in runs_seen(root) if row['project'] == project]
+    rows = [row for path in sorted(Path(root).glob('ez-*/research-contract.json'))
+            if (row := run_row(path, project)) is not None]
     return sorted(rows, key=lambda r: r['updated_at'], reverse=True)[:limit]
 
 

@@ -357,3 +357,45 @@ class RecallHintTests(unittest.TestCase):
         self.assertIn('roza el tema', thin)
         self.assertNotEqual(thin, covered)
         self.assertIn('EZ no juzga', covered)
+
+
+class DoiPunctuationTests(unittest.TestCase):
+    """A DOI at the end of a question keeps the sentence's punctuation out of it (2026-12-12)."""
+    def works(self, question):
+        from ez.vault import named_works
+        return [label for label, _ in named_works(question)]
+
+    def test_closing_punctuation_is_not_part_of_the_doi(self):
+        for ending in ('?', '.', '!', '?»', '",'):
+            self.assertEqual(self.works(f'¿Qué dice el DOI 10.1128/mbio.02213-16{ending}'),
+                             ['10.1128/mbio.02213-16'], ending)
+
+    def test_a_loaded_paper_asked_about_with_a_question_mark_is_not_declared_absent(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez.vault import recall
+        source = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'title': 'Growth under ethambutol', 'doi': '10.1128/mbio.02213-16',
+                  'authors': ['Kim J'], 'year': 2020, 'pdf_path': 'x.pdf'}
+        with tempfile.TemporaryDirectory() as temp, patch('ez.library.project_sources', return_value=[source]), \
+                patch('ez.vault.page_cache', return_value=['Results. The drug lowered the growth rate in the medium.']):
+            result = recall(Path(temp) / 'runs', 'p', '¿Qué dice el artículo con DOI 10.1128/mbio.02213-16?')
+        self.assertEqual(result['named_works_absent'], [])
+        self.assertNotEqual(result['corpus_fit'], 'absent')
+
+
+class LanguageGuardTests(unittest.TestCase):
+    """The guard against «another language» must not swallow «another subject» once the project has claims."""
+    def fit(self, **extra):
+        from ez.vault import corpus_fit
+        asked = {'microbioma', 'intestinal', 'obesidad'}
+        base = dict(asked=asked, vocabulary={'ethambutol', 'arabinan', 'envelope'}, coverage=0.1, pdf_coverage=0.0,
+                    absent_works=[])
+        base.update(extra)
+        return corpus_fit(**base)[0]
+
+    def test_without_claims_the_corpus_speaks_only_the_pdfs_language_so_absence_is_not_claimed(self):
+        self.assertEqual(self.fit(claims=False), 'thin')
+
+    def test_with_claims_an_off_topic_question_is_absent(self):
+        self.assertEqual(self.fit(claims=True), 'absent')
