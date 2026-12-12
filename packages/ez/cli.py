@@ -21,7 +21,7 @@ from . import __version__
 
 # Repeated in every JSON answer: a host agent whose context was compacted, or a small model, still sees the rules on each call.
 OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:…]. 2) Seguimiento: lo entregado, luego ez recall, luego '
-                     'ez ask; artículos nuevos solo con ez research, y di must_tell tal cual cuando venga. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
+                     'ez ask; artículos nuevos solo con ez research, y cumple el must_do de recall. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
                      'no del corpus». 4) Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
                      'antes de resumir. 5) ez plan / ez screen; no editar la corrida. '
                      '6) No leer docs/history. 7) NotebookLM solo con ez, nunca por su web. 8) Con EZ trabajando, no '
@@ -611,12 +611,14 @@ def recall_command(root, args):
     # every lexical measure tried, coverage and focus alike, with no answer in the corpus (2026-12-12). Retrieval
     # cannot tell the difference, so the verdict stops being something the operator can pass on as an answer:
     # a marker, or the plain sentence that the corpus does not answer.
-    must_tell = ''
+    # It is an instruction to the operator, not a sentence to relay, so it is not called must_tell: the
+    # verification's must_tell is said word for word, and one name for both would mix them up.
+    must_do = ''
     if result.get('corpus_fit') in ('covered', 'thin') and (result['hits'] or result['pdf_passages']):
-        must_tell = ('El veredicto es sobre el alcance del corpus, no sobre la respuesta: nombra el marcador de la '
-                     'afirmación o del pasaje que responde literalmente la pregunta, o dile a la persona que su corpus '
-                     'no la responde. No presentes el veredicto como respuesta.')
-        hint = must_tell + ' ' + hint
+        must_do = ('El veredicto es sobre el alcance del corpus, no sobre la respuesta: nombra el marcador de la '
+                   'afirmación o del pasaje que responde literalmente la pregunta, o dile a la persona que su corpus '
+                   'no la responde. No presentes el veredicto como respuesta.')
+        hint = must_do + ' ' + hint
     if result.get('named_works_unresolved') and not result['named_works_absent']:
         # Added, not replacing the hint: «Smith 2019» alone must not hide what recall did find (2026-10-12).
         hint += (' No se pudo identificar de forma inequívoca: ' + ', '.join(result['named_works_unresolved']) + '. '
@@ -628,7 +630,7 @@ def recall_command(root, args):
         hint += ' Hay poca coincidencia léxica; revisa sinónimos y el idioma de los artículos, que EZ no ha inferido.'
     if result.get('integrity_issues'):
         hint = 'Hay PDFs ausentes o cambiados: se omitió su evidencia. Revisa integrity_issues antes de usar el corpus. ' + hint
-    emit(dict(result, kind='recall', project=args.project, **({'must_tell': must_tell} if must_tell else {}),
+    emit(dict(result, kind='recall', project=args.project, **({'must_do': must_do} if must_do else {}),
               next_action=hint), args.json)
     return 0
 

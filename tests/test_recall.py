@@ -461,14 +461,18 @@ class ReachIsNotAnAnswerTests(RecallHintTests):
 
     def test_a_covered_verdict_cannot_be_passed_on_as_an_answer(self):
         payload = self.payload(corpus_fit='covered')
-        self.assertIn('nombra el marcador', payload['must_tell'])
-        self.assertTrue(payload['next_action'].startswith(payload['must_tell']))
+        self.assertIn('nombra el marcador', payload['must_do'])
+        self.assertTrue(payload['next_action'].startswith(payload['must_do']))
 
     def test_the_same_holds_for_thin_because_it_also_retrieved_something(self):
-        self.assertIn('no la responde', self.payload(corpus_fit='thin')['must_tell'])
+        self.assertIn('no la responde', self.payload(corpus_fit='thin')['must_do'])
 
     def test_an_absent_verdict_has_nothing_to_point_at(self):
-        self.assertNotIn('must_tell', self.payload(corpus_fit='absent'))
+        self.assertNotIn('must_do', self.payload(corpus_fit='absent'))
 
     def test_nor_does_a_search_that_retrieved_nothing(self):
-        self.assertNotIn('must_tell', self.payload(corpus_fit='covered', hits=[], pdf_passages=[]))
+        self.assertNotIn('must_do', self.payload(corpus_fit='covered', hits=[], pdf_passages=[]))
+
+    def test_it_is_not_named_like_the_sentence_the_verification_has_the_operator_say(self):
+        # Said word for word to the person it is gibberish: it tells the operator what to do (2026-12-12).
+        self.assertNotIn('must_tell', self.payload(corpus_fit='covered'))

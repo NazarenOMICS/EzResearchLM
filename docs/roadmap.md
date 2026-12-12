@@ -769,3 +769,18 @@ el operador informaba de más hasta que EZ le puso la frase en la boca.
 
 Pendiente, dueño **usuario**: una corrida simulada de punta a punta que mida si el operador, con
 `must_tell`, deja de presentar una pregunta vecina como respondida; y M1 y M3 del banco.
+
+## El operador cumple, y el campo se llamaba mal (2026-12-12)
+
+Corrida simulada acotada sobre el corpus real, solo `recall`, tres preguntas: dos vecinas al
+corpus y una que el corpus responde. En las tres el comportamiento fue el buscado. Con R36 el
+operador dijo que el corpus no tiene un estudio proteómico de células tratadas, citó cuatro
+marcadores etiquetados como lo que son (proteómica de otro mutante, no de tratamiento) y nombró
+el trabajo que haría falta traer; con R24 separó lo genético-bioquímico que sí hay de la
+proteómica que se pedía; y con la pregunta respondida contestó sin volverse receloso, con tres
+marcadores. En ninguna presentó lo recuperado como la respuesta. Once minutos y 1,97 USD.
+
+De ahí un arreglo, dueño **código**: el campo se llamaba `must_tell` como el de la verificación,
+pero son de distinta especie. El de la verificación es una frase que se transmite palabra por
+palabra; el de `recall` es una instrucción al operador, y dicha tal cual a la persona sería
+incomprensible. Se llama ahora `must_do`, y el recordatorio pide cumplirlo en lugar de decirlo.
