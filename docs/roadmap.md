@@ -822,3 +822,20 @@ evidencia que ya está en el informe. Los pasajes que citó la verificación via
 (`passages`, `omitted_passages`) y el razonamiento largo recortado, con `rationale_truncated`.
 El agente necesita el veredicto para decidir, no la evidencia de nuevo. Pendiente, dueño
 **usuario**: volver a pesar la misma entrega y medir una corrida completa contra los 23,73 USD.
+
+## Y después de los veredictos, las fuentes repetidas (2026-12-12)
+
+El recorte de los veredictos se midió sobre las dos corridas reales: la entrega de 49
+afirmaciones pasó de 276.640 a 74.813 bytes, un 73 % menos, y el bloque `verification` de 86 % a
+38 % de las afirmaciones, de 225 KB a 23 KB. El texto que la persona lee pasó de ser el 4,5 % de
+lo que se paga a ser el 19,6 %. Ninguna afirmación quedó sin veredicto ni sin motivo, las
+retenidas siguen identificándose por su `reason`, y `--full` quedó idéntico byte a byte.
+
+Eso dejó a la vista el siguiente: `passage_sources`, con 18.533 bytes, el 31 % de las
+afirmaciones y más que su texto. Traía una entrada por pasaje, repitiendo la cita del trabajo
+tantas veces como pasajes tuviera. Ahora va una entrada por obra, con sus páginas y cuántos
+pasajes aportó. Dueño **código**; falta volver a pesar, dueño **usuario**.
+
+El `rationale` recortado a 200 caracteres cumple su función (el motivo está siempre, y
+`rationale_truncated` avisa cuando sigue), pero si alguna vez el motivo de no usar una
+afirmación es largo, esos 200 pueden quedar cortos: el entero está en el informe y en `--full`.

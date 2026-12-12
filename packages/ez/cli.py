@@ -61,6 +61,30 @@ def verdict_digest(verdict):
     return digest
 
 
+def claim_sources(references):
+    """The works a claim cites, once each with their pages, not once per passage.
+
+    One entry per passage repeated the work's citation as many times as it had passages, and after the
+    verification block was trimmed this became the heaviest part of a delivery: 18.533 bytes of 60.117,
+    more than the text of the claims themselves (2026-12-12).
+    """
+    from .presenter import short_citation
+    grouped = {}
+    for ref in references:
+        source = ref.get('source') or {}
+        key = ref.get('source_id') or source.get('source_id')
+        entry = grouped.setdefault(key, {'source_id': key, 'citation': short_citation(source), 'pages': [],
+                                         'passages': 0})
+        entry['passages'] += 1
+        if ref.get('page') is not None and ref['page'] not in entry['pages']:
+            entry['pages'].append(ref['page'])
+    for entry in grouped.values():
+        entry['pages'] = sorted(entry['pages'])
+        if not entry['citation']:
+            del entry['citation']
+    return list(grouped.values())
+
+
 def compact(value):
     """The answer without bulky detail: exclusions by reason, claims without their passages (the report has them)."""
     from collections import Counter
@@ -78,9 +102,7 @@ def compact(value):
                                  for k in ('id', 'marker', 'citation', 'context', 'text', 'scope_ids', 'warnings', 'verification', 'human_check') if k in c},
                                 passages=len(c.get('references', [])),
                                 omitted_passages=len(c.get('references', [])),
-                                passage_sources=[{'source_id': r.get('source_id') or (r.get('source') or {}).get('source_id'),
-                                                  'page': r.get('page'), 'citation': short_citation(r.get('source') or {})}
-                                                 for r in c.get('references', [])],
+                                passage_sources=claim_sources(c.get('references', [])),
                                 pages=sorted({r['page'] for r in c.get('references', []) if r.get('page')}))
                            for c in claims]
         value['detail'] = ('Pasajes y fuentes completos, y el detalle de cada verificación con sus pasajes y su '

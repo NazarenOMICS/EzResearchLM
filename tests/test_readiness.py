@@ -19,7 +19,8 @@ class CompactPassagesNameTheirWorkOnly(unittest.TestCase):
         claim = {'id': 'q1', 'text': 'T', 'context': 'Adults', 'references': [
             {'source_id': 's1', 'page': 2, 'cited_text': 'P', 'source': SOURCE}]}
         shown = compact({'claims': [claim]})['claims'][0]
-        self.assertEqual(shown['passage_sources'], [{'source_id': 's1', 'page': 2, 'citation': 'Kim y Lee, 2020'}])
+        self.assertEqual(shown['passage_sources'], [{'source_id': 's1', 'citation': 'Kim y Lee, 2020', 'pages': [2],
+                                                     'passages': 1}])
         hit = {'marker': '[EZ:r/a]', 'text': 'T', 'question': 'q', 'passages': [{'text': 'P', 'page': 2, 'source': SOURCE}]}
         passage = compact({'kind': 'recall', 'hits': [hit], 'pdf_passages': []})['hits'][0]['passage']
         self.assertEqual(passage['source'], {'source_id': 's1', 'citation': 'Kim y Lee, 2020'})
@@ -106,3 +107,31 @@ class RecallReadsEachRunOnce(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ClaimSourcesAreGroupedByWork(unittest.TestCase):
+    """One entry per passage repeated a work's citation; after trimming the verdicts it was the heaviest part."""
+    def sources(self, refs):
+        from ez.cli import claim_sources
+        return claim_sources(refs)
+
+    def test_a_work_cited_from_three_pages_is_one_entry_with_its_pages(self):
+        refs = [{'source_id': 's1', 'page': p, 'source': SOURCE} for p in (4, 2, 4)]
+        self.assertEqual(self.sources(refs), [{'source_id': 's1', 'citation': 'Kim y Lee, 2020', 'pages': [2, 4],
+                                               'passages': 3}])
+
+    def test_two_works_stay_two_entries_in_the_order_they_were_cited(self):
+        refs = [{'source_id': 'b', 'page': 1, 'source': {}}, {'source_id': 'a', 'page': 1, 'source': {}}]
+        self.assertEqual([entry['source_id'] for entry in self.sources(refs)], ['b', 'a'])
+
+    def test_a_passage_without_a_page_still_names_its_work(self):
+        self.assertEqual(self.sources([{'source_id': 's1', 'source': {}}]),
+                         [{'source_id': 's1', 'pages': [], 'passages': 1}])
+
+    def test_grouping_is_what_shrinks_a_claim_with_many_passages(self):
+        from ez.cli import compact
+        refs = [{'source_id': 's1', 'page': n, 'cited_text': 'P', 'source': SOURCE} for n in range(1, 13)]
+        shown = compact({'claims': [{'id': 'q1', 'text': 'T', 'references': refs}]})['claims'][0]
+        self.assertEqual(len(shown['passage_sources']), 1)
+        self.assertEqual(shown['passage_sources'][0]['passages'], 12)
+        self.assertEqual(shown['pages'], list(range(1, 13)))
