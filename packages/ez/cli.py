@@ -118,6 +118,11 @@ def compact(value):
         value['corpus_exclusions'] = [thin_exclusion(e) for e in exclusions
                                       if e.get('reason') != 'excluded_by_screening'][:15]
         value['omitted_exclusions'] = len(exclusions) - len(value['corpus_exclusions'])
+        # A count cannot answer «¿y tal paper quedó afuera?»: 89 of 104 exclusions never reached the operator
+        # (2026-12-12). Their names are cheap, about 25 bytes each, and the whole entry is in --full.
+        shown = {e.get('source_id') for e in value['corpus_exclusions']}
+        value['omitted_exclusion_ids'] = [e.get('doi') or e.get('source_id') for e in exclusions
+                                          if e.get('source_id') not in shown][:200]
     claims = value.get('claims')
     if isinstance(claims, list) and claims and isinstance(claims[0], dict) and 'references' in claims[0]:
         value['claims'] = [dict({k: (verdict_digest(c[k]) if k == 'verification' else c[k])

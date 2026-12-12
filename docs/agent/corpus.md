@@ -85,9 +85,12 @@ defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
    si tiene alguno; si no, `--skip-missing`. Los que no son clave quedan listados en
    `pdf-request.md` y en el informe sin detener la investigación: no se los pidas uno por uno;
    menciónalos en la entrega y ofrece sumarlos después con `ez research --update` si los consigue.
-3. Cada descarga fallida informa en `corpus_exclusions[].routes` qué rutas se probaron. Si
-   aparece `unpaywall (missing_email)`, pide un correo de contacto y guárdalo con
-   `ez setup --unpaywall-email`.
+3. Cada descarga fallida informa en `corpus_exclusions[].routes` qué rutas se probaron; la
+   respuesta compacta trae solo cuántas fueron (`routes_tried`) y la lista entera está en
+   `--full`. Si aparece `unpaywall (missing_email)`, pide un correo de contacto y guárdalo con
+   `ez setup --unpaywall-email`. La respuesta compacta lista las primeras quince exclusiones
+   accionables; de las demás trae su DOI o su identificador en `omitted_exclusion_ids`, así que
+   puedes decir si un artículo concreto quedó afuera sin pedir `--full`.
 4. Un PDF puntual: `ez rescue <corrida> --source <id> --import <pdf>`. Una carpeta:
    `ez rescue <corrida> --import-folder <carpeta>`, que asigna cada PDF a su fuente por título
    e identificadores impresos y lista los que no pudo asignar.

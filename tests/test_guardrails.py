@@ -255,3 +255,32 @@ class ExclusionsCarryWhatThePersonActsOn(unittest.TestCase):
         before = len(json.dumps(entries, ensure_ascii=False))
         after = len(json.dumps(compact({'corpus_exclusions': entries})['corpus_exclusions'], ensure_ascii=False))
         self.assertLess(after * 3, before)
+
+
+class TheExclusionsLeftOutAreStillNamed(unittest.TestCase):
+    """A count cannot answer whether a given paper stayed out of the corpus (2026-12-12)."""
+    def compacted(self, total):
+        from ez.cli import compact
+        entries = [{'source_id': f'k{n}', 'doi': f'10.1/{n}', 'reason': 'routes_exhausted', 'title': 'T'}
+                   for n in range(total)]
+        return compact({'corpus_exclusions': entries})
+
+    def test_the_ones_past_the_first_fifteen_travel_as_their_dois(self):
+        value = self.compacted(20)
+        self.assertEqual(len(value['corpus_exclusions']), 15)
+        self.assertEqual(value['omitted_exclusions'], 5)
+        self.assertEqual(value['omitted_exclusion_ids'], ['10.1/15', '10.1/16', '10.1/17', '10.1/18', '10.1/19'])
+
+    def test_a_short_list_leaves_nobody_out(self):
+        self.assertEqual(self.compacted(3)['omitted_exclusion_ids'], [])
+
+    def test_naming_them_costs_little_next_to_the_entries(self):
+        value = self.compacted(104)
+        self.assertEqual(len(value['omitted_exclusion_ids']), 89)
+        self.assertLess(len(json.dumps(value['omitted_exclusion_ids'], ensure_ascii=False)),
+                        len(json.dumps(value['corpus_exclusions'], ensure_ascii=False)))
+
+    def test_a_work_without_a_doi_is_named_by_its_source_id(self):
+        from ez.cli import compact
+        entries = [{'source_id': f'k{n}', 'reason': 'not_acquired'} for n in range(17)]
+        self.assertEqual(compact({'corpus_exclusions': entries})['omitted_exclusion_ids'], ['k15', 'k16'])

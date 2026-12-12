@@ -855,3 +855,16 @@ entrega (7.940 bytes en una corrida de ocho afirmaciones, el 39 % de la respuest
 retenidas). Ahora llevan lo que la persona acciona —nombre, DOI, motivo, la nota recortada— y
 las rutas como recuento. Y el `stated_verdict` de cada afirmación deja de viajar cuando repite
 el veredicto, que es casi siempre.
+
+## Nombrar las exclusiones que no entran (2026-12-12)
+
+Con las exclusiones recortadas a lo accionable, bajaron de 529 a 236 bytes cada una: la corrida
+de ocho afirmaciones quedó en 21.619 bytes de entrega y su `status` pelado en 13.196, un 25,6 %
+menos, porque las exclusiones viajaban por duplicado. Serie completa: la entrega de 49 fue de
+276.640 a 64.207 bytes (−76,8 %) y la de 8, de 78.891 a 21.619 (−72,6 %), sin perder un
+veredicto, un motivo, una obra, una página, un DOI ni un título.
+
+Quedaba un hueco anterior a estos recortes: la respuesta compacta corta en quince exclusiones, y
+en esa corrida 89 de 104 nunca llegaban al agente, así que no podía decir si un artículo
+concreto quedó afuera. Ahora las que no entran viajan igual por su nombre, su DOI o su
+identificador, en `omitted_exclusion_ids`, que cuesta unos 25 bytes cada una. Dueño **código**.
