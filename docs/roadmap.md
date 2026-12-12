@@ -725,3 +725,24 @@ están en su óptimo y dejaron de ser el cuello de botella. Cambios de esta tand
 Lo que queda es la familia de preguntas contiguas al corpus (algo cercano al tema, pero que los
 artículos no responden), que ningún umbral arregla: es el trabajo de la métrica de fondo ya
 anotado arriba.
+
+## Foco: lo que una sola afirmación sostiene (2026-12-12)
+
+La tercera medición sobre el corpus real dejó el acierto en 0,76 con otra composición: los dos
+casos del verbo genérico quedaron arreglados y la fila de cubiertas subió a 18 de 19, pero dos
+preguntas cruzaron el umbral hacia arriba al subir su cobertura efectiva (una `thin` que pasó a
+`covered` y, lo que importa más, una ausencia bien declarada que pasó a `thin`). Los cuatro
+graves siguen intactos, como estaba previsto.
+
+De ahí el trabajo de esta tanda, dueño **código**: `coverage` es una unión, suma lo que tocan
+todas las afirmaciones y pasajes juntos, así que una pregunta cuyas palabras están repartidas
+por el corpus parece respondida (R36: cobertura 1,00, cero palabras ajenas, respuesta
+inexistente). `recall` informa ahora `focus`, `claim_focus` y `pdf_focus`: cuánto de la pregunta
+sostiene *una sola* afirmación o pasaje. Un foco bajo con cobertura alta es exactamente la
+familia de preguntas vecinas.
+
+El piso de foco todavía **no** decide el veredicto. `puntuar_recall.py` barre el piso sobre los
+valores ya medidos y dice, para cada valor, qué acierto daría, qué graves quedarían y qué
+preguntas cubiertas rompería, de modo que una sola corrida sobre el corpus real elige el valor
+en lugar de adivinarlo. Pendiente, dueño **usuario**: esa corrida, y después conectar el piso a
+`corpus_fit`.

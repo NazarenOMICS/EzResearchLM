@@ -90,3 +90,37 @@ class ScoreTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FocusSweepTests(unittest.TestCase):
+    """The floor is swept over values already measured, so one run answers what it would change."""
+    def measured(self):
+        rows = [{'id': 'R01', 'esperado': 'covered', 'observado': 'covered', 'focus': 0.8},
+                {'id': 'R02', 'esperado': 'absent', 'observado': 'covered', 'focus': 0.3},
+                {'id': 'R03', 'esperado': 'thin', 'observado': 'thin', 'focus': 0.1},
+                {'id': 'R04', 'esperado': 'absent', 'observado': 'absent', 'focus': 0.0}]
+        return [dict(r, coverage=r['focus'], segundos=1.0) for r in rows]
+
+    def sweep(self, floor):
+        from gold_set_benchmark.puntuar_recall import focus_sweep
+        return focus_sweep(self.measured(), floors=[floor])[0]
+
+    def test_without_a_floor_nothing_moves(self):
+        row = self.sweep(0.0)
+        self.assertEqual((row['arregladas'], row['rotas'], row['graves']), ([], [], ['R02']))
+
+    def test_a_floor_between_the_two_stops_the_grave_case_promising_an_answer(self):
+        # `thin` is not the expected `absent`, so the floor removes the promise without buying accuracy.
+        row = self.sweep(0.5)
+        self.assertEqual((row['arregladas'], row['rotas'], row['graves'], row['acierto_exacto']),
+                         (['R02'], [], [], 0.75))
+
+    def test_a_floor_above_the_answered_question_breaks_it(self):
+        row = self.sweep(0.9)
+        self.assertEqual((row['arregladas'], row['rotas']), (['R02'], ['R01']))
+
+    def test_the_sweep_is_reported_with_the_summary(self):
+        from gold_set_benchmark.puntuar_recall import summarize
+        summary = summarize(self.measured())
+        self.assertEqual({r['piso'] for r in summary['barrido_de_foco']} & {0.0, 0.5, 0.8}, {0.0, 0.5, 0.8})
+        self.assertEqual(summary['foco_por_esperado']['covered'], [('R01', 0.8)])

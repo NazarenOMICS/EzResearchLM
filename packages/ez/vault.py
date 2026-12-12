@@ -351,6 +351,13 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
     body = [p for p in passages if not p['in_references']][:COVERAGE_HITS]
     pdf_touched = set().union(*(topic_words(p['text']) for p in body)) if body else set()
     pdf_coverage = round(len(asked & pdf_touched) / len(asked), 2) if asked else 0.0
+    # Coverage unions what the best hits touch, so a question whose words are scattered over the corpus looks
+    # answered: «proteómica a escala de proteoma» reached 1.00 with no answer anywhere (2026-12-12). Focus asks
+    # the other question, how much of what was asked a *single* claim or passage holds at once.
+    focus_of = lambda text: len(asked & topic_words(text)) / len(asked) if asked else 0.0
+    claim_focus = round(max((focus_of(' '.join([h['text'], h['context'] or ''])) for h in hits[:COVERAGE_HITS]),
+                            default=0.0), 2)
+    pdf_focus = round(max((focus_of(p['text']) for p in body), default=0.0), 2)
     # Questions in one language over PDFs in another match little more than the organism's name (9 of 9 follow-ups of a
     # live run, 2026-10-11); a word that is not a proper name and appears in the PDFs is what tells them apart.
     vocabulary = set().union(*map(set, chunk_words)) if chunks else set()
@@ -369,6 +376,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
             'corpus_fit': fit, 'off_corpus_words': off_corpus,
             'missing_words': sorted(asked - touched - pdf_touched), 'pdf_passages': passages, 'pdf_coverage': pdf_coverage,
             'reference_passages': sum(p['in_references'] for p in passages),
+            'focus': max(claim_focus, pdf_focus), 'claim_focus': claim_focus, 'pdf_focus': pdf_focus,
             'pdfs_searched': len({c['source']['source_id'] for c in chunks}), 'named_works_absent': absent_works,
             'named_works_unresolved': unresolved_works, 'integrity_issues': integrity_issues,
             'retrieval_coverage': coverage, 'answer_assessed': False,

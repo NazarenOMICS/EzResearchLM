@@ -421,3 +421,21 @@ class WordsThatDecidedForTheWrongReasonTests(unittest.TestCase):
         from ez.vault import kin
         self.assertFalse(kin('micobacterias', {'arabinan', 'envelope', 'proteome'}))
         self.assertFalse(kin('bedaquilina', {'ethambutol', 'arabinan'}))
+
+
+class FocusTests(CorpusFitTests):
+    """Focus asks how much of the question one claim or passage holds at once, which a union cannot say."""
+    def test_a_question_one_passage_answers_has_more_focus_than_one_scattered_over_the_corpus(self):
+        together = self.recall('ethambutol CGXII medium growth rate')
+        scattered = self.recall('centrifugation porins septum viability glucose')
+        self.assertGreater(together['focus'], scattered['focus'])
+        # The union of the passages never holds less than the best single one of them.
+        self.assertLessEqual(scattered['pdf_focus'], scattered['pdf_coverage'])
+
+    def test_focus_is_reported_for_claims_and_for_pdfs_apart(self):
+        result = self.recall('ethambutol CGXII medium growth rate')
+        self.assertEqual(result['focus'], max(result['claim_focus'], result['pdf_focus']))
+        self.assertGreater(result['pdf_focus'], 0.0)
+
+    def test_an_empty_question_has_no_focus_instead_of_failing(self):
+        self.assertEqual(self.recall('de la')['focus'], 0.0)
