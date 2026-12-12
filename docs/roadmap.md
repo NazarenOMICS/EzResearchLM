@@ -794,3 +794,14 @@ cada comprobación reenvía su contexto entero, y el turno de entrega solo leyó
 que no esperan más de 300 s, y los textos lo explican para que el agente no la acorte. Una
 verificación de 43 minutos son nueve comprobaciones con 290 s y cinco con 570 s. Dueño
 **código**; queda medir el efecto en la próxima corrida simulada, dueño **usuario**.
+
+## Pesar las respuestas antes de recortarlas (2026-12-12)
+
+Del lado del costo, después de alargar las esperas queda el otro factor: cuánto le suma al
+contexto cada respuesta de EZ, porque ese contexto se reenvía en cada comprobación posterior.
+`scripts/profile_answers.py` pesa, sobre una corrida ya entregada, la respuesta compacta y la
+completa de `status`, `status --answer`, `draft`, `recall` y `projects`, y desglosa la compacta
+por clave de primer nivel, sin imprimir ningún texto. Dueño **código**. Recortar viene después:
+primero hay que saber qué pesa, y el candidato obvio, las 120 afirmaciones de la entrega, hay
+que medirlo y no suponerlo. Pendiente, dueño **usuario**: correrlo sobre la corrida de la línea
+base en Naza-PC.
