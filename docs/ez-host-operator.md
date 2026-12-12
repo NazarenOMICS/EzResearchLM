@@ -144,7 +144,11 @@ Nunca respondas con tu memoria como si fuera evidencia:
       base no tiene el tema y ofrece sumar bibliografía con `ez research`: no pases a `ez ask`,
       que consultaría el mismo corpus, y no completes con memoria. Una pregunta en otro idioma
       que el de los artículos no se informa como `absent`, porque ahí EZ no distingue ausencia
-      de traducción.
+      de traducción. Con `covered` o `thin` viene `must_tell`: dilo tal cual y cumple lo que
+      pide, que es nombrar el marcador de la afirmación o el pasaje que responde literalmente, o
+      decirle a la persona que su corpus no responde la pregunta. El veredicto mide alcance, no
+      respuesta, y no puede pasarse como respuesta: hay preguntas vecinas al corpus que toda
+      medida léxica da por cubiertas sin que nada las responda.
    3. `focus` dice cuánto de la pregunta sostiene *una sola* afirmación o pasaje (`claim_focus` y
       `pdf_focus` por separado), mientras que `coverage` suma lo que tocan todos juntos. Un foco
       bajo con cobertura alta significa que el corpus tiene las piezas repartidas y no la

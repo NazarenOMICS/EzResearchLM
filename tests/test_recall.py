@@ -439,3 +439,36 @@ class FocusTests(CorpusFitTests):
 
     def test_an_empty_question_has_no_focus_instead_of_failing(self):
         self.assertEqual(self.recall('de la')['focus'], 0.0)
+
+
+class ReachIsNotAnAnswerTests(RecallHintTests):
+    """No lexical measure separates a question next to the corpus from one it answers (2026-12-12)."""
+    def payload(self, **extra):
+        import json
+        import tempfile
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez import cli
+        with tempfile.TemporaryDirectory() as temp, patch('ez.cli.recall_project', return_value=('p', 'q')), \
+                patch('ez.vault.recall', return_value=self.result(**extra)):
+            out = StringIO()
+            with redirect_stdout(out):
+                cli.recall_command(Path(temp), Namespace(project='p', question=['q'], limit=8, json=True, full=True))
+        return json.loads(out.getvalue())
+
+    def test_a_covered_verdict_cannot_be_passed_on_as_an_answer(self):
+        payload = self.payload(corpus_fit='covered')
+        self.assertIn('nombra el marcador', payload['must_tell'])
+        self.assertTrue(payload['next_action'].startswith(payload['must_tell']))
+
+    def test_the_same_holds_for_thin_because_it_also_retrieved_something(self):
+        self.assertIn('no la responde', self.payload(corpus_fit='thin')['must_tell'])
+
+    def test_an_absent_verdict_has_nothing_to_point_at(self):
+        self.assertNotIn('must_tell', self.payload(corpus_fit='absent'))
+
+    def test_nor_does_a_search_that_retrieved_nothing(self):
+        self.assertNotIn('must_tell', self.payload(corpus_fit='covered', hits=[], pdf_passages=[]))

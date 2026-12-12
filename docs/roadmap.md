@@ -746,3 +746,26 @@ valores ya medidos y dice, para cada valor, qué acierto daría, qué graves que
 preguntas cubiertas rompería, de modo que una sola corrida sobre el corpus real elige el valor
 en lugar de adivinarlo. Pendiente, dueño **usuario**: esa corrida, y después conectar el piso a
 `corpus_fit`.
+
+## El alcance deja de poder pasarse como respuesta (2026-12-12)
+
+El piso de foco se midió sobre el corpus real y no sirve para decidir. Los cuatro graves tienen
+**más** foco que la cubierta típica (mediana 0,535 contra 0,50), y tres de los cuatro comparten
+foco exacto con alguna pregunta que el corpus sí responde (R24 con R04, R07 y R08 en 0,33; R23
+con R05 y R09 en 0,50; R25 con R03 en 0,67), así que ningún corte los separa. El primer piso que
+mueve algo, 0,20, ya rompe una cubierta sin rescatar ningún grave, y llegar a cero graves cuesta
+0,70, que rompe 13 de las 19 cubiertas y baja el acierto de 0,76 a 0,46. Donde el foco sí
+informa es en las ausencias fáciles (0,00–0,33, mediana 0,20), que la cobertura ya resolvía.
+Queda, entonces, como campo de diagnóstico y apagado como criterio.
+
+La conclusión es que la recuperación léxica no puede distinguir una pregunta vecina al corpus de
+una que el corpus responde: una sola afirmación sobre «proteínas, etambutol y *C. glutamicum*»
+sostiene casi todas las palabras de una pregunta cuya respuesta no existe. Sostiene las
+palabras, no la respuesta. Así que el veredicto deja de ser algo que el operador pueda pasar
+como respuesta: con `covered` o `thin`, `recall` devuelve `must_tell`, que obliga a nombrar el
+marcador de la afirmación o del pasaje que responde literalmente, o a decirle a la persona que
+su corpus no responde la pregunta. Es el mismo remedio que funcionó con la verificación, donde
+el operador informaba de más hasta que EZ le puso la frase en la boca.
+
+Pendiente, dueño **usuario**: una corrida simulada de punta a punta que mida si el operador, con
+`must_tell`, deja de presentar una pregunta vecina como respondida; y M1 y M3 del banco.
