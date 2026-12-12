@@ -34,6 +34,33 @@ FULL = False  # --full: every detail in JSON answers; set by main() for each cal
 DETAIL_KEYS = ('fulltext_receipts', 'verification_receipts', 'inbox_import', 'snapshot_only')
 
 
+VERDICT_KEYS = ('mode', 'verdict', 'stated_verdict', 'reason', 'grounding', 'protocol', 'delivery', 'human_check',
+                'batch_size', 'sha256')
+
+
+def verdict_digest(verdict):
+    """A claim's verification without the passages it cited and the whole of its rationale.
+
+    Measured on a delivery of 49 claims (2026-12-12): the answer weighed 277 KB, of which the text of the
+    claims — the only part the person reads — was 12 KB, and this block 225 KB, 86 % of it. The agent needs
+    the verdict to decide, not the evidence again: that is in the report and in `--full`.
+    """
+    if not isinstance(verdict, dict):
+        return verdict
+    digest = {k: verdict[k] for k in VERDICT_KEYS if k in verdict}
+    rationale = verdict.get('rationale') or ''
+    if rationale:
+        digest['rationale'] = rationale if len(rationale) <= 200 else rationale[:200].rsplit(' ', 1)[0] + ' …'
+        if len(rationale) > 200:
+            digest['rationale_truncated'] = True
+    if verdict.get('passages'):
+        digest['passages'] = len(verdict['passages'])
+        digest['omitted_passages'] = len(verdict['passages'])
+    if verdict.get('quote'):
+        digest['quote_source_id'] = (verdict['quote'] or {}).get('source_id')
+    return digest
+
+
 def compact(value):
     """The answer without bulky detail: exclusions by reason, claims without their passages (the report has them)."""
     from collections import Counter
@@ -47,7 +74,8 @@ def compact(value):
         value['omitted_exclusions'] = len(exclusions) - len(value['corpus_exclusions'])
     claims = value.get('claims')
     if isinstance(claims, list) and claims and isinstance(claims[0], dict) and 'references' in claims[0]:
-        value['claims'] = [dict({k: c[k] for k in ('id', 'marker', 'citation', 'context', 'text', 'scope_ids', 'warnings', 'verification', 'human_check') if k in c},
+        value['claims'] = [dict({k: (verdict_digest(c[k]) if k == 'verification' else c[k])
+                                 for k in ('id', 'marker', 'citation', 'context', 'text', 'scope_ids', 'warnings', 'verification', 'human_check') if k in c},
                                 passages=len(c.get('references', [])),
                                 omitted_passages=len(c.get('references', [])),
                                 passage_sources=[{'source_id': r.get('source_id') or (r.get('source') or {}).get('source_id'),
@@ -55,7 +83,8 @@ def compact(value):
                                                  for r in c.get('references', [])],
                                 pages=sorted({r['page'] for r in c.get('references', []) if r.get('page')}))
                            for c in claims]
-        value['detail'] = 'Pasajes y fuentes completos: report_path, o este mismo comando con --full.'
+        value['detail'] = ('Pasajes y fuentes completos, y el detalle de cada verificación con sus pasajes y su '
+                           'razonamiento entero: report_path, o este mismo comando con --full.')
     if value.get('kind') == 'recall':
         # Each passage carried its whole source record: a recall weighed 31 to 39 KB, more than any other answer, and again
         # 14 to 18 KB after the audit fixes (2026-10-12). A passage names its work by id and citation; --full has the rest.

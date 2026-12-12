@@ -51,6 +51,12 @@ afirmación retenida o parcial con su marcador. Nunca presentes como confirmada 
 retenida, ni digas que ninguna quedó sin respaldo cuando `withheld` no está vacío, ni des por
 verificadas las `not_audited`.
 
+Cada afirmación trae además su propia `verification` con el veredicto, su motivo y su
+razonamiento; en la respuesta compacta los pasajes que citó la verificación viajan solo como
+`passages` y `omitted_passages`, un recuento, y el razonamiento largo va recortado con
+`rationale_truncated`. La evidencia entera está en el informe y en `--full`: pedirla en cada
+entrega costaba el 86 % de la respuesta y con ella cada comprobación posterior.
+
 ## Redactar
 
 Con `ez draft <corrida>` obtienes las afirmaciones con su `citation` y su marcador; si traen

@@ -805,3 +805,20 @@ por clave de primer nivel, sin imprimir ningún texto. Dueño **código**. Recor
 primero hay que saber qué pesa, y el candidato obvio, las 120 afirmaciones de la entrega, hay
 que medirlo y no suponerlo. Pendiente, dueño **usuario**: correrlo sobre la corrida de la línea
 base en Naza-PC.
+
+## Dónde estaba el peso de una entrega (2026-12-12)
+
+Medido con `profile_answers.py` sobre las dos corridas de etambutol en la máquina de la persona.
+La entrega principal, 49 afirmaciones, pesa 276.640 bytes contra 3.703 de un `status` pelado, 75
+veces más, y con `--full` llega a 760.270. El desglose es lo que manda: de esos 276.640, el
+texto de las afirmaciones —lo único que la persona lee— son 11.828 bytes, el 4,3 %, y el bloque
+`verification` de cada afirmación son 225.428, el 86 %. En `--full`, las listas de `references`
+suman 476.588, el 66 %. Es decir que el problema de tokens no es cuántas afirmaciones hay sino
+lo que cada una arrastra: 49 afirmaciones de contenido entran en 12 KB y la respuesta que las
+lleva pesa 277 KB, que después se reenvía en cada comprobación.
+
+Arreglado, dueño **código**: la respuesta compacta lleva el veredicto de cada afirmación sin la
+evidencia que ya está en el informe. Los pasajes que citó la verificación viajan como recuento
+(`passages`, `omitted_passages`) y el razonamiento largo recortado, con `rationale_truncated`.
+El agente necesita el veredicto para decidir, no la evidencia de nuevo. Pendiente, dueño
+**usuario**: volver a pesar la misma entrega y medir una corrida completa contra los 23,73 USD.

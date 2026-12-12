@@ -143,3 +143,42 @@ class MarkerIdentityTests(unittest.TestCase):
         result = check_draft({'claims': [claim]}, 'Dice esto [EZ:qa2-23].',
                              previous={'qa2-23': self.fingerprint(claim)})
         self.assertEqual((result['moved_markers'], result['valid'], result['claims_used']), ([], True, ['qa2-23']))
+
+
+class VerdictDigestTests(unittest.TestCase):
+    """The verdict of each claim travelled with the passages it cited: 86 % of a delivery (2026-12-12)."""
+    VERDICT = {'verdict': 'supported', 'stated_verdict': 'supported', 'batch_size': 10, 'grounding': 'passage',
+               'rationale': 'Respaldo ' + 'largo ' * 80,
+               'passages': [{'source_id': 's1', 'cited_text': 'x' * 900}, {'source_id': 's2', 'cited_text': 'y' * 900}]}
+
+    def digest(self, **extra):
+        from ez.cli import verdict_digest
+        return verdict_digest(dict(self.VERDICT, **extra))
+
+    def test_the_verdict_survives_and_the_evidence_does_not(self):
+        digest = self.digest()
+        self.assertEqual((digest['verdict'], digest['grounding'], digest['passages']), ('supported', 'passage', 2))
+        self.assertNotIn('x' * 900, json.dumps(digest))
+        self.assertEqual(digest['omitted_passages'], 2)
+
+    def test_a_long_rationale_is_clipped_and_says_so(self):
+        digest = self.digest()
+        self.assertTrue(digest['rationale_truncated'])
+        self.assertLess(len(digest['rationale']), 210)
+
+    def test_a_short_rationale_travels_whole(self):
+        digest = self.digest(rationale='Respaldo [1]')
+        self.assertEqual(digest['rationale'], 'Respaldo [1]')
+        self.assertNotIn('rationale_truncated', digest)
+
+    def test_a_withheld_claim_keeps_the_reason_that_explains_it(self):
+        digest = self.digest(verdict='unverified', reason='verdict_unsupported')
+        self.assertEqual((digest['verdict'], digest['reason']), ('unverified', 'verdict_unsupported'))
+
+    def test_a_whole_delivery_shrinks_several_times_over(self):
+        from ez.cli import compact
+        claims = [{'id': f'qa1-{n}', 'marker': f'[EZ:r/qa1-{n}]', 'text': 'Una afirmación.', 'references': [],
+                   'verification': dict(self.VERDICT)} for n in range(1, 11)]
+        before = len(json.dumps(claims, ensure_ascii=False))
+        after = len(json.dumps(compact({'claims': claims})['claims'], ensure_ascii=False))
+        self.assertLess(after * 3, before)
