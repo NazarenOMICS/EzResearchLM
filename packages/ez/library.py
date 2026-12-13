@@ -22,6 +22,23 @@ def digest(path):
     return _DIGESTS[key]
 
 
+def stored_pdfs(runs_root):
+    """Every PDF under the runs folder, by the hash that names it, scanned once per process.
+
+    The scan used to run per hash, two globs of the whole tree each time: 0,111 s per source, and
+    `recall` asked for 29 of them while reading 177 delivered claims, so about 3,2 s of a 27 s call
+    (2026-12-13). One scan of the same tree takes 0,186 s and answers for every hash.
+    """
+    key = str(runs_root)
+    if key not in _STORED:
+        root = Path(runs_root)
+        found = {}
+        for path in sorted([*root.glob('*/*/*.pdf'), *root.glob('*/*/*/*.pdf')]):
+            found.setdefault(path.stem, []).append(path)
+        _STORED[key] = found
+    return _STORED[key]
+
+
 def locate_pdf(source, runs_root=None):
     """The PDF a source records, if its bytes still have the recorded hash.
 
@@ -33,11 +50,7 @@ def locate_pdf(source, runs_root=None):
         return None
     candidates = [Path(source['pdf_path'])] if source.get('pdf_path') else []
     if runs_root is not None:
-        key = (str(runs_root), expected)
-        if key not in _STORED:
-            root = Path(runs_root)
-            _STORED[key] = sorted([*root.glob(f'*/*/{expected}.pdf'), *root.glob(f'*/*/*/{expected}.pdf')])
-        candidates += _STORED[key]
+        candidates += stored_pdfs(runs_root).get(expected, [])
     for path in candidates:
         try:
             if path.is_file() and digest(path) == expected:

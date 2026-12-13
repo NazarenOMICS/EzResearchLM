@@ -47,6 +47,13 @@ def valid_answer(folder):
 
 
 def check_claim_pdfs(claim, runs_root=None):
+    """Every PDF a claim cites is still the PDF it cites.
+
+    Reading the 177 delivered claims of a project asks for 646 checks over 29 files, the same one up to 86
+    times, and that is 76 % of a `recall` (2026-12-13). The repetition is not cached away: a PDF replaced
+    after a delivery, in this same process, has to be caught, and a saved delivery must not become a way
+    around the gate. What was cached instead is finding the file (`library.stored_pdfs`), not checking it.
+    """
     from .library import verify_pdf
     for ref in claim.get('references', []):
         source = ref.get('source') or {}

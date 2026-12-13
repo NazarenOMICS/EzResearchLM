@@ -161,3 +161,55 @@ class AuditRegressions(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StoredPdfsAreScannedOnce(unittest.TestCase):
+    """Per-hash globbing cost 0,111 s per source, 3,2 s of a 27 s recall over 29 sources (2026-12-13)."""
+    def tree(self, temp):
+        root = Path(temp) / 'runs'
+        for n, run in enumerate(('ez-a', 'ez-b')):
+            folder = root / run / 'pdfs'
+            folder.mkdir(parents=True)
+            (folder / f'{chr(97 + n) * 64}.pdf').write_bytes(b'%PDF-1.4 ' + bytes([n]))
+        deep = root / 'ez-c' / 'sources' / 'pdfs'
+        deep.mkdir(parents=True)
+        (deep / ('c' * 64 + '.pdf')).write_bytes(b'%PDF-1.4 deep')
+        return root
+
+    def test_one_scan_answers_for_every_hash(self):
+        import tempfile
+        from ez import library
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.tree(temp)
+            library._STORED.clear()
+            index = library.stored_pdfs(root)
+            self.assertEqual(sorted(index), ['a' * 64, 'b' * 64, 'c' * 64])
+            self.assertEqual([p.name for p in index['c' * 64]], ['c' * 64 + '.pdf'])
+
+    def test_the_tree_is_walked_once_and_not_once_per_hash(self):
+        import tempfile
+        from unittest.mock import patch
+        from ez import library
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.tree(temp)
+            library._STORED.clear()
+            real = Path.glob
+            calls = []
+            with patch.object(Path, 'glob', lambda self, pattern: calls.append(pattern) or real(self, pattern)):
+                for sha in ('a' * 64, 'b' * 64, 'c' * 64, 'a' * 64):
+                    library.stored_pdfs(root).get(sha)
+            self.assertEqual(calls, ['*/*/*.pdf', '*/*/*/*.pdf'])
+
+    def test_a_source_is_still_found_by_its_hash_when_its_path_moved(self):
+        import tempfile
+        from ez import library
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.tree(temp)
+            library._STORED.clear()
+            library._DIGESTS.clear()
+            data = (root / 'ez-c' / 'sources' / 'pdfs' / ('c' * 64 + '.pdf')).read_bytes()
+            from hashlib import sha256
+            source = {'content_sha256': sha256(data).hexdigest(), 'pdf_path': str(Path(temp) / 'gone.pdf')}
+            (root / 'ez-c' / 'sources' / 'pdfs' / (source['content_sha256'] + '.pdf')).write_bytes(data)
+            library._STORED.clear()
+            self.assertIsNotNone(library.locate_pdf(source, root))

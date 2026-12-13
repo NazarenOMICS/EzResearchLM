@@ -915,3 +915,27 @@ que es trocear de lo que es leer y verificar los PDFs (cada llamada vuelve a has
 PDFs). Y el gold set quedó viejo: se etiquetó contra el corpus de 18 fuentes, así que las
 preguntas cuyo paper entró hoy aparecen como fallos cuando EZ acierta. Hay que re-etiquetarlo
 contra las 30 antes de volver a usar su número; el 0,59 de hoy no es comparable con el 0,76.
+
+## Dónde estaba de verdad la lentitud (2026-12-13)
+
+El perfilado por etapa sobre el corpus real corrige lo que yo había supuesto. Trocear los PDFs no
+es el cuello de botella y escaló bien: 9.815 pasajes en 2,13 s, contra 6.639 en 2,38 s el 8 de
+diciembre, o sea un 48 % más de pasajes en menos tiempo. Hashear tampoco: leer y hashear los 84
+archivos, 334 MB, cuesta 1,19 s en frío. La etapa dominante es **leer las afirmaciones
+entregadas**, 11,85 s de 15,55 s en caliente, el 76 %. Tiene sentido: las fuentes crecieron 1,7×
+pero las afirmaciones 3,1×, de 57 a 177, y ese recorrido va con las afirmaciones.
+
+Dentro de esa etapa, lo medible era encontrar cada PDF: `locate_pdf` barría el árbol de corridas
+dos veces por *hash*, 0,111 s cada vez, y `recall` preguntó por 29 fuentes: unos 3,2 s. Un solo
+barrido del mismo árbol tarda 0,186 s y responde por todos los hashes, así que ahora se hace una
+vez por proceso (`library.stored_pdfs`). Dueño **código**.
+
+Lo que **no** se cachea, y conviene dejarlo escrito: la verificación en sí. Leer esas 177
+afirmaciones pide 646 comprobaciones sobre 29 archivos, el mismo hasta 86 veces, y es tentador
+recordar el resultado; pero un PDF reemplazado después de una entrega, en el mismo proceso, tiene
+que seguir siendo detectado, y hay una prueba que lo exige. Se cachea encontrar el archivo, no
+comprobarlo.
+
+Pendiente, dueño **usuario**: descomponer los 9 s que quedan de esa etapa, que no están
+explicados. Y una corrección de método: el número de «llamada suelta» que informé antes era de un
+comando mal escrito; bien escrito, `ez recall` por CLI tarda 27 s sobre este corpus.
