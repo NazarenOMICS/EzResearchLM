@@ -3,8 +3,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
 
-from scripts.simulate_user import END, simulate
+from scripts.simulate_user import END, claude_turn, read_stream, simulate
 
 
 def args(out, **extra):
@@ -75,6 +76,71 @@ class SimulateUserTests(unittest.TestCase):
         operator = seen['operator']
         self.assertEqual(operator[operator.index('--disallowedTools') + 1], 'AskUserQuestion')
         self.assertEqual(operator[operator.index('--allowedTools') + 1], 'Bash,Read')
+
+class CallsAreRecordedTests(unittest.TestCase):
+    def stream(self, *events):
+        return '\n'.join(json.dumps(event, ensure_ascii=False) for event in events) + '\n'
+
+    def test_the_tools_a_turn_called_are_read_from_the_stream_and_their_results_are_not(self):
+        stdout = self.stream(
+            {'type': 'system', 'subtype': 'init'},
+            'no es un objeto',
+            {'type': 'assistant', 'message': {'content': [
+                {'type': 'text', 'text': 'Busco'},
+                {'type': 'tool_use', 'name': 'Bash', 'input': {'command': 'ez recall "etambutol" --project tesis --json'}}]}},
+            {'type': 'user', 'message': {'content': [
+                {'type': 'tool_result', 'content': 'el texto de una afirmación entregada'}]}},
+            {'type': 'assistant', 'message': {'content': [
+                {'type': 'tool_use', 'name': 'Read', 'input': {'file_path': 'docs/agent/corpus.md'}}]}},
+            {'type': 'result', 'result': 'listo', 'session_id': 'o-1', 'usage': {'cache_read_input_tokens': 7},
+             'total_cost_usd': 1.5, 'num_turns': 9})
+        result, calls = read_stream(stdout)
+        self.assertEqual(result['session_id'], 'o-1')
+        self.assertEqual(calls, [{'tool': 'Bash', 'command': 'ez recall "etambutol" --project tesis --json'},
+                                 {'tool': 'Read'}])
+        self.assertNotIn('afirmación', json.dumps(calls, ensure_ascii=False))
+
+    def test_a_stream_without_a_result_is_reported_as_an_error(self):
+        class Done:
+            stdout, stderr, returncode = '{"type": "system"}\n', 'se cortó', 1
+
+        with unittest.mock.patch('subprocess.run', return_value=Done()):
+            row = claude_turn('claude', 'hola', cwd='.', session=None, extra=[], timeout=5)
+        self.assertEqual(row['error'], 'not_json')
+
+    def test_the_stream_format_is_the_one_asked_for(self):
+        seen = {}
+
+        class Done:
+            stdout, stderr, returncode = '{"type": "result", "result": "ok"}\n', '', 0
+
+        def fake(command, **kwargs):
+            seen['command'] = command
+            return Done()
+
+        with unittest.mock.patch('subprocess.run', fake):
+            claude_turn('claude', 'hola', cwd='.', session='s-1', extra=['--model', 'x'], timeout=5)
+        self.assertEqual(seen['command'][:5], ['claude', '-p', '--output-format', 'stream-json', '--verbose'])
+        self.assertEqual(seen['command'][-2:], ['--resume', 's-1'])
+
+    def test_the_summary_counts_the_calls_per_turn_and_per_ez_command(self):
+        replies = iter(['Hola', 'Hola, soy EZ.', END])
+        calls = iter([[], [{'tool': 'Bash', 'command': 'ez wait ez-1 --seconds 570'},
+                           {'tool': 'Bash', 'command': 'ez wait ez-1 --seconds 570'},
+                           {'tool': 'Bash', 'command': 'ez continue ez-1 --json'},
+                           {'tool': 'Read'}], []])
+
+        def turn(binary, message, *, cwd, session, extra, timeout):
+            return {'text': next(replies), 'session': 's', 'seconds': 3, 'cost_usd': 2.0, 'calls': next(calls)}
+
+        with tempfile.TemporaryDirectory() as folder:
+            summary = simulate(args(Path(folder)), turn=turn)
+        self.assertEqual(summary['calls']['total'], 4)
+        self.assertEqual(summary['calls']['por_comando_ez'], {'ez wait': 2, 'ez continue': 1, 'Read': 1})
+        self.assertEqual(summary['calls']['por_turno'],
+                         [{'turno': 2, 'llamadas': 4, 'segundos': 3, 'cost_usd': 2.0,
+                           'comandos': {'ez wait': 2, 'ez continue': 1, 'Read': 1}}])
+
 
 if __name__ == '__main__':
     unittest.main()

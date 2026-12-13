@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Simulated end-to-end test: an agent playing a thesis student talks to an agent operating EZ.
 
-Both sides are Claude Code sessions in print mode (`claude -p --output-format json`), resumed
+Both sides are Claude Code sessions in print mode (`claude -p --output-format stream-json`), resumed
 turn after turn. The operator runs in the EZ checkout and follows AGENTS.md as with a real
 person; the student has no tools and only writes messages. The script relays every message,
 and records per turn the text, wall time, tokens and cost reported by Claude Code.
@@ -11,9 +11,12 @@ NotebookLM login done, and Claude Code signed in. Both sessions spend the accoun
 
     python scripts/simulate_user.py --question "..." --out sim-runs/caso1 [--max-turns 30]
 
-It writes `transcript.jsonl` (one line per turn) and `summary.json` in --out. It never reads
+It writes `transcript.jsonl` (one line per turn) and `summary.json` in --out. Each operator turn
+records the tools it called, with the shell command of each, and `summary.json` counts them per turn
+and per `ez` command: a call resends the whole context, so the calls are where the cost goes. The
+results of those calls are never recorded, because they carry the text of the claims. It never reads
 cookies or credentials, and it does not judge citations: `summary.json` only counts what the
-transcripts show (turns, time, tokens, `[EZ:` markers, error lines). Citation checks remain
+transcripts show (turns, time, tokens, calls, `[EZ:` markers, error lines). Citation checks remain
 EZ's own (`ez continue <run> --verify`), which the student asks for before ending.
 """
 from __future__ import annotations
@@ -60,8 +63,44 @@ OPERATOR_NOTE = ("En esta sesión no hay herramienta de preguntas: cuando tengas
                  "La persona lee tu respuesta y contesta en el próximo turno.")
 
 
+EZ_CALL = re.compile(r'\bez\s+([a-z-]+)')
+COMMAND_KEPT = 300  # characters of a shell command; enough for an `ez` command with its flags
+
+
+def read_stream(stdout):
+    """The final result of a turn and the tools it called, from a `stream-json` transcript.
+
+    Only the calls are kept, never their results: a result carries the text of claims, and this harness
+    does not print that. The baseline could not say where the 31 calls of the delivery turn went, because
+    only the final text of each turn was recorded (2026-12-08); a call resends the whole context, which is
+    what the account pays for, so the calls are the measurement.
+    """
+    result, calls = None, []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue  # a line that is not an event (a warning, a progress line) is not the turn's result
+        if not isinstance(event, dict):
+            continue
+        if event.get('type') == 'result':
+            result = event
+        elif event.get('type') == 'assistant':
+            for block in (event.get('message') or {}).get('content') or []:
+                if isinstance(block, dict) and block.get('type') == 'tool_use':
+                    call = {'tool': block.get('name')}
+                    command = (block.get('input') or {}).get('command') if isinstance(block.get('input'), dict) else None
+                    if isinstance(command, str):
+                        call['command'] = command[:COMMAND_KEPT]
+                    calls.append(call)
+    return result, calls
+
+
 def claude_turn(binary, message, *, cwd, session, extra, timeout):
-    command = [binary, '-p', '--output-format', 'json', *extra]
+    command = [binary, '-p', '--output-format', 'stream-json', '--verbose', *extra]
     if session:
         command += ['--resume', session]
     started = time.monotonic()
@@ -71,23 +110,34 @@ def claude_turn(binary, message, *, cwd, session, extra, timeout):
     except subprocess.TimeoutExpired:
         return {'error': 'timeout', 'seconds': round(time.monotonic() - started, 1)}
     seconds = round(time.monotonic() - started, 1)
-    try:
-        data = json.loads(done.stdout)
-    except ValueError:
+    data, calls = read_stream(done.stdout)
+    if data is None:
         return {'error': 'not_json', 'exit': done.returncode, 'stderr': done.stderr[-2000:], 'seconds': seconds}
     usage = data.get('usage') or {}
     return {'text': data.get('result') or '', 'session': data.get('session_id'), 'seconds': seconds,
             'is_error': bool(data.get('is_error')), 'cost_usd': data.get('total_cost_usd'),
-            'tool_turns': data.get('num_turns'),
+            'tool_turns': data.get('num_turns'), 'calls': calls,
             'tokens': {key: usage.get(key, 0) for key in ('input_tokens', 'cache_creation_input_tokens',
                                                          'cache_read_input_tokens', 'output_tokens')}}
 
 
 def summarize(rows, reason):
     summary = {'ended': reason, 'turns': len(rows), 'seconds': {}, 'cost_usd': {}, 'tokens': {},
-               'ez_markers': 0, 'errors': []}
+               'ez_markers': 0, 'errors': [], 'calls': {'total': 0, 'por_comando_ez': {}, 'por_turno': []}}
     for row in rows:
         side = row['side']
+        if side == 'operator':
+            calls = row.get('calls') or []
+            summary['calls']['total'] += len(calls)
+            commands = {}
+            for call in calls:
+                match = EZ_CALL.search(call.get('command') or '')
+                name = ('ez ' + match.group(1)) if match else (call.get('tool') or 'desconocida')
+                commands[name] = commands.get(name, 0) + 1
+                summary['calls']['por_comando_ez'][name] = summary['calls']['por_comando_ez'].get(name, 0) + 1
+            summary['calls']['por_turno'].append({'turno': row['turn'], 'llamadas': len(calls),
+                                                  'segundos': row.get('seconds'), 'cost_usd': row.get('cost_usd'),
+                                                  'comandos': commands})
         summary['seconds'][side] = round(summary['seconds'].get(side, 0) + row.get('seconds', 0), 1)
         summary['cost_usd'][side] = round(summary['cost_usd'].get(side, 0) + (row.get('cost_usd') or 0), 4)
         tokens = summary['tokens'].setdefault(side, {})

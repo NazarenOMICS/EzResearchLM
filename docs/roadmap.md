@@ -989,3 +989,17 @@ caché de pasajes en disco cuesta 0,11 s en parsearse y armarse, pesando 11,8 MB
 invalidación, y los 1,99 s están en otra parte. `pdf_chunks` vuelve a leer el texto cacheado que el
 perfilador acababa de leer, así que el perfilador ahora mide esa relectura aparte
 (`relectura_del_texto`) y la aritmética queda por diferencia. Sin ese número no se cachea nada.
+
+## El arnés anota las llamadas del operador (2026-12-13)
+
+La línea base dejó dicho su propio límite: el turno de entrega costó 12,69 USD y leyó 15,5 millones
+de tokens de caché en 31 llamadas, y no había cómo saber en qué se fueron esas 31, porque el arnés
+guardaba solo el texto final de cada turno. Como cada llamada reenvía el contexto entero, las
+llamadas *son* la factura: sin ese desglose, reducir turnos es adivinar.
+
+Arreglo, dueño **arnés**: `scripts/simulate_user.py` corre las sesiones con
+`--output-format stream-json --verbose` y anota, por turno, qué herramienta llamó el operador y con
+qué comando (recortado a 300 caracteres). `summary.json` los cuenta por turno y por comando de `ez`,
+junto a los segundos y el costo de ese turno. Los resultados de las llamadas no se guardan, porque
+traen el texto de las afirmaciones. Con esto también se puede comprobar al fin si el operador
+**dijo** el `must_do` de recall y no solo si lo cumplió.
