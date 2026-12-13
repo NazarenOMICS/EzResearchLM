@@ -961,3 +961,31 @@ recalcular; protege contra corrupción y edición parcial, y eso se conserva.
 
 También se corrigió el perfilador, que tokenizaba los 9.815 pasajes por su cuenta y cobraba 0,8 s
 de trabajo que `recall` no hace, porque cada pasaje ya trae sus palabras.
+
+## Un journal recortado deja de leerse como si estuviera entero (2026-12-13)
+
+Al comprobar la integridad del snapshot en la máquina de Naza apareció un hueco que no es del
+snapshot: si al journal se le **alteran** bytes, falla como debe, pero si se lo **recorta** (156 de
+312 eventos) se lee sin error y devuelve el estado de un momento anterior como si fuera el actual.
+Comprobado contra `9f9ef82`, sin snapshot: pasa igual, así que es anterior y no es una regresión.
+Lo nuevo es que ahora hay con qué detectarlo, porque el snapshot es lo único que recuerda cuán
+largo era el journal.
+
+Arreglo, dueño **código**: el snapshot guarda también el hash del primer evento, y cuando el
+journal mide menos que los bytes ya verificados y su primer evento sigue siendo ese, no se sirve
+estado: `ContractError`. El hash del primer evento es lo que distingue un recorte de otro journal,
+así que una carpeta restaurada desde otro lado no se toma por recortada y vuelve a recorrer la
+cadena entera, y un append interrumpido tampoco cuenta, porque el snapshot solo mide líneas
+completas. El límite queda dicho: hace falta un snapshot escrito antes del recorte; sin eso el
+hueco sigue.
+
+## El troceado de PDFs: medir antes de cachearlo (2026-12-13)
+
+Después del snapshot, la etapa dominante de la pasada pasó a ser `troceado`, 1,99 s de 3,99 s. La
+idea obvia era persistir el índice de pasajes, pero un banco sintético del mismo volumen (445.000
+palabras, 9.900 pasajes) dice que **la aritmética de cortar los pasajes cuesta 0,27 s**, y que un
+caché de pasajes en disco cuesta 0,11 s en parsearse y armarse, pesando 11,8 MB por corpus contra
+3,4 MB del texto de páginas. Es decir: el caché ahorraría décimas y agregaría una superficie de
+invalidación, y los 1,99 s están en otra parte. `pdf_chunks` vuelve a leer el texto cacheado que el
+perfilador acababa de leer, así que el perfilador ahora mide esa relectura aparte
+(`relectura_del_texto`) y la aritmética queda por diferencia. Sin ese número no se cachea nada.

@@ -192,6 +192,45 @@ class StateSnapshotTests(unittest.TestCase):
             self.assertIsNone(fresh.snapshot())
             self.assertEqual(fresh.state()['phase'], 'p2')  # and the chain answers instead
 
+    def test_a_journal_cut_short_is_refused_instead_of_serving_an_older_state(self):
+        import tempfile
+        from ez.contracts import ContractError
+        from ez.state import Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            lines = store.journal.read_bytes().splitlines(keepends=True)
+            store.journal.write_bytes(b''.join(lines[:1]))  # the chain that remains is still valid
+            fresh = Store(store.root)
+            with self.assertRaises(ContractError):
+                fresh.snapshot()
+            with self.assertRaises(ContractError):
+                fresh.state()
+
+    def test_another_journal_under_the_same_snapshot_goes_back_through_the_chain(self):
+        import tempfile
+        from ez.state import Store, lock
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            store.journal.unlink()
+            with lock(store.root):
+                Store(store.root).append('state', {'run_id': 'ez-run', 'phase': 'otro'})
+            fresh = Store(store.root)
+            self.assertIsNone(fresh.snapshot())  # shorter, but not the journal the snapshot counted from
+            self.assertEqual(fresh.state()['phase'], 'otro')
+
+    def test_an_interrupted_append_is_not_read_as_a_cut(self):
+        import tempfile
+        from ez.state import Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            with store.journal.open('ab') as stream:
+                stream.write(b'{"schema_version": "2.0", "seq": 4, "kind": "state"')  # no newline: never committed
+            fresh = Store(store.root)
+            self.assertEqual(fresh.state()['phase'], 'p2')
+
     def test_a_run_without_events_has_no_state_and_does_not_fail(self):
         import tempfile
         from ez.state import Store

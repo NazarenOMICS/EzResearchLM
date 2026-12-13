@@ -179,13 +179,23 @@ class Store:
         return state
 
     def snapshot(self):
-        """The saved state, if the journal's bytes are still the ones it was verified from."""
+        """The saved state, if the journal's bytes are still the ones it was verified from.
+
+        A journal *cut short* reads clean: the chain of the events that remain is still valid, so the state of an
+        older moment is served as if it were current, and that was so before the snapshot existed (checked against
+        9f9ef82, 2026-12-13). The snapshot is the only thing that remembers how long the journal was, so a cut is
+        caught here: when the journal is shorter than the bytes already verified and its first event is still the
+        one the snapshot counted from, committed events are missing and nothing is served. It takes a snapshot
+        written before the cut; without one the hole remains.
+        """
         try:
             saved = json.loads((self.root / SNAPSHOT).read_text(encoding='utf-8'))
             raw = self.journal.read_bytes() if self.journal.exists() else b''
         except (OSError, ValueError):
             return None
         size, chain = saved.get('bytes'), saved.get('last_event_hash')
+        if saved.get('schema_version') == '2.0' and isinstance(size, int) and size > len(raw):
+            self.refuse_if_cut_short(raw, saved)
         if saved.get('schema_version') != '2.0' or not isinstance(size, int) or not 0 <= size <= len(raw):
             return None
         if sha256(raw[:size]).hexdigest() != saved.get('sha256'):
@@ -209,6 +219,21 @@ class Store:
                     state = event['payload']
         return deepcopy(state) if state is not None else None
 
+    def refuse_if_cut_short(self, raw, saved):
+        """Fail when the shorter journal is this same journal, with committed events gone.
+
+        The first event's hash says which journal it is: another journal, or a journal restored from elsewhere,
+        is not this one, and goes back through the whole chain as before.
+        """
+        if not raw or not saved.get('first_event_hash'):
+            return
+        try:
+            first = json.loads(raw.splitlines()[0])
+        except ValueError:
+            return
+        if isinstance(first, dict) and first.get('event_hash') == saved['first_event_hash']:
+            raise ContractError('La integridad del journal no se puede verificar: faltan eventos ya registrados.')
+
     def save_snapshot(self, state):
         """Record the state with the journal bytes it was verified from. Best effort: a read may not write."""
         try:
@@ -221,6 +246,7 @@ class Store:
             atomic_json(self.root / SNAPSHOT, {'schema_version': '2.0', 'bytes': end,
                                                'sha256': sha256(raw[:end]).hexdigest(),
                                                'seq': events[-1]['seq'] if events else 0,
+                                               'first_event_hash': events[0]['event_hash'] if events else None,
                                                'last_event_hash': events[-1]['event_hash'] if events else None,
                                                'state': state})
         except (OSError, ValueError, ContractError):
