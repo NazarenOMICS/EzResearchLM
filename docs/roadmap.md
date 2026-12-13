@@ -894,3 +894,24 @@ ahora `status --answer` y `draft` la repiten mientras queden retenidas o sin aud
 
 Pendiente, dueño **código**: el arnés guarda los mensajes pero no las llamadas del operador, así
 que no se puede comprobar si dijo el `must_do` de `recall`, solo si hizo lo que pide.
+
+## Recall se vuelve lento cuando el corpus crece (2026-12-13)
+
+El banco de preguntas, corrido después de la corrida completa, destapó lo que importa: con el
+corpus de 30 fuentes cada pregunta tarda 14,6 s de mediana, contra 1,25 s con 18. No es de los
+cambios de esta semana (el código instalado, el viejo, tarda 12,6 s sobre el mismo corpus): es
+el corpus. El corpus creció un 67 % y `recall` se volvió diez veces más lento, y la premisa de EZ
+es que la base de una tesis crece, así que esto es la condición para que el producto sirva, no
+una mejora.
+
+Primer arreglo medido, dueño **código**: la normalización de palabras (NFKC, NFKD, ASCII,
+casefold) corría una vez por pasaje, y los pasajes se solapan, así que cada palabra la pagaba una
+vez y media; ahora corre una vez por página y cada pasaje recibe sus palabras ya normalizadas, en
+lugar de volver a normalizarlas en `recall`. Medido en el contenedor con 30 fuentes sintéticas:
+el tokenizado de los pasajes pasó de 0,30 s a 0,001 s, con las mismas palabras exactas.
+
+Pendiente, dueño **usuario**: perfilar de nuevo por etapa sobre el corpus real, para separar lo
+que es trocear de lo que es leer y verificar los PDFs (cada llamada vuelve a hashear los 30
+PDFs). Y el gold set quedó viejo: se etiquetó contra el corpus de 18 fuentes, así que las
+preguntas cuyo paper entró hoy aparecen como fallos cuando EZ acierta. Hay que re-etiquetarlo
+contra las 30 antes de volver a usar su número; el 0,59 de hoy no es comparable con el 0,76.

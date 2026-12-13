@@ -476,3 +476,30 @@ class ReachIsNotAnAnswerTests(RecallHintTests):
     def test_it_is_not_named_like_the_sentence_the_verification_has_the_operator_say(self):
         # Said word for word to the person it is gibberish: it tells the operator what to do (2026-12-12).
         self.assertNotIn('must_tell', self.payload(corpus_fit='covered'))
+
+
+class PageTokenisationTests(unittest.TestCase):
+    """Normalising once per page must give exactly what normalising each passage gave (2026-12-13)."""
+    TEXTS = ['Résumé of the Study: arabinogalactan (AG) — 10 mg/L EMB; see Fig. 2.\n Next   line.',
+             'σ-factor ΔembC mutant 1,5× growth rate in CGXII', 'one', 'de la', '—', '']
+
+    def test_the_words_beside_each_token_are_the_words_of_the_whole_text(self):
+        from ez.vault import normalized_tokens, words
+        for text in self.TEXTS:
+            with self.subTest(text=text[:20]):
+                raw, beside = normalized_tokens(text)
+                self.assertEqual(raw, text.split())
+                flat = [w for token in beside for w in token if len(w) > 2]
+                self.assertEqual(flat, words(text))
+
+    def test_a_passage_carries_its_words_and_they_match_its_text(self):
+        from ez.vault import pdf_chunks, words
+        from unittest.mock import patch
+        from pathlib import Path
+        source = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'title': 'T'}
+        pages = [' '.join(f'palabra{n} résumé σ' for n in range(200))]
+        with patch('ez.vault.page_cache', return_value=pages):
+            chunks = pdf_chunks(Path('unused'), 'p', [source])
+        self.assertTrue(chunks)
+        for chunk in chunks:
+            self.assertEqual(chunk['words'], words(chunk['text']))

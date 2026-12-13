@@ -94,6 +94,27 @@ REFERENCES_HEADING = re.compile(r'^\s*(?:\d+[.)]?\s+)?(?:references|literature c
 APPENDIX_HEADING = re.compile(r'^\s*(?:\d+[.)]?\s+)?(?:appendix|appendices|apéndice|apêndice|anexo|supplementary material)\b[^\n]*$', re.I | re.M)
 
 
+def normalized_tokens(text):
+    """The raw words of a text and, beside each, its `plain_words` form.
+
+    A corpus of 30 PDFs made 9.815 passages and `recall` took 15 s, against 1,2 s with 18 PDFs: the
+    normalisation (NFKC, NFKD, ASCII, casefold) ran once per passage, and the passages overlap, so every
+    word paid for it about one and a half times (2026-12-13). Whitespace survives normalisation, so it can
+    run once for the whole page and be sliced per passage; when the two tokenisations do not line up, the
+    caller falls back to normalising each passage.
+    """
+    import unicodedata
+    raw = text.split()
+    if not raw:
+        return raw, []
+    # Joined by newlines, which no normalisation touches, each word keeps its place even when it normalises
+    # to nothing («—» does): splitting on them gives one entry per raw word.
+    joined = unicodedata.normalize('NFKD', unicodedata.normalize('NFKC', '\n'.join(raw)))
+    normal = joined.encode('ascii', 'ignore').decode().casefold()
+    beside = [re.findall(r'[a-z0-9]+', token) for token in normal.split('\n')]
+    return raw, (beside if len(beside) == len(raw) else None)
+
+
 def pdf_marker(sha256, page):
     return f'[EZ:pdf-{sha256[:12]}-p{page}]'
 
@@ -145,12 +166,15 @@ def pdf_chunks(runs_root, project, sources=None):
                 offset, in_references = position, references
             parts.append((text[offset:], in_references))
             for part, references in parts:
-                tokens = part.split()
+                tokens, beside = normalized_tokens(part)
                 for start in range(0, max(1, len(tokens) - PDF_WINDOW // 3), PDF_STEP):
                     piece = ' '.join(tokens[start:start + PDF_WINDOW])
                     if piece:
-                        chunks.append({'marker': pdf_marker(source['content_sha256'], number), 'page': number, 'text': piece,
-                                       'in_references': references, 'source': about})
+                        chunk = {'marker': pdf_marker(source['content_sha256'], number), 'page': number, 'text': piece,
+                                 'in_references': references, 'source': about}
+                        if beside is not None:
+                            chunk['words'] = [w for token in beside[start:start + PDF_WINDOW] for w in token if len(w) > 2]
+                        chunks.append(chunk)
     return chunks
 
 
@@ -335,7 +359,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
             chunks.extend(pdf_chunks(runs_root, project, [source]))
         except ContractError as exc:
             integrity_issues.append({'source_id': source.get('source_id'), 'problem': str(exc)})
-    chunk_words = [words(c['text']) for c in chunks]
+    chunk_words = [c['words'] if 'words' in c else words(c['text']) for c in chunks]
     ranked = sorted(((s, c) for s, c in zip(bm25(query, chunk_words), chunks) if s > 0), key=lambda item: -item[0])
     passages, pages_seen = [], set()
     for score, chunk in ranked:
