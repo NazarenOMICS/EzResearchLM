@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 
 from .state import Store, read_json
+from .words import PLAIN_WORD
 
 # Historical lexical threshold, retained for evaluation; never a sufficiency decision.
 MIN_COVERAGE = 0.6
@@ -92,18 +93,13 @@ def records(runs_root, project, integrity_issues=None, runs=None):
 
 
 def words(text):
-    from .acquisition import plain_words
+    from .words import plain_words
     return [w for w in plain_words(text) if len(w) > 2]
 
 
 PDF_WINDOW, PDF_STEP = 70, 45  # words per passage and step between passages (they overlap)
 REFERENCES_HEADING = re.compile(r'^\s*(?:\d+[.)]?\s+)?(?:references|literature cited|bibliography|referencias|referências|bibliografía|bibliographie)\s*[:.]?\s*$', re.I | re.M)
 APPENDIX_HEADING = re.compile(r'^\s*(?:\d+[.)]?\s+)?(?:appendix|appendices|apéndice|apêndice|anexo|supplementary material)\b[^\n]*$', re.I | re.M)
-
-
-# One findall per word, 445.000 of them for a corpus of 30 PDFs: compiled once, that call is 27 % cheaper
-# (0,196 s to 0,144 s on a synthetic page set of the same volume, 2026-12-13).
-PLAIN_WORD = re.compile(r'[a-z0-9]+')
 
 
 def normalized_tokens(text):
@@ -123,7 +119,7 @@ def normalized_tokens(text):
     # to nothing («—» does): splitting on them gives one entry per raw word.
     joined = unicodedata.normalize('NFKD', unicodedata.normalize('NFKC', '\n'.join(raw)))
     normal = joined.encode('ascii', 'ignore').decode().casefold()
-    beside = [PLAIN_WORD.findall(token) for token in normal.split('\n')]
+    beside = [PLAIN_WORD.findall(token) for token in normal.split('\n')]  # compiled once: one call per word
     return raw, (beside if len(beside) == len(raw) else None)
 
 
@@ -219,7 +215,7 @@ TIME_WORDS = set('''en de del desde hasta durante tras antes despues entre hacia
 def named_works(question):
     """Works the question names by author and year («Smith 2019», «García et al., 2021») or by DOI, each with a test
     that tells whether a source is that work."""
-    from .acquisition import normalize_doi, plain_words
+    from .words import normalize_doi, plain_words
     from .workspace import STOPWORDS
 
     def author_words(source):

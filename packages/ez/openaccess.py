@@ -11,7 +11,7 @@ BATCH = 50
 def lookup(dois, session=None):
     """{doi: {'is_oa': bool, 'oa_status': str}} for the DOIs OpenAlex knows; the rest stay unknown."""
     import requests
-    from .acquisition import normalize_doi
+    from .words import normalize_doi
     session = session or requests.Session()
     email = os.environ.get('PAPER_SEARCH_MCP_UNPAYWALL_EMAIL') or os.environ.get('UNPAYWALL_EMAIL')
     result = {}

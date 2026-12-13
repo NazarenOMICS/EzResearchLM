@@ -192,6 +192,25 @@ class StateSnapshotTests(unittest.TestCase):
             self.assertIsNone(fresh.snapshot())
             self.assertEqual(fresh.state()['phase'], 'p2')  # and the chain answers instead
 
+    def test_a_snapshot_written_before_the_check_existed_is_stamped_on_the_next_read(self):
+        import tempfile
+        import json
+        from ez.contracts import ContractError
+        from ez.state import SNAPSHOT, Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            saved = json.loads((store.root / SNAPSHOT).read_text(encoding='utf-8'))
+            saved.pop('first_event_hash')  # as every snapshot written before 69c612b looks
+            (store.root / SNAPSHOT).write_text(json.dumps(saved), encoding='utf-8')
+            self.assertEqual(Store(store.root).state()['phase'], 'p2')  # a plain read stamps it
+            stamped = json.loads((store.root / SNAPSHOT).read_text(encoding='utf-8'))
+            self.assertIn('first_event_hash', stamped)
+            lines = store.journal.read_bytes().splitlines(keepends=True)
+            store.journal.write_bytes(b''.join(lines[:1]))
+            with self.assertRaises(ContractError):
+                Store(store.root).state()
+
     def test_a_journal_cut_short_is_refused_instead_of_serving_an_older_state(self):
         import tempfile
         from ez.contracts import ContractError

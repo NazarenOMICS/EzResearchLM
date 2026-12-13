@@ -1032,7 +1032,8 @@ Dónde está de verdad esa aritmética: no en armar el texto de cada pasaje (0,0
 palabras (0,05 s), sino en `normalized_tokens`, que normaliza la página y la tokeniza; probé armar
 las palabras como rebanada de una lista plana por página, y sale **más lento**. Lo único que sí paga
 es compilar el patrón una vez en lugar de pasarlo como texto en cada palabra: 445.000 llamadas a
-`findall` por corpus, 0,196 s a 0,144 s.
+`findall` por corpus, 0,196 s a 0,144 s en el banco sintético y, medido después sobre el corpus real,
+el troceado de 1,115–1,145 s a 0,88–0,96 s, o sea unos 0,23 s, bastante más que lo que yo anoté.
 
 Y lo que falta explicar sigue siendo más grande que todo esto: la pasada medida son 2,45 s de los
 5,8 s de la llamada por CLI. De esos 3,3 s, una parte es importar `ez.cli`, que costaba 97 ms, de los
@@ -1040,3 +1041,37 @@ cuales 90 eran `jsonschema` e `importlib.resources` que solo usa `validate`; imp
 `validate`, importar `ez.cli` pasa a 39 ms, y los comandos que no validan ningún documento (`recall`,
 `status`, `wait`) dejan de pagarlo en cada llamada. El resto de los 3,3 s se mide en la máquina de
 Naza, porque acá no hay corpus.
+
+## A dónde van de verdad los 4,6 s de una llamada (2026-12-13)
+
+Los «3,3 s sin explicar» eran un error de método mío: los 2,45 s de la pasada eran una pasada
+*caliente*, la segunda o la tercera del mismo proceso. La primera, que es la que paga una llamada por
+CLI, tarda 4,14–4,25 s, y el CLI 4,6 s. Cronometrado por dentro en la máquina de Naza:
+
+| | segundos |
+|---|---:|
+| arranque del intérprete | 0,15 |
+| `import ez.cli` | 0,23–0,25 (eran 0,66 antes de sacar `jsonschema` del tope) |
+| `import ez.acquisition` | 0,555–0,581 |
+| hash de PDFs | 1,03 (676 llamadas, 98 archivos, 504 MB, para 30 fuentes) |
+| `Store.snapshot` | 0,62 en 10 llamadas |
+| troceado y BM25 | ~1,2 |
+
+El lanzador `ez.exe` no cuesta nada: es un console_script, y `python -m ez` tarda lo mismo. Y los 5,8 s
+que yo había informado salían de un entorno sin caché de bytecode.
+
+Tres arreglos, dueño **código**:
+
+1. `plain_words` y `normalize_doi` se mudan a `ez/words.py`, que no importa nada fuera de la
+   biblioteca estándar. `recall` las usaba desde `acquisition`, que arrastra requests, urllib3 y
+   BeautifulSoup: un comando que lee el corpus no tiene por qué cargar un cliente HTTP para pasar una
+   palabra a minúsculas. `acquisition` las reexporta, así que nada se rompe, y hay una prueba que
+   comprueba en un proceso aparte que leer el corpus no importa requests ni bs4.
+2. `locate_pdf` prueba primero la copia que ya respondió para ese hash. Los mismos bytes se guardan
+   una vez por corrida, así que se le pedía un hash a cada copia. No se le cree bajo palabra: `digest`
+   tiene por clave la ruta, el tamaño y la fecha de modificación, así que un archivo reemplazado se
+   vuelve a hashear y cae a las otras copias, como antes; hay una prueba para eso.
+3. Los snapshots escritos antes del chequeo del recorte no tenían `first_event_hash`, y como un
+   snapshot solo se reescribe cuando la corrida vuelve a escribir, **las corridas ya terminadas
+   seguían con el hueco** (comprobado en la máquina de Naza sobre una copia: el recorte se leyó sin
+   error). Ahora la primera lectura se lo agrega, leyendo la primera línea del journal.

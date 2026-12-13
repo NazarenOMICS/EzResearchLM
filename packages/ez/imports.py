@@ -43,7 +43,7 @@ def import_pdf(folder, store, source, path, args, actor='user'):
 
 def likely_match(path, text, source):
     """Weaker evidence than identity: the PDF prints the complete title or the DOI, or its filename carries the DOI."""
-    from .acquisition import normalize_doi, plain_words
+    from .words import normalize_doi, plain_words
     title = ''.join(plain_words(source.get('title')))
     doi = normalize_doi(source.get('doi'))
     name = path.name.casefold().replace('_', '/')

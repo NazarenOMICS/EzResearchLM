@@ -528,7 +528,7 @@ def narrow_search_advice(texts):
                       'búsqueda y no cuenta como otra formulación.')
     core = frozenset.intersection(*terms) if len(terms) > 1 else frozenset()
     if len(core) >= 2:
-        from .acquisition import plain_words
+        from .words import plain_words
         shared = ' '.join(dict.fromkeys(w for w in plain_words(next(iter(terms.values()))) if w in core))
         # The 2026-10-11 losses came from this; but a species or a binomial can be the agreed scope itself (audit H13).
         advice.append(f'Todas las búsquedas comparten «{shared}», así que solo traen artículos con todos esos términos. '
@@ -541,7 +541,7 @@ def narrow_search_advice(texts):
 def close_candidates(candidates, queries):
     """Protect every nonempty search, including legitimate one-word queries, from blanket exclusion."""
     from .workspace import topic_words
-    from .acquisition import plain_words
+    from .words import plain_words
     # Topic ranking drops short tokens; an exact one-word query such as DNA must still be protected.
     searches = [s for s in (set(plain_words(q['text'])) if len(plain_words(q['text'])) == 1
                            else topic_words(q['text']) for q in queries) if s]

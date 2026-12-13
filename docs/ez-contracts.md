@@ -12,7 +12,7 @@ Una versión futura desconocida del contrato o journal se rechaza sin migrarla.
 | `contracts/<revision>.json` | Historial de contratos | Conservado por transacciones |
 | `events.jsonl` | Decisiones, resultados externos y transacciones | Secuencia con hashes encadenados, un escritor |
 | `run-state.json` | Proyección del último estado confirmado | Reconstruible desde el journal |
-| `state-snapshot.json` | El mismo estado con la longitud, el hash y el primer evento de los bytes del journal de los que se verificó | Se usa solo si esos bytes no cambiaron; si cambiaron, se recorre la cadena entera, y si el journal quedó más corto que esos bytes siendo el mismo journal, no se sirve estado |
+| `state-snapshot.json` | El mismo estado con la longitud, el hash y el primer evento de los bytes del journal de los que se verificó (si fue escrito antes de que se guardara el primer evento, la siguiente lectura se lo agrega) | Se usa solo si esos bytes no cambiaron; si cambiaron, se recorre la cadena entera, y si el journal quedó más corto que esos bytes siendo el mismo journal, no se sirve estado |
 | `sources.json` | Identidad, versión, procedencia, hash del PDF e ID remoto | Su hash pertenece al estado |
 | `acquisition/<source>/attempts.json` | Intentos, códigos, tiempos, URLs saneadas y resultados | Guardado durante la adquisición |
 | `qa/manifest.json` | Pregunta, alcance, corpus y hash de cada respuesta | Confirmado en journal |

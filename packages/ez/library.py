@@ -7,7 +7,7 @@ from .contracts import ContractError
 from .state import link_or_copy, read_json
 
 
-_DIGESTS, _STORED = {}, {}
+_DIGESTS, _STORED, _RESOLVED = {}, {}, {}
 
 
 def digest(path):
@@ -51,9 +51,17 @@ def locate_pdf(source, runs_root=None):
     candidates = [Path(source['pdf_path'])] if source.get('pdf_path') else []
     if runs_root is not None:
         candidates += stored_pdfs(runs_root).get(expected, [])
+    # The same bytes are stored once per run, so one hash was asked of every copy: 98 files and 504 MB hashed
+    # for 30 sources, 1,03 s of a 4,6 s recall (2026-12-13). The copy that answered first is tried first the
+    # next time. It is not trusted on its word: digest() is keyed by path, size and modification time, so a file
+    # replaced meanwhile is hashed again and falls through to the other copies, as it did before.
+    first = _RESOLVED.get((str(runs_root), expected))
+    if first is not None:
+        candidates = [first] + [path for path in candidates if path != first]
     for path in candidates:
         try:
             if path.is_file() and digest(path) == expected:
+                _RESOLVED[(str(runs_root), expected)] = path
                 return path
         except OSError:
             continue
@@ -99,7 +107,7 @@ def project_sources(runs_root, project, exclude_run=None, runs=None):
 
 def matching(library, source):
     """The library entry for the same work, by DOI, PMID or PMCID."""
-    from .acquisition import normalize_doi
+    from .words import normalize_doi
     for entry in library:
         if source.get('doi') and normalize_doi(entry.get('doi')) == normalize_doi(source['doi']):
             return entry

@@ -380,7 +380,7 @@ class Engine:
             self.checkpoint(citation_expansion={'status': 'failed', 'seeds': len(seeds), 'reason': result.reason or 'provider_error'})
             return
         import search_topic
-        from .acquisition import normalize_doi
+        from .words import normalize_doi
         from .workspace import topic_words
         found = read_json(output)
         words = topic_words(' '.join([self.contract['question']['original']] + [q['text'] for q in plan['queries']]
@@ -433,7 +433,7 @@ class Engine:
             atomic_json(dois, [s['doi'] for s in unknown])
             result = self.call([sys.executable, '-m', 'ez.openaccess', '--input', str(dois), '--output', str(output)], 120)
             status = read_json(output)['status'] if result.returncode == 0 and output.exists() else {}
-            from .acquisition import normalize_doi
+            from .words import normalize_doi
             for source in unknown:
                 found = status.get(normalize_doi(source['doi']))
                 source['open_access'] = ('yes' if found['is_oa'] else 'no') if found else 'unknown'

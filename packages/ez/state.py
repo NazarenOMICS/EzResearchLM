@@ -217,7 +217,25 @@ class Store:
                     state = event['payload']['state']
                 elif event['kind'] == 'state':
                     state = event['payload']
+        if 'first_event_hash' not in saved:
+            self.stamp_first_event(saved, raw)
         return deepcopy(state) if state is not None else None
+
+    def stamp_first_event(self, saved, raw):
+        """Add the first event's hash to a snapshot written before it was recorded.
+
+        A snapshot is only rewritten when the run writes again, so finished runs would have kept the
+        cut-short hole for good: their snapshots carry no first event to compare against. Stamping one
+        from the journal as it stands costs reading its first line, and claims nothing about the past: a
+        journal already cut before this is no worse off than it was.
+        """
+        try:
+            first = json.loads(raw.splitlines()[0]) if raw else {}
+            if not isinstance(first, dict) or not first.get('event_hash'):
+                return
+            atomic_json(self.root / SNAPSHOT, dict(saved, first_event_hash=first['event_hash']))
+        except (OSError, ValueError, IndexError):
+            return
 
     def refuse_if_cut_short(self, raw, saved):
         """Fail when the shorter journal is this same journal, with committed events gone.
