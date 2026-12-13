@@ -1003,3 +1003,17 @@ qué comando (recortado a 300 caracteres). `summary.json` los cuenta por turno y
 junto a los segundos y el costo de ese turno. Los resultados de las llamadas no se guardan, porque
 traen el texto de las afirmaciones. Con esto también se puede comprobar al fin si el operador
 **dijo** el `must_do` de recall y no solo si lo cumplió.
+
+## No frenar dos turnos seguidos por los mismos PDFs (2026-12-13)
+
+Un turno del operador costó entre 0,78 y 12,69 USD en la línea base y duró entre 2 y 43 minutos, y
+uno de los cinco (1,17 USD, 319 s) fue volver a pedir PDFs: EZ pide las obras clave sin acceso
+abierto **antes** de descargar y después, cuando la descarga falla —como era de esperar—, las vuelve
+a listar y frena otra vez. El informe de la línea base lo anotó como problema secundario 1: el
+segundo pedido incluía una que el estudiante ya había descartado.
+
+Arreglo, dueño **código**: lo que ya se pidió en `key-pdfs.json` no vuelve a detener la corrida en
+`NEEDS_USER_PDFS`. Sigue figurando en `pdf-request.md` y en el informe, porque sigue faltando; lo
+que cambia es que no se pregunta dos veces por lo mismo. Una obra clave que aparece recién después
+de las descargas (parecía bajable y no lo era) sí frena, y el mensaje dice cuántas ya se habían
+pedido. Dos pruebas, comprobadas en rojo neutralizando el arreglo.

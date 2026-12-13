@@ -112,7 +112,9 @@ descargar, si alguna obra clave (o fuente obligatoria `hard_block`) tiene
 `open_access: "no"`, EZ se detiene con `NEEDS_KEY_PDFS` y escribe `key-pdfs.md` con
 título, revista, año y enlace al DOI. `ez continue --skip-missing` sigue sin ellas; esa
 confirmación vale solo para la pausa vigente (la lista de PDFs faltantes después de
-descargar, `NEEDS_USER_PDFS`, se confirma aparte).
+descargar, `NEEDS_USER_PDFS`, se confirma aparte). Una obra que ya se pidió en
+`key-pdfs.json` no vuelve a detener la corrida en `NEEDS_USER_PDFS`: sigue en
+`pdf-request.md` y en el informe, pero no se pregunta dos veces por ella.
 
 Antes de adquirir, el anfitrión decide cada candidato de `screening-request.json`
 (`include`, `exclude` o `uncertain`, con razón) con `ez screen`, que arma el documento de

@@ -561,6 +561,23 @@ class Engine:
                     f'enlace a su bandeja ({paths["inbox_link"]}). Cuando deje los PDFs ahí, continúa: EZ los toma solo. Si '
                     'no los consigue, continúa con ez continue --skip-missing.', 2, PDF_CHOICES)
 
+    def already_asked(self):
+        """The key works the person was already shown before the downloads, in key-pdfs.md.
+
+        A key work with no open access is asked for before downloading and then fails to download, so it came
+        back in the list after the downloads and the run stopped twice in a row for the same works: in the live
+        baseline the second request even carried one the person had already turned down (2026-12-08). It still
+        goes in pdf-request.md and in the report, because it is still missing; what it no longer does is stop
+        the run a second time.
+        """
+        path = self.folder / 'key-pdfs.json'
+        if not path.exists():
+            return set()
+        try:
+            return {row['source_id'] for row in (read_json(path).get('closed_access') or []) if row.get('source_id')}
+        except (OSError, ValueError, KeyError, TypeError):
+            return set()
+
     def request_pdfs(self):
         """Ask, before anything is uploaded, only for the key works EZ could not download; list the rest without stopping.
 
@@ -576,6 +593,7 @@ class Engine:
             return
         required = {p['source_id'] for p in self.contract['source_policies'] if (p.get('effective_policy') or p['policy']) == 'hard_block'}
         key = [s for s in missing if s.get('key') or s['source_id'] in required]
+        already = self.already_asked()
         rows = [{k: v for k, v in (('source_id', s['source_id']), ('title', s.get('title')), ('year', s.get('year')),
                                    ('doi', s.get('doi')), ('reason', s.get('failure_code')), ('key', bool(s in key) or None)) if v}
                 for s in key + [s for s in missing if s not in key]]
@@ -592,10 +610,16 @@ class Engine:
         atomic_json(self.folder / 'pdf-request.json', {'schema_version': '1.0', 'missing': rows})
         (self.folder / 'pdf-request.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
         self.checkpoint(missing_pdfs=[dict(r, doi_url=f'https://doi.org/{r["doi"]}' if r.get('doi') else None) for r in rows])
+        others = len(missing) - len(key)
+        asked_before = len([s for s in key if s['source_id'] in already])
+        key = [s for s in key if s['source_id'] not in already]
         if not key:
             return
-        raise Pause('NEEDS_USER_PDFS', f'{len(key)} artículos clave no se pudieron descargar (y {len(missing) - len(key)} '
-                    'no clave, que no frenan la investigación). Muéstrale al usuario solo los clave de pdf-request.md: título '
+        raise Pause('NEEDS_USER_PDFS', f'{len(key)} artículos clave no se pudieron descargar (y {others} '
+                    'no clave, que no frenan la investigación'
+                    + (f'; {asked_before} clave ya te los pedí antes de descargar y están en la lista, pero no vuelvo a frenar '
+                       'por ellos' if asked_before else '')
+                    + f'). Muéstrale al usuario los {len(key)} clave nuevos de pdf-request.md: título '
                     'completo sin traducir ni resumir y el DOI de cada uno como enlace. Agrega el enlace a su bandeja '
                     f'({paths["inbox_link"]}). Si los consigue y los deja ahí, continúa: EZ los toma solo. Si no, continúa con '
                     'ez continue --skip-missing.', 2, PDF_CHOICES)

@@ -81,7 +81,9 @@ defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
    préstamo interbibliotecario, pedido a los autores) y el enlace a la bandeja. Espera su
    respuesta: si los deja en la bandeja, continúa; si no, `ez continue --skip-missing`.
 2. **`NEEDS_USER_PDFS`**, después de descargar, solo aparece si falta algún artículo clave
-   (`[clave]` en `pdf-request.md`): muestra esos como lista (título, año y enlace) y pregúntale
+   (`[clave]` en `pdf-request.md`) que no te hayan pedido ya en `NEEDS_KEY_PDFS`: por los que ya
+   pasaron por esa lista no se frena otra vez, aunque sigan figurando en `pdf-request.md` y en el
+   informe. Muestra los nuevos como lista (título, año y enlace) y pregúntale
    si tiene alguno; si no, `--skip-missing`. Los que no son clave quedan listados en
    `pdf-request.md` y en el informe sin detener la investigación: no se los pidas uno por uno;
    menciónalos en la entrega y ofrece sumarlos después con `ez research --update` si los consigue.

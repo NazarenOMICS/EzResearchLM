@@ -117,6 +117,45 @@ class MissingPdfsOnlyStopForKeyWorks(unittest.TestCase):
         self.assertEqual(state['legacy_signals'], ['NEEDS_USER_PDFS'])
         self.assertEqual(self.service.upload_count, 0)
 
+    def add_closed(self):
+        """A key work with no open access: asked for before downloading, and it fails to download too."""
+        with lock(self.folder):
+            store = Store(self.folder); state = store.state()
+            sources = read_json(self.folder / 'sources.json')
+            sources.append({'source_id': 'closed', 'title': 'Artículo cerrado', 'doi': '10.1/closed', 'key': True,
+                            'open_access': 'no', 'acquisition_status': 'pending', 'screening': 'include',
+                            'validation_status': 'unknown', 'identity_status': 'unknown', 'notebook_status': 'pending'})
+            state['sources_hash'] = digest(sources)
+            store.commit(state, {'sources.json': sources})
+
+    def acknowledge(self, flag):
+        with lock(self.folder):
+            store = Store(self.folder); state = store.state()
+            state[flag] = True
+            store.update(state)
+
+    def test_the_same_key_work_does_not_stop_the_run_twice_in_a_row(self):
+        # The live baseline asked for PDFs in two turns in a row, and a turn of the operator costs money
+        # and a quarter of an hour; the second list even carried one the person had already turned down.
+        self.add_closed()
+        first = self.run_with_failed_download()
+        self.assertEqual(first['legacy_signals'], ['NEEDS_KEY_PDFS'])
+        self.acknowledge('key_pdfs_acknowledged')
+        state = self.run_with_failed_download()
+        self.assertNotIn('NEEDS_USER_PDFS', state['legacy_signals'])
+        self.assertIn('https://doi.org/10.1/closed', (self.folder / 'pdf-request.md').read_text(encoding='utf-8'))
+        self.assertGreater(self.service.upload_count, 0)
+
+    def test_a_key_work_that_appears_only_after_the_downloads_does_stop_the_run(self):
+        self.add_closed()
+        self.run_with_failed_download()
+        self.acknowledge('key_pdfs_acknowledged')
+        self.add_paid(key=True)  # looked downloadable, and was not
+        state = self.run_with_failed_download()
+        self.assertEqual(state['legacy_signals'], ['NEEDS_USER_PDFS'])
+        self.assertIn('1 artículos clave no se pudieron descargar', state['next_action'])
+        self.assertIn('ya te los pedí antes de descargar', state['next_action'])
+
 
 class LongCommandsOutliveTheAgentsTerminal(unittest.TestCase):
     def test_continue_runs_in_a_detached_worker_and_reports_its_result(self):
