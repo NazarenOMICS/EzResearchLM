@@ -54,7 +54,9 @@ def verification_summary(answer, direct_total=None):
     """
     verified = answer.get('audit_kind') == 'mechanical_traceability_and_notebooklm_support'
     withheld = [{'id': c.get('id'), 'marker': c.get('marker'), 'reason': c.get('reason'),
-                 'verdict': (c.get('verification') or {}).get('verdict')}
+                 'verdict': (c.get('verification') or {}).get('verdict'),
+                 **({'stated_verdict': (c.get('verification') or {}).get('stated_verdict')}
+                    if (c.get('verification') or {}).get('stated_verdict') else {})}
                 for c in answer.get('withheld_claims', [])]
     audited = len(answer.get('claims', [])) + len(withheld) if verified else 0
     total = direct_total if direct_total is not None else audited
@@ -65,8 +67,18 @@ def verification_summary(answer, direct_total=None):
     else:
         parts.append(f'Se verificaron {audited} afirmaciones' + (f' de {total}.' if total != audited else '.'))
     if withheld:
-        markers = ', '.join(w['marker'] or w['id'] or '?' for w in withheld)
-        parts.append(f'{len(withheld)} no quedaron respaldadas y no se pueden citar: {markers}.')
+        # EZ was harsher in its prose than in its own data: a claim whose verdict is «partial» was told as one that
+        # «no quedó respaldada», when the passage backs its core and not its whole scope (2026-12-13).
+        name = lambda rows: ', '.join(w['marker'] or w['id'] or '?' for w in rows)
+        partial = [w for w in withheld if w.get('stated_verdict') == 'partial' or w.get('reason') == 'verdict_partial']
+        rest = [w for w in withheld if w not in partial]
+        if rest:
+            parts.append(f'{len(rest)} ' + ('no quedó respaldada y no se puede citar' if len(rest) == 1 else
+                                            'no quedaron respaldadas y no se pueden citar') + f': {name(rest)}.')
+        if partial:
+            parts.append(f'{len(partial)} ' + ('quedó' if len(partial) == 1 else 'quedaron') +
+                         f' con respaldo parcial: {name(partial)}. Dilo así, ni como confirmadas ni como refutadas, '
+                         'y no las cites sin decir qué parte no está respaldada.')
     elif verified:
         parts.append('Ninguna de las verificadas quedó sin respaldo.')
     if unchecked:

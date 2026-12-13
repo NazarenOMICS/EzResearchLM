@@ -49,7 +49,12 @@ El resultado trae `verification`: `mode` (`verified` o `direct`), `audited`, `no
 persona lo que dice `must_tell`, tal cual y antes de cualquier síntesis**, y nombra cada
 afirmación retenida o parcial con su marcador. Nunca presentes como confirmada una afirmación
 retenida, ni digas que ninguna quedó sin respaldo cuando `withheld` no está vacío, ni des por
-verificadas las `not_audited`.
+verificadas las `not_audited`. Una retenida con veredicto `partial` se informa como respaldo
+parcial, que no es lo mismo que sin respaldo: di qué parte no está respaldada y no la cites como
+confirmada ni la des por refutada. El bloque `verification` y su `must_tell` vuelven a aparecer
+en `ez status <corrida> --answer` y en `ez draft <corrida>` mientras queden retenidas o sin
+auditar, porque decirlo una vez al verificar no alcanzó: tres retenidas nunca llegaron a la
+persona (2026-12-13).
 
 Cada afirmación trae además su propia `verification` con el veredicto, su motivo y su
 razonamiento; en la respuesta compacta los pasajes que citó la verificación viajan solo como

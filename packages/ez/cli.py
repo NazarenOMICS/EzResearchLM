@@ -850,15 +850,22 @@ def draft_command(folder, args):
         result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page, previous)
         emit(result, args.json)
         return 0 if result['valid'] else 4
+    # Three withheld claims of a run were never named to the person, because the obligation to name them
+    # appeared only at the moment of the verification and never came back (2026-12-13).
+    from .deliver import verification_summary
+    direct = folder / 'direct' / 'answer.json'
+    summary = verification_summary(answer, len(read_json(direct).get('claims', [])) if direct.is_file() else None)
     emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'),
+          **({'verification': summary} if summary['withheld'] or summary['not_audited'] else {}),
           'claims': [{'id': c['id'], 'marker': f'[EZ:{c["id"]}]', 'citation': claim_citation(c), 'text': c['text'],
                       **({'context': c['context']} if c.get('context') else {}),
                       'scope_ids': c['scope_ids']} for c in answer['claims']],
           **({'unverified': ('Estas afirmaciones son la entrega directa: no pasaron la verificación de respaldo. Antes '
                                'de redactar para una tesis o un artículo, corre ez continue ' + str(folder) + ' --verify.')}
              if answer.get('delivery') == 'direct' else {}),
-          'next_action': 'Redacta solo con estas afirmaciones; cita cada una con su autor y año (citation) seguido de su '
-                         'marcador, y comprueba el borrador con ez draft <corrida> --check <archivo>.'}, args.json)
+          'next_action': ((summary['must_tell'] + ' ') if summary['withheld'] or summary['not_audited'] else '')
+                         + 'Redacta solo con estas afirmaciones; cita cada una con su autor y año (citation) seguido de su '
+                           'marcador, y comprueba el borrador con ez draft <corrida> --check <archivo>.'}, args.json)
     return 0
 
 
@@ -1156,6 +1163,16 @@ def main(argv=None):
                     # Author-year citation per claim, for the person; answer.json itself stays as hashed.
                     from .presenter import claim_citation
                     shown = dict(report, claims=[dict(c, citation=claim_citation(c), marker=f'[EZ:{c["id"]}]') for c in report.get('claims', [])])
+                    # The obligation to name the withheld ones used to appear once, at the verification, and a later
+                    # reading of the answer said nothing about them (2026-12-13).
+                    from .deliver import verification_summary
+                    direct = folder / 'direct' / 'answer.json'
+                    summary = verification_summary(report,
+                                                   len(read_json(direct).get('claims', [])) if direct.is_file() else None)
+                    if summary['withheld'] or summary['not_audited']:
+                        shown['verification'] = summary
+                        shown['next_action'] = summary['must_tell'] + ' ' + (report.get('next_action') or
+                                                                            'Entrega con marcador y cita cada afirmación.')
                     emit(dict(shown, **extra, **({'workspace': state['workspace']} if state.get('workspace') else {})), args.json)
                 else:
                     emit(state, args.json)

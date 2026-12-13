@@ -34,7 +34,7 @@ class VerificationSummaryTests(unittest.TestCase):
             {'id': 'qa2-23', 'reason': 'verdict_unsupported', 'verification': {'verdict': 'unsupported'}}]))
         self.assertEqual(summary['withheld'], [{'id': 'qa2-23', 'marker': '[EZ:qa2-23]', 'reason': 'verdict_unsupported',
                                                 'verdict': 'unsupported'}])
-        self.assertIn('1 no quedaron respaldadas y no se pueden citar: [EZ:qa2-23].', summary['must_tell'])
+        self.assertIn('1 no quedó respaldada y no se puede citar: [EZ:qa2-23].', summary['must_tell'])
 
     def test_a_clean_verification_says_so_instead_of_staying_silent(self):
         summary = verification_summary(answer(claims=4), direct_total=4)
@@ -199,3 +199,44 @@ class StatedVerdictTests(unittest.TestCase):
 
     def test_a_verdict_without_the_field_is_left_alone(self):
         self.assertEqual(self.digest({'verdict': 'supported'}), {'verdict': 'supported'})
+
+
+class TheObligationComesBackTests(unittest.TestCase):
+    """Three withheld claims were never named, because the obligation appeared once and never again (2026-12-13)."""
+    ANSWER = {'audit_kind': 'mechanical_traceability_and_notebooklm_support', 'contract_hash': 'c', 'corpus_hash': 'x',
+              'support_protocol': None, 'claims': [{'id': 'qa1-2', 'text': 'T', 'references': [], 'scope_ids': ['s']}],
+              'withheld_claims': [{'id': 'qa1-6', 'marker': '[EZ:r/qa1-6]', 'reason': 'verdict_partial',
+                                   'verification': {'verdict': 'unverified', 'stated_verdict': 'partial'}}]}
+
+    def test_a_partial_verdict_is_told_as_partial_and_not_as_unsupported(self):
+        from ez.deliver import verification_summary
+        must = verification_summary(self.ANSWER)['must_tell']
+        self.assertIn('respaldo parcial', must)
+        self.assertIn('[EZ:r/qa1-6]', must)
+        self.assertNotIn('no quedó respaldada', must)
+
+    def test_the_withheld_one_keeps_what_the_verification_stated(self):
+        from ez.deliver import verification_summary
+        self.assertEqual(verification_summary(self.ANSWER)['withheld'][0]['stated_verdict'], 'partial')
+
+    def test_drafting_repeats_the_obligation_instead_of_assuming_it_was_said(self):
+        import tempfile
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez import cli
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'ez-run'
+            folder.mkdir()
+            state = {'contract_hash': 'c', 'corpus_hash': 'x', 'answer': {'status': 'complete'}}
+            answer = dict(self.ANSWER, support_protocol=sorted(cli.CURRENT_PROTOCOLS)[0], delivery='verified')
+            out = StringIO()
+            with patch('ez.cli.Store') as store, patch('ez.cli.read_json', return_value=answer), \
+                    patch('ez.vault.check_claim_pdfs'), redirect_stdout(out):
+                store.return_value.state.return_value = state
+                cli.draft_command(folder, Namespace(check=None, json=True, full=False))
+        material = json.loads(out.getvalue())
+        self.assertIn('respaldo parcial', material['next_action'])
+        self.assertEqual(material['verification']['withheld'][0]['id'], 'qa1-6')

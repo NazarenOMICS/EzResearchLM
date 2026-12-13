@@ -868,3 +868,29 @@ Quedaba un hueco anterior a estos recortes: la respuesta compacta corta en quinc
 en esa corrida 89 de 104 nunca llegaban al agente, así que no podía decir si un artículo
 concreto quedó afuera. Ahora las que no entran viajan igual por su nombre, su DOI o su
 identificador, en `omitted_exclusion_ids`, que cuesta unos 25 bytes cada una. Dueño **código**.
+
+## La factura se paga por turno, no por byte (2026-12-13)
+
+Corrida simulada completa con los recortes puestos, sobre el corpus real: 216 minutos y 56,68
+USD, contra 82 minutos y 23,73 de la línea base. No es comparable: el operador hizo tres
+investigaciones en vez de una, dos rondas de expansión por citas y dos borradores, doce turnos
+contra cinco. Lo comparable es la unidad, y ahí está lo que importa: **un turno del operador
+cuesta unos 4,65 USD y dura unos 17 minutos en las dos corridas** (4,61 contra 4,71; 978 s contra
+1.066 s), haga lo que haga adentro. Por llamada salió más caro, 0,297 USD contra 0,190.
+
+Los cuatro recortes sacaron 212 KB de la entrega, unos 53 mil tokens, contra 89,7 millones de
+tokens de caché leídos en la corrida: menos del 1 %. Están bien y se quedan, pero no son la
+palanca. La palanca es cuántas idas y vueltas tarda la conversación, y eso se ataca haciendo que
+una pausa le alcance al operador para decidir sin volver a preguntar. Pendiente, dueño
+**código**: medir qué pausas generan un turno extra y cuáles podrían resolverse en una.
+
+De confiabilidad la corrida salió bien: sostuvo separados y rotulados lo verificado, la entrega
+directa sin auditar, su propia lectura del PDF y lo externo al corpus, y le corrigió a la
+tesista una frase que un paper nuevo volvió falsa. Dos arreglos de esta tanda, dueño **código**:
+una retenida con veredicto `partial` se informaba como «no quedó respaldada», más duro que el
+propio veredicto de EZ, y ahora se informa como respaldo parcial; y la obligación de nombrar las
+retenidas aparecía solo al verificar, así que tres de una corrida nunca llegaron a la persona:
+ahora `status --answer` y `draft` la repiten mientras queden retenidas o sin auditar.
+
+Pendiente, dueño **código**: el arnés guarda los mensajes pero no las llamadas del operador, así
+que no se puede comprobar si dijo el `must_do` de `recall`, solo si hizo lo que pide.
