@@ -69,7 +69,10 @@ def stages(runs_root, project, question):
                                       + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
     clock('bm25_afirmaciones', lambda: vault.bm25(query, documents))
-    chunk_words = clock('tokenizado_pasajes', lambda: [vault.words(c['text']) for c in chunks])
+    # As recall does it: a passage already carries its words, and tokenising its text again measured 0,8 s
+    # of work that recall never does (2026-12-13).
+    chunk_words = clock('tokenizado_pasajes',
+                        lambda: [c['words'] if 'words' in c else vault.words(c['text']) for c in chunks])
     clock('bm25_pasajes', lambda: vault.bm25(query, chunk_words))
     counts.update(afirmaciones=len(rows), fuentes=len(sources), paginas=sum(len(p) for p in pages.values()),
                   pasajes=len(chunks), palabras_de_la_pregunta=len(topic_words(question)))

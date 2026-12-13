@@ -939,3 +939,25 @@ comprobarlo.
 Pendiente, dueño **usuario**: descomponer los 9 s que quedan de esa etapa, que no están
 explicados. Y una corrección de método: el número de «llamada suelta» que informé antes era de un
 comando mal escrito; bien escrito, `ez recall` por CLI tarda 27 s sobre este corpus.
+
+## El estado deja de reconstruirse evento por evento (2026-12-13)
+
+El desglose de la etapa dominante lo dejó en un solo lugar: de los 12,1 s que tarda listar las
+177 afirmaciones entregadas, **11,5 s son reconstruir el estado de las cinco corridas**, 1.001
+eventos decodificados de JSON y vuelto a serializar cada uno para comprobar su digest (4,4 s en
+decodificar, 5,6 s en los digests), unos 2,28 s por corrida. Verificar PDFs, que es lo que yo
+venía persiguiendo, quedó en 0,56 s de 12 después del barrido único. Y esto escala con el log,
+no con la bibliografía: cada investigación y cada verificación suman eventos para siempre, así
+que `recall` se seguiría frenando aunque el corpus no creciera.
+
+Arreglo, dueño **código**: junto al journal se guarda `state-snapshot.json`, el estado con la
+longitud y el hash de los bytes de los que se verificó. Si esos bytes no cambiaron, un hash
+alcanza; si el journal creció, se verifica solo la cola, encadenada al último evento del
+snapshot; cualquier otra cosa vuelve a recorrer la cadena entera. Un byte cambiado invalida el
+hash, así que un journal alterado sigue fallando igual. Medido en el contenedor con mil eventos:
+0,03 s a 0,002 s. Lo que el snapshot no pretende es proteger contra alguien que pueda escribir
+archivos: la cadena tampoco lo hacía, porque sus hashes se calculan acá mismo y se pueden
+recalcular; protege contra corrupción y edición parcial, y eso se conserva.
+
+También se corrigió el perfilador, que tokenizaba los 9.815 pasajes por su cuenta y cobraba 0,8 s
+de trabajo que `recall` no hace, porque cada pasaje ya trae sus palabras.

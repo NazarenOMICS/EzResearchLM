@@ -80,6 +80,8 @@ def lock(directory):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+SNAPSHOT = 'state-snapshot.json'  # The state beside the journal, with the bytes it was verified from.
+
 # Verified journals of this process: path -> (bytes verified, their sha256, events). A few, as one can weigh 95 MB.
 _JOURNALS = OrderedDict()
 JOURNALS_KEPT = 4
@@ -152,13 +154,77 @@ class Store:
         return event
 
     def state(self):
-        # A copy: callers update the state they get, and the verified events are kept for the next read.
+        """The run's state, verified against the journal.
+
+        Listing a project's delivered claims rebuilt the state of every run event by event, and that was
+        11,5 s of a 15,5 s `recall`: 1.001 events decoded from JSON and serialised again to check each
+        digest, 2,28 s per run, and it grows with the log even when the corpus does not (2026-12-13). The
+        snapshot beside the journal carries the state together with the length and hash of the bytes it was
+        verified from: unchanged bytes are trusted after one hash of them, new lines are verified as the
+        tail, and anything else falls back to the whole chain. A changed byte invalidates the hash, so a
+        tampered journal still fails.
+        """
+        snapshot = self.snapshot()
+        if snapshot is not None:
+            return snapshot
+        state = None
         for event in reversed(self.events()):
             if event['kind'] == 'transaction':
-                return deepcopy(event['payload']['state'])
+                state = deepcopy(event['payload']['state'])
+                break
             if event['kind'] == 'state':
-                return deepcopy(event['payload'])
-        return None
+                state = deepcopy(event['payload'])
+                break
+        self.save_snapshot(state)
+        return state
+
+    def snapshot(self):
+        """The saved state, if the journal's bytes are still the ones it was verified from."""
+        try:
+            saved = json.loads((self.root / SNAPSHOT).read_text(encoding='utf-8'))
+            raw = self.journal.read_bytes() if self.journal.exists() else b''
+        except (OSError, ValueError):
+            return None
+        size, chain = saved.get('bytes'), saved.get('last_event_hash')
+        if saved.get('schema_version') != '2.0' or not isinstance(size, int) or not 0 <= size <= len(raw):
+            return None
+        if sha256(raw[:size]).hexdigest() != saved.get('sha256'):
+            return None
+        state, seq = saved.get('state'), saved.get('seq') or 0
+        if size < len(raw):
+            # The journal only grew: the new lines are verified, chained to the event the snapshot ends at.
+            for line in raw[size:].splitlines(keepends=True):
+                if not line.endswith(b'\n'):
+                    break  # interrupted append; never treat it as a committed event
+                event = json.loads(line)
+                body = {k: v for k, v in event.items() if k != 'event_hash'}
+                if not isinstance(event, dict) or event.get('schema_version') != '2.0' \
+                        or event.get('event_hash') != digest(body) or event.get('seq') != seq + 1 \
+                        or event.get('previous_hash') != chain:
+                    return None  # anything unexpected goes back through the whole chain
+                seq, chain = event['seq'], event['event_hash']
+                if event['kind'] == 'transaction':
+                    state = event['payload']['state']
+                elif event['kind'] == 'state':
+                    state = event['payload']
+        return deepcopy(state) if state is not None else None
+
+    def save_snapshot(self, state):
+        """Record the state with the journal bytes it was verified from. Best effort: a read may not write."""
+        try:
+            raw = self.journal.read_bytes() if self.journal.exists() else b''
+            events = self.events()
+            end = len(raw)
+            if events:
+                # Only the bytes of committed events, never an interrupted append.
+                end = raw.rfind(b'\n') + 1
+            atomic_json(self.root / SNAPSHOT, {'schema_version': '2.0', 'bytes': end,
+                                               'sha256': sha256(raw[:end]).hexdigest(),
+                                               'seq': events[-1]['seq'] if events else 0,
+                                               'last_event_hash': events[-1]['event_hash'] if events else None,
+                                               'state': state})
+        except (OSError, ValueError, ContractError):
+            return
 
     def recover(self, repair=False):
         """Replay committed projections only if their bytes still match the before-image.
@@ -205,10 +271,12 @@ class Store:
         for name, entry in entries.items():
             atomic_json(self.root / name, entry['value'])
         atomic_json(self.root / 'run-state.json', state)
+        self.save_snapshot(state)
         return state
 
     def update(self, state):
         state = dict(state, schema_version='2.0', updated_at=now())
         self.append('state', state)
         atomic_json(self.root / 'run-state.json', state)
+        self.save_snapshot(state)
         return state
