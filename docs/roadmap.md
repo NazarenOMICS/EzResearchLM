@@ -1017,3 +1017,26 @@ Arreglo, dueño **código**: lo que ya se pidió en `key-pdfs.json` no vuelve a 
 que cambia es que no se pregunta dos veces por lo mismo. Una obra clave que aparece recién después
 de las descargas (parecía bajable y no lo era) sí frena, y el mensaje dice cuántas ya se habían
 pedido. Dos pruebas, comprobadas en rojo neutralizando el arreglo.
+
+## Lo que cuesta arrancar, y lo que no se puede cachear (2026-12-13)
+
+La medición en el corpus real dio vuelta la hipótesis anterior: de los 1,99 s de `troceado`, la
+relectura del texto cacheado son **0,065 s** y la aritmética de cortar los pasajes **1,10 s**, no al
+revés. El banco sintético se había equivocado por 4× en términos absolutos (0,27 s contra 1,10),
+así que su otro número también se midió sobre el corpus real: un caché de pasajes en disco pesa
+11,1 MB, tarda 1,88 s en parsearse en frío y 0,36 s en caliente. Es decir, ahorraría 0,80 s de los
+5,8 s que tarda hoy una llamada por CLI (un 14 %) y en frío pierde. **Descartado por ahora**, con
+números: no compensa la invalidación ni el riesgo de servir pasajes de un PDF que cambió.
+
+Dónde está de verdad esa aritmética: no en armar el texto de cada pasaje (0,008 s) ni en aplanar sus
+palabras (0,05 s), sino en `normalized_tokens`, que normaliza la página y la tokeniza; probé armar
+las palabras como rebanada de una lista plana por página, y sale **más lento**. Lo único que sí paga
+es compilar el patrón una vez en lugar de pasarlo como texto en cada palabra: 445.000 llamadas a
+`findall` por corpus, 0,196 s a 0,144 s.
+
+Y lo que falta explicar sigue siendo más grande que todo esto: la pasada medida son 2,45 s de los
+5,8 s de la llamada por CLI. De esos 3,3 s, una parte es importar `ez.cli`, que costaba 97 ms, de los
+cuales 90 eran `jsonschema` e `importlib.resources` que solo usa `validate`; importados dentro de
+`validate`, importar `ez.cli` pasa a 39 ms, y los comandos que no validan ningún documento (`recall`,
+`status`, `wait`) dejan de pagarlo en cada llamada. El resto de los 3,3 s se mide en la máquina de
+Naza, porque acá no hay corpus.
