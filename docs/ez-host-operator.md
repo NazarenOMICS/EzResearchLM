@@ -73,8 +73,12 @@ vez de repetir el onboarding.
       renovó solo (la ventana se cierra sola porque la sesión de Google seguía activa): no
       pidas nada y sigue. Si no, pídele que entre y te avise; comprueba con `ez setup --check`.
       `login_status` dice qué pasó (`ready`, `expired`, `browser_closed`, `timeout`,
-      `saved_session_invalid`); `ready` exige una lista válida de `notebooklm list --json`.
-      Con `browser_closed` o `timeout`, ofrece abrirla otra vez. NotebookLM vence en horas:
+      `browser_missing`, `browser_wont_start`, `saved_session_invalid`); `ready` exige una lista
+      válida de `notebooklm list --json`. Con `browser_closed` o `timeout`, ofrece abrirla otra vez.
+      Con `browser_wont_start` el navegador está instalado y Windows no lo deja arrancar: la
+      respuesta trae en `detail` lo que informó Windows, que se le dice a la persona tal cual, y el
+      `next_action` indica qué probar. Con `saved_session_invalid`, el perfil guarda una sesión vieja,
+      no un acceso: hay que volver a entrar aunque el navegador diga que ya entró. NotebookLM vence en horas:
       durante una corrida, EZ intenta renovarlo solo antes de pausar con `auth_required`. No
       uses `notebooklm login` directamente (toma la portada pública de NotebookLM por una
       sesión) ni el navegador integrado del agente u otro navegador: EZ no usa esa sesión. No

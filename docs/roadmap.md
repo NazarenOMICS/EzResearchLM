@@ -1075,3 +1075,25 @@ Tres arreglos, dueño **código**:
    snapshot solo se reescribe cuando la corrida vuelve a escribir, **las corridas ya terminadas
    seguían con el hueco** (comprobado en la máquina de Naza sobre una copia: el recorte se leyó sin
    error). Ahora la primera lectura se lo agrega, leyendo la primera línea del journal.
+
+## Cuando Windows no deja arrancar el navegador (2026-12-13)
+
+Punto 5 del top 5 de la línea base, y el último que quedaba abierto. En la máquina limpia
+(WIN-6DV1CG5U8D7) el Chromium de Playwright no arrancaba, con el error «side-by-side» de Windows, y
+EZ informaba solo `failed: Error`: el agente se puso a leer el código de EZ, que no tenía nada que
+ver. El navegador estaba instalado, así que `browser_missing` no aplicaba.
+
+Arreglo, dueño **código**: la ventana de inicio de sesión distingue un navegador que Windows no deja
+arrancar (`side-by-side`, `0xc000007b`, «no se puede iniciar correctamente», `api-ms-win`,
+`vcruntime`, `msvcp`) y lo informa como `browser_wont_start`, con `detail`: las primeras líneas de lo
+que dijo Windows, en una sola línea y acotadas a 400 caracteres. `ez setup --login` las pasa al
+`next_action` para que el agente se las diga a la persona tal cual, y le dice qué probar: volver a
+bajar el navegador con `ez setup --install-notebooklm` y, si sigue igual, instalar el Visual C++
+Redistributable de 64 bits. Cualquier otro final también lleva ahora su `detail`, incluido lo que el
+proceso escribió en stderr cuando su salida no se pudo leer.
+
+Y `saved_session_invalid`, que es el otro síntoma de esa máquina (`notebooklm login` responde «Already
+logged in» sin cuenta), deja de ser un código suelto: dice que el perfil guarda una sesión vieja o
+incompleta y que hay que volver a entrar aunque el navegador diga lo contrario.
+
+Falta probarlo en la máquina limpia, que no tiene login.

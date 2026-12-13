@@ -51,6 +51,54 @@ class MissingChromiumIsDetected(unittest.TestCase):
         self.assertEqual(outcome_of(error), 'browser_missing')
         self.assertEqual(outcome_of(Exception('Target page, context or browser has been closed')), 'browser_closed')
 
+    def test_a_browser_windows_refuses_to_start_is_told_apart_from_a_missing_one(self):
+        from ez.notebook_login import detail_of, outcome_of
+        refused = Exception('BrowserType.launch_persistent_context: Browser closed.\n'
+                            'La aplicacion no se puede iniciar correctamente (0xc000007b).\n'
+                            'side-by-side configuration is incorrect')
+        self.assertEqual(outcome_of(refused), 'browser_wont_start')
+        self.assertIn('0xc000007b', detail_of(refused))
+        self.assertNotIn('\n', detail_of(refused))
+        self.assertEqual(outcome_of(Exception('a' * 900 + ' side-by-side')), 'browser_wont_start')
+        self.assertEqual(len(detail_of(Exception('a' * 900))), 401)  # bounded, and says it was cut
+
+    def test_start_login_reports_what_windows_said_instead_of_a_type_name(self):
+        import ez.setup
+        from ez.state import atomic_json
+        with tempfile.TemporaryDirectory() as temp:
+            status = Path(temp) / 'login.json'
+
+            def popen(*args, **kwargs):
+                atomic_json(status, {'state': 'browser_wont_start', 'finished_at': 'now',
+                                     'detail': 'La aplicacion no se puede iniciar correctamente (0xc000007b).'})
+
+            with patch('ez.setup.executable', return_value='notebooklm'), patch('ez.setup.notebooklm_python', return_value='py'), \
+                    patch('ez.setup.run', return_value=Result(1, '', 'not authenticated', None)), \
+                    patch('ez.setup.LOGIN_STATUS', status), patch('subprocess.Popen', side_effect=popen):
+                value = ez.setup.start_login(wait_seconds=2)
+        self.assertEqual(value['login_status'], 'browser_wont_start')
+        self.assertIn('0xc000007b', value['detail'])
+        self.assertIn('0xc000007b', value['next_action'])
+        self.assertIn('Visual C++', value['next_action'])
+        self.assertIn('ez setup --install-notebooklm', value['next_action'])
+
+    def test_a_profile_that_only_looks_signed_in_is_named_as_such(self):
+        import ez.setup
+        from ez.state import atomic_json
+        with tempfile.TemporaryDirectory() as temp:
+            status = Path(temp) / 'login.json'
+
+            def popen(*args, **kwargs):
+                atomic_json(status, {'state': 'saved_session_invalid', 'finished_at': 'now'})
+
+            with patch('ez.setup.executable', return_value='notebooklm'), patch('ez.setup.notebooklm_python', return_value='py'), \
+                    patch('ez.setup.run', return_value=Result(1, '', 'not authenticated', None)), \
+                    patch('ez.setup.LOGIN_STATUS', status), patch('subprocess.Popen', side_effect=popen):
+                value = ez.setup.start_login(wait_seconds=2)
+        self.assertEqual(value['login_status'], 'saved_session_invalid')
+        self.assertIn('sesión vieja o incompleta', value['next_action'])
+        self.assertNotIn('detail', value)
+
     def test_start_login_says_how_to_install_the_browser(self):
         import ez.setup
         from ez.state import atomic_json
