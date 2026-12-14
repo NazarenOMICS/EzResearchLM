@@ -63,6 +63,22 @@ a live process, not a broken lock: wait. `stopped: true` means the process died:
 `ez continue` once. Tell the person one line per stage, not per check. JSON answers are
 summarized; use `--full` or the report only when you need the passages.
 
+**Delegate the waiting, never the reading.** If your tool can start subagents, the waiting is the
+one part of a run worth handing to a cheap one: it is where most of the calls go, and what it costs
+is your context, which the subagent does not carry. Start one subagent per stage, on your tool's
+cheapest model, with this and nothing else:
+
+> Run `ez wait <run> --seconds 570` from <folder>, with your tool's longest timeout. While the
+> answer has `"running":true`, run the same command again. Do not relaunch the run, do not run any
+> other `ez` command, do not open any file, and do not write to the person. When `running` turns
+> false, answer with that JSON's `phase`, `signals` and `next_action`, copied word for word, and
+> nothing of your own.
+
+Then read the state yourself with one `ez status <run> --json`. What a subagent must never do is
+read `report.md`, `--full`, a claim or a passage, or say anything about the literature in its own
+words: every statement still comes from EZ through you, with its `citation` and its `[EZ:…]`, and a
+summary of a summary is how a withheld claim gets told as confirmed.
+
 ## What to read, and when
 
 | When | Read |

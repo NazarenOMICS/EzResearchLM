@@ -34,6 +34,25 @@ class InstallBringsTheLoginBrowser(unittest.TestCase):
             prepare(Path(temp) / 'runs', install_notebooklm=True)
 
 
+class TheWaitingSubagentOnlyWaits(unittest.TestCase):
+    """Two thirds of a live run's 89,7 M cache tokens were mechanical turns, each carrying 689.000 tokens of
+    context (2026-12-13); the waiting is the part worth delegating, and the reading is not."""
+    def definition(self):
+        return (Path(__file__).resolve().parents[1] / '.claude' / 'agents' / 'ez-corredor.md').read_text(encoding='utf-8')
+
+    def test_it_runs_the_wait_and_reads_nothing(self):
+        text = self.definition()
+        self.assertIn('model: haiku', text)
+        self.assertIn('ez wait', text)
+        self.assertIn('tools: Bash', text)
+        for forbidden in ('report.md', '--full', 'afirmación'):
+            self.assertIn(forbidden, text)  # named as what it must never touch
+
+    def test_the_operator_guide_carries_the_same_boundary(self):
+        text = (Path(__file__).resolve().parents[1] / 'AGENTS.md').read_text(encoding='utf-8')
+        self.assertIn('Delegate the waiting, never the reading', text)
+
+
 class MissingChromiumIsDetected(unittest.TestCase):
     def test_playwright_without_its_browser_counts_as_missing(self):
         from ez.setup import login_browser_missing

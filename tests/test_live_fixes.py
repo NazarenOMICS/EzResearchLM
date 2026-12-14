@@ -186,6 +186,9 @@ class LongCommandsOutliveTheAgentsTerminal(unittest.TestCase):
             self.assertEqual((code, value['running']), (0, True))
             self.assertIn('ez wait', value['next_action'])
             self.assertIn('no cierres', value['next_action'])
+            # The parent is told to delegate the waiting; the waiting subagent reads `ez wait`'s own answer, which
+            # must not tell it to start another subagent.
+            self.assertIn('subagentes', value['next_action'])
             # Each check re-sends the agent's whole context: at 290 s a live run read 21,8 M cached tokens
             # and cost 23,73 USD, most of it in waits (2026-12-08).
             self.assertIn('--seconds 570', value['next_action'])

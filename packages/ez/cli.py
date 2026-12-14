@@ -25,7 +25,7 @@ OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:�
                      'no del corpus». 4) Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
                      'antes de resumir. 5) ez plan / ez screen; no editar la corrida. '
                      '6) No leer docs/history. 7) NotebookLM solo con ez, nunca por su web. 8) Con EZ trabajando, no '
-                     'cierres el turno: espera con ez wait.')
+                     'cierres el turno: espera con ez wait, y si podés, delegá esa espera a un subagente barato que no lea nada.')
 
 
 FULL = False  # --full: every detail in JSON answers; set by main() for each call
@@ -915,7 +915,9 @@ def in_background(root, argv, args):
           'next_action': f'EZ sigue trabajando en un proceso propio, que no depende de esta terminal. Espera con ez wait {target} '
                          '--seconds 570, o 290 si tu herramienta no espera más de 300 s, porque cada comprobación '
                          'reenvía tu contexto entero y es lo que más cuesta de una corrida; no cierres tu turno, no relances el '
-                         'comando y no consultes NotebookLM por otra vía. Avísale a la persona solo cuando cambie de etapa.'},
+                         'comando y no consultes NotebookLM por otra vía. Si tu herramienta lanza subagentes, delegá esta espera '
+                         'a uno barato que solo repita ese ez wait y te devuelva su phase, signals y next_action tal cual, sin '
+                         'leer el informe ni ninguna afirmación. Avísale a la persona solo cuando cambie de etapa.'},
          getattr(args, 'json', False), reminder=False)
     return 0
 

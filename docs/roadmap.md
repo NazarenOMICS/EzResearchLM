@@ -1097,3 +1097,36 @@ logged in» sin cuenta), deja de ser un código suelto: dice que el perfil guard
 incompleta y que hay que volver a entrar aunque el navegador diga lo contrario.
 
 Falta probarlo en la máquina limpia, que no tiene login.
+
+## La espera se delega; la lectura no (2026-12-14)
+
+Naza preguntó si conviene repartir el trabajo entre subagentes, con los modelos caros reservados
+para el criterio. El transcript de la corrida completa del 2026-12-13 (56,48 USD, 3,5 h) dice dos
+cosas, y la primera corrige la premisa: **las 182 llamadas fueron todas con Sonnet**, así que el
+modelo caro no era el problema. Lo que se paga es releer contexto: 89,7 M de tokens de caché leídos
+contra 0,2 M de salida, con una mediana de **689.000 tokens de contexto por llamada** y un pico de
+932.000. Repartidas por tipo:
+
+| | llamadas | tokens |
+|---|---:|---:|
+| leer archivos (reports, `screening-request.json`, el proyecto) | 62 | 34 M |
+| esperar al motor (`ez wait`, `continue`, `status`) | 43 | 29 M |
+| criterio (`screen`, `draft`, `verify`, `recall`, `research`) | 39 | 15 M |
+
+Dos tercios son vueltas mecánicas que cargan 689.000 tokens cada una.
+
+Arreglo, dueño **documentación y agentes**: la espera se delega a un subagente barato,
+`.claude/agents/ez-corredor.md` con `model: haiku` y solo `Bash`, que repite `ez wait` hasta que la
+corrida pausa y devuelve `phase`, `signals` y `next_action` palabra por palabra. El contexto que
+carga es el suyo, no el del principal. `AGENTS.md` lo explica en «Delegate the waiting, never the
+reading», el recordatorio de cada respuesta lo nombra en la regla 8 y el mensaje de `background` se
+lo dice al padre, no al que ya está esperando.
+
+El límite es la regla 1 y no se mueve: el subagente no lee `report.md`, ni `--full`, ni un PDF, ni
+una afirmación, ni dice nada de la literatura con sus palabras. Un resumen de un resumen es
+exactamente cómo una afirmación retenida terminó contada como confirmada en la línea base.
+
+Lo que queda por decidir, y no se hace a ojo: los 34 M de leer archivos son la tajada más grande, y
+antes de mover esa lectura a otro subagente hay que ver **qué** estaba leyendo y si EZ ya se lo daba
+en su respuesta. Si el operador abre `report.md` 62 veces, el problema puede ser que falte algo en
+el JSON, y entonces lo que corresponde es darlo ahí, no mudar los tokens de contexto.

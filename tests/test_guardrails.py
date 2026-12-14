@@ -33,6 +33,7 @@ class PlanTests(unittest.TestCase):
         code, state = call('status', self.run, '--root', str(self.root))
         self.assertIn('ez ask', state['operator_reminder'])
         self.assertIn('fuente externa, no del corpus', state['operator_reminder'])
+        self.assertIn('subagente', state['operator_reminder'])  # the waiting is delegated, the reading never
 
     def test_plan_is_built_from_flags_and_checked_without_touching_the_run(self):
         before = (Path(self.run) / 'events.jsonl').read_bytes()
