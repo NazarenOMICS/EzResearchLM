@@ -45,7 +45,9 @@ quedan retenidas con su motivo y no arrastran a las demás. El respaldo automati
 equivale a una revisión científica humana.
 
 El resultado trae `verification`: `mode` (`verified` o `direct`), `audited`, `not_audited`,
-`supported`, `withheld` (con id, marcador, motivo y veredicto) y `must_tell`. **Dile a la
+`supported`, `withheld` (con id, marcador, motivo, veredicto y el `text` de la afirmación, más su
+`context` recortado) y `must_tell`. El texto viene ahí para que no tengas que volver al informe a
+buscar qué decir. **Dile a la
 persona lo que dice `must_tell`, tal cual y antes de cualquier síntesis**, y nombra cada
 afirmación retenida o parcial con su marcador. Nunca presentes como confirmada una afirmación
 retenida, ni digas que ninguna quedó sin respaldo cuando `withheld` no está vacío, ni des por

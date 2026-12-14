@@ -1130,3 +1130,32 @@ Lo que queda por decidir, y no se hace a ojo: los 34 M de leer archivos son la t
 antes de mover esa lectura a otro subagente hay que ver **qué** estaba leyendo y si EZ ya se lo daba
 en su respuesta. Si el operador abre `report.md` 62 veces, el problema puede ser que falte algo en
 el JSON, y entonces lo que corresponde es darlo ahí, no mudar los tokens de contexto.
+
+## Lo que faltaba en la respuesta, y por eso el operador abría archivos (2026-12-14)
+
+Antes de mudar lectura a un subagente, se midió **qué** leía el operador en las 62 llamadas de
+lectura de la corrida completa, y si la respuesta de EZ ya se lo traía. Primero, una corrección del
+número de ayer: esas lecturas **agregaron 0,69 M de tokens**, no 34 M; los 34 M son el contexto que
+se volvió a cargar en las llamadas siguientes. Pesan tanto porque ocurrieron con el contexto ya en
+600–900 mil tokens.
+
+Lo que encontró, por tamaño:
+
+1. **Abrir el PDF entero para confirmar una identidad: unos 29,6 M de 94 M, casi un tercio de la
+   corrida.** `Read` con `pages` falló en esa máquina (falta `pdftoppm`), así que el operador leyó
+   los archivos completos: una tesis de 263.000 tokens y otro PDF de 54.000, que después viajaron en
+   las 93 llamadas siguientes, para cotejar un título y un DOI. `identity_review` traía `title`,
+   `doi` y `pdf_path`, y el `next_action` decía «abre la primera página». Arreglo: trae `header`, con
+   el comienzo de la primera página (700 caracteres) y los DOI que aparecen ahí, y el `next_action`
+   dice que no abra el PDF salvo que eso no alcance.
+2. **Volver al informe a buscar las retenidas: unos 12,6 M.** `verification.withheld[]` traía `id`,
+   `reason` y `marker`, pero no el texto, que es justo lo que el operador tiene que decir palabra por
+   palabra. Arreglo: trae `text` y el `context` recortado a 300 caracteres.
+3. `corpus_exclusions` es el 94 % de `status --full` (90 de 95 KB) y por eso la salida no entraba en
+   la respuesta: unos 2–3 M en greps. **No se tocó**: con lo anterior, el operador no necesita
+   `--full` para saber qué decir, y recortar `--full` rompería su contrato, que es no esconder nada.
+4. Leer `screening-request.json` entero porque el JSON solo trae el conteo: 0,9 M. Tampoco se tocó;
+   el cribado es criterio real y 0,9 M no justifica otra superficie.
+
+Los dos arreglos cubren unos 42 M de los 94 M. Cuánto baja de verdad se sabe repitiendo la corrida
+completa, que cuesta unos 56 USD, así que se pregunta antes de correrla.

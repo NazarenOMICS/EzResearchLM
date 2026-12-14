@@ -624,6 +624,29 @@ class Engine:
                     f'({paths["inbox_link"]}). Si los consigue y los deja ahí, continúa: EZ los toma solo. Si no, continúa con '
                     'ez continue --skip-missing.', 2, PDF_CHOICES)
 
+    def pdf_header(self, source, limit=700):
+        """The start of the PDF's first page, so the identity is checked without opening the file.
+
+        `identity_review` named the title, the DOI and the path, and the agent opened the PDF to compare them. With
+        `Read --pages` unavailable on that machine it read whole files: a thesis of 263.000 tokens and another of
+        54.000, which then rode along in the 93 calls that followed, about 29,6 M of the 94 M cache tokens of a live
+        run, to check a title and a DOI (2026-12-14).
+        """
+        from .library import check_pdf_integrity
+        from .pdftext import page_texts
+        try:
+            pages = page_texts(check_pdf_integrity(source, self.folder.parent), limit=1)
+        except Exception:
+            return None  # an unreadable PDF is the identity check's problem, not this hint's
+        text = ' '.join((pages[0] if pages else '').split())
+        if not text:
+            return None
+        found = [value.rstrip('.,;:)]}') for value in re.findall(r'10\.\d{4,9}/[^\s<>\x27\x22]+', text)]
+        header = {'first_page': text[:limit] + ('…' if len(text) > limit else '')}
+        if found:
+            header['dois_in_page'] = sorted(dict.fromkeys(found))[:5]
+        return header
+
     def confirm_identities(self):
         """Downloaded PDFs whose identity EZ could not confirm on its own go to a check, never silently out of the corpus.
 
@@ -637,13 +660,16 @@ class Engine:
         if not pending:
             return
         rows = [{k: v for k, v in (('source_id', s['source_id']), ('title', s.get('title')), ('year', s.get('year')),
-                                   ('doi', s.get('doi')), ('key', s.get('key')), ('pdf_path', s.get('pdf_path'))) if v}
+                                   ('doi', s.get('doi')), ('key', s.get('key')), ('pdf_path', s.get('pdf_path')),
+                                   ('header', self.pdf_header(s))) if v}
                 for s in pending]
         self.checkpoint(identity_review=rows)
         names = '; '.join(f'{r["source_id"]} ({r.get("title") or "sin título"})' for r in rows)
         raise Pause('NEEDS_IDENTITY_CONFIRMATION', f'EZ descargó {len(rows)} PDF(s) pero no pudo confirmar por sí solo que '
-                    f'correspondan a estos artículos: {names}. Abre la primera página de cada PDF (identity_review[].pdf_path), '
-                    'coteja título, autores y DOI y confirma los que coincidan juntos con ez rescue <corrida> --confirm-identity '
+                    f'correspondan a estos artículos: {names}. El comienzo de la primera página de cada uno viene en '
+                    'identity_review[].header, con los DOI que aparecen ahí: coteja título, autores y DOI contra eso y no abras '
+                    'el PDF salvo que falte el header o no alcance (un PDF entero puede pesar cientos de miles de tokens y '
+                    'viaja en cada llamada posterior). Confirma los que coincidan juntos con ez rescue <corrida> --confirm-identity '
                     '--source id1,id2 --reviewer host_agent; luego continúa. Los que no coincidan quedan fuera con ez continue '
                     '--skip-missing. Avisa al usuario si alguno es clave (key).', 2, IDENTITY_CHOICES)
 

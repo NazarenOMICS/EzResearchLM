@@ -100,8 +100,10 @@ defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
 ## Identidad (`NEEDS_IDENTITY_CONFIRMATION`)
 
 EZ tomó de la bandeja o descargó PDFs cuya identidad no pudo confirmar solo
-(`identity_review`, con la ruta de cada PDF). Abre la primera página, coteja título, autores y
-DOI, y confirma juntos los que coincidan con
+(`identity_review`). Cada entrada trae en `header` el comienzo de la primera página del PDF y los
+DOI que aparecen ahí (`dois_in_page`): coteja título, autores y DOI contra eso. **No abras el PDF**
+salvo que falte el `header` o no alcance para decidir: un PDF entero puede pesar cientos de miles de
+tokens y después viaja en cada llamada que hagas. Confirma juntos los que coincidan con
 `ez rescue <corrida> --confirm-identity --source id1,id2 --reviewer host_agent` (no atribuyas a
 la persona un cotejo que hiciste tú). Si uno es clave (`key`), díselo. Los que no coincidan
 quedan fuera con `ez continue --skip-missing`. La validación estructural no prueba identidad;

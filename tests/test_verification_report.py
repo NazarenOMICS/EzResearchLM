@@ -36,6 +36,15 @@ class VerificationSummaryTests(unittest.TestCase):
                                                 'verdict': 'unsupported'}])
         self.assertIn('1 no quedó respaldada y no se puede citar: [EZ:qa2-23].', summary['must_tell'])
 
+    def test_a_withheld_claim_carries_what_has_to_be_said_about_it(self):
+        # Naming only the marker sent the operator back to report.md: 12,6 M cache tokens of a live run (2026-12-14).
+        summary = verification_summary(answer(claims=2, withheld=[
+            {'id': 'qa1-6', 'text': 'El etambutol no altera AftA/B/C/D.', 'context': 'c ' * 400,
+             'reason': 'verdict_partial', 'verification': {'verdict': 'partial'}}]))
+        entry = summary['withheld'][0]
+        self.assertEqual(entry['text'], 'El etambutol no altera AftA/B/C/D.')
+        self.assertEqual(len(entry['context']), 300)  # bounded: the claim is what must be said, not its whole context
+
     def test_a_clean_verification_says_so_instead_of_staying_silent(self):
         summary = verification_summary(answer(claims=4), direct_total=4)
         self.assertEqual(summary['not_audited'], 0)

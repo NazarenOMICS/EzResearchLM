@@ -53,8 +53,12 @@ def verification_summary(answer, direct_total=None):
     (2026-12-08). `must_tell` is that sentence, ready to be said before any synthesis.
     """
     verified = answer.get('audit_kind') == 'mechanical_traceability_and_notebooklm_support'
+    # The text travels with it: naming only the marker sent the operator back to report.md to find out what it had to
+    # say, and that round trip was 12,6 M cache tokens of a live run (2026-12-14).
     withheld = [{'id': c.get('id'), 'marker': c.get('marker'), 'reason': c.get('reason'),
                  'verdict': (c.get('verification') or {}).get('verdict'),
+                 **({'text': c['text']} if c.get('text') else {}),
+                 **({'context': ' '.join(str(c['context']).split())[:300]} if c.get('context') else {}),
                  **({'stated_verdict': (c.get('verification') or {}).get('stated_verdict')}
                     if (c.get('verification') or {}).get('stated_verdict') else {})}
                 for c in answer.get('withheld_claims', [])]

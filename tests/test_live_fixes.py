@@ -77,6 +77,68 @@ class RateLimitedHostsAreSharedAcrossSources(unittest.TestCase):
             self.assertEqual(again.history[-1]['failure_code'], 'circuit_open')
 
 
+def one_page_pdf(text):
+    """A real one-page PDF with that line of text: pypdf only makes blank pages, and the header is read from text."""
+    stream = f'BT /F1 12 Tf 40 700 Td ({text}) Tj ET'.encode()
+    objects = [b'<< /Type /Catalog /Pages 2 0 R >>',
+               b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+               b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+               b'<< /Length ' + str(len(stream)).encode() + b' >>\nstream\n' + stream + b'\nendstream',
+               b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+    out, offsets = bytearray(b'%PDF-1.4\n'), []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f'{number} 0 obj\n'.encode() + body + b'\nendobj\n'
+    start = len(out)
+    out += f'xref\n0 {len(objects) + 1}\n0000000000 65535 f \n'.encode()
+    for offset in offsets:
+        out += f'{offset:010d} 00000 n \n'.encode()
+    out += f'trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n'.encode()
+    return bytes(out)
+
+
+class TheIdentityCheckDoesNotNeedTheWholePdf(unittest.TestCase):
+    """Reading two PDFs to compare a title and a DOI put 317.000 tokens into the context, and they rode along in the
+    93 calls that followed: about 29,6 M of the 94 M cache tokens of a live run (2026-12-14)."""
+    setUp = test_engine.EngineTests.setUp
+
+    def source_with_a_real_pdf(self, line):
+        from hashlib import sha256 as _sha256
+        pdf = self.folder / 'real.pdf'
+        pdf.write_bytes(one_page_pdf(line))
+        with lock(self.folder):
+            store = Store(self.folder); state = store.state()
+            sources = read_json(self.folder / 'sources.json')
+            sources[0].update(pdf_path=str(pdf), content_sha256=_sha256(pdf.read_bytes()).hexdigest(),
+                              identity_status='needs_review', title='Proteomica temporal', doi='10.1234/ejemplo.2019')
+            state['sources_hash'] = digest(sources)
+            store.commit(state, {'sources.json': sources})
+
+    def test_the_first_page_comes_in_the_answer_with_the_dois_it_names(self):
+        self.source_with_a_real_pdf('Proteomica temporal de Corynebacterium glutamicum doi:10.1234/ejemplo.2019')
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            Engine(self.folder, runner=self.service).execute()
+        state = read_json(self.folder / 'run-state.json')
+        self.assertEqual(state['legacy_signals'], ['NEEDS_IDENTITY_CONFIRMATION'])
+        header = state['identity_review'][0]['header']
+        self.assertIn('Corynebacterium glutamicum', header['first_page'])
+        self.assertEqual(header['dois_in_page'], ['10.1234/ejemplo.2019'])
+        self.assertIn('identity_review[].header', state['next_action'])
+        self.assertIn('no abras el PDF', state['next_action'])
+
+    def test_a_long_first_page_is_cut_and_an_unreadable_pdf_leaves_no_header(self):
+        from ez.engine import Engine as _Engine
+        engine = _Engine.__new__(_Engine)
+        engine.folder = self.folder
+        with patch('ez.library.check_pdf_integrity', return_value=b'x'), \
+                patch('ez.pdftext.page_texts', return_value=['palabra ' * 400]):
+            header = engine.pdf_header({'source_id': 's1', 'content_sha256': 'a' * 64})
+        self.assertEqual(len(header['first_page']), 701)  # bounded, and says it was cut
+        self.assertNotIn('dois_in_page', header)
+        with patch('ez.library.check_pdf_integrity', side_effect=ValueError('ilegible')):
+            self.assertIsNone(engine.pdf_header({'source_id': 's1', 'content_sha256': 'a' * 64}))
+
+
 class MissingPdfsOnlyStopForKeyWorks(unittest.TestCase):
     setUp = test_engine.EngineTests.setUp
 
