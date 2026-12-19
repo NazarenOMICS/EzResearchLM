@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-from scripts.simulate_user import END, claude_turn, read_stream, simulate
+from scripts.simulate_user import END, EZ_CALL, claude_turn, read_stream, simulate
 
 
 def args(out, **extra):
@@ -99,6 +99,21 @@ class CallsAreRecordedTests(unittest.TestCase):
         self.assertEqual(calls, [{'tool': 'Bash', 'command': 'ez recall "etambutol" --project tesis --json'},
                                  {'tool': 'Read'}])
         self.assertNotIn('afirmación', json.dumps(calls, ensure_ascii=False))
+
+    def test_the_launcher_path_of_a_windows_call_does_not_hide_which_ez_command_it_was(self):
+        for command, expected in (
+                ('ez recall "x" --project p --json', 'recall'),
+                ('& "C:\\Users\\a\\ez-sim\\harness\\.venv\\Scripts\\ez.exe" pdf "q" --project p', 'pdf'),
+                ('python -m ez status run --answer --json', 'status'),
+                ('C:\\x\\ez.exe pdf-claim "t" --page 2', 'pdf-claim')):
+            with self.subTest(command=command):
+                match = EZ_CALL.search(command)
+                self.assertIsNotNone(match, command)
+                self.assertEqual(match.group(1), expected)
+        for command in ('cd C:\\Users\\a\\ez-sim\\harness', 'git -C Documents\\ez-sim\\harness log',
+                        'cat ez-sim/notes.md'):
+            with self.subTest(command=command):
+                self.assertIsNone(EZ_CALL.search(command), command)
 
     def test_a_stream_without_a_result_is_reported_as_an_error(self):
         class Done:

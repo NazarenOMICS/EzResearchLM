@@ -467,6 +467,14 @@ class ReachIsNotAnAnswerTests(RecallHintTests):
     def test_the_same_holds_for_thin_because_it_also_retrieved_something(self):
         self.assertIn('no la responde', self.payload(corpus_fit='thin')['must_do'])
 
+    def test_the_must_do_forbids_saying_that_one_source_does_not_say_something(self):
+        # Turn 6 of the harness run of 2026-12-19: «no contiene», «tampoco trae», about two sources it
+        # never opened, taken from the passages of recall --full.
+        must_do = self.payload(corpus_fit='covered')['must_do']
+        self.assertIn('Tampoco digas que una fuente no dice algo', must_do)
+        self.assertIn('ez pdf', must_do)
+        self.assertIn('no encontrado en lo consultado', must_do)
+
     def test_an_absent_verdict_has_nothing_to_point_at(self):
         self.assertNotIn('must_do', self.payload(corpus_fit='absent'))
 

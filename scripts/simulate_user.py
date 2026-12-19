@@ -63,7 +63,9 @@ OPERATOR_NOTE = ("En esta sesión no hay herramienta de preguntas: cuando tengas
                  "La persona lee tu respuesta y contesta en el próximo turno.")
 
 
-EZ_CALL = re.compile(r'\bez\s+([a-z-]+)')
+# PowerShell calls it as `& "C:\\...\\ez.exe" pdf`, and that is how the first measured run on Windows
+# counted six `ez pdf` calls as unknown ones (2026-12-19): the launcher's path and suffix are part of the token.
+EZ_CALL = re.compile(r'''(?:^|[\s"'(])(?:[^\s"']*[/\\])?ez(?:\.exe|\.cmd|\.bat)?["']?\s+([a-z][a-z-]*)''')
 COMMAND_KEPT = 300  # characters of a shell command; enough for an `ez` command with its flags
 
 

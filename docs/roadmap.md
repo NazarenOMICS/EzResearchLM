@@ -1286,3 +1286,35 @@ coinciden en todas las claves de las 11 corridas reales, comparados sobre copias
 no es de solo lectura, porque `Store.state()` escribe un `state-snapshot.json` en la corrida si falta o
 no está sellado, así que la medición se hizo sobre una copia del árbol de corridas y los 49 archivos de
 estado reales terminaron con el mismo sha256 que al empezar.
+
+## La primera corrida del arnés sobre el corpus ya cargado (2026-12-19)
+
+Corrida barata, sin investigación nueva ni una sola llamada a NotebookLM: 7 turnos, 3,02 USD y 65,9 min,
+con el `ez` del clon en d600525 sobre una copia sin PDFs de las cinco corridas de etambutol. De los
+65,9 min, unos 51 fueron una traba del modo auto de Claude Code, ajena a EZ («temporarily unavailable»);
+sin eso la corrida habría durado unos 15 min.
+
+Lo que salió bien. El operador resolvió los seguimientos con `ez pdf` seis veces y no usó `ez ask`
+ninguna, que era la pregunta de esta etapa: el camino que no pasa por la sesión de Google se elige solo.
+No pidió afirmaciones de a una con `--claim`, que era el riesgo opuesto. Nunca lanzó `ez research`,
+`ez continue` ni `ez screen`. Las 16 llamadas del operador se repartieron en 7, 5 y 4 por turno.
+
+Lo que salió mal, y es lo que importa. En el turno 2 afirmó que ciertos términos no aparecían en el
+corpus, y en el turno 6 dijo que una fuente sí los menciona: una contradicción dentro de la misma
+corrida. En el turno 6 afirmó además ausencias sobre dos fuentes («no contiene», «tampoco trae») que
+dijo haber revisado y que nunca abrió: lo sacó de los pasajes de `recall --full`. Los marcadores sí
+estuvieron en cada afirmación, salvo uno elidido («[EZ:pdf-...]»), que `draft --check` rechazaría.
+
+Por eso el `must_do` de `recall` prohíbe ahora decir que una fuente **no** dice algo, dice que lo
+recuperado son coincidencias léxicas y no la lectura de esa fuente, y nombra el único camino legítimo:
+leerla con `ez pdf --source` y decir solo «no encontrado en lo consultado», con las páginas devueltas.
+Es el mismo remedio por procedimiento que ya funcionó para los marcadores, y en esta corrida los
+marcadores se cumplieron, así que hay evidencia de que la vía funciona.
+
+Dos defectos de medición, no del producto. El contador de llamadas del arnés no reconocía
+`& "…\ez.exe" pdf`, la forma en que PowerShell invoca el lanzador, así que las seis llamadas a `ez pdf`
+se contaron como desconocidas y los números de esta corrida hubo que contarlos a mano; `EZ_CALL` acepta
+ahora el lanzador con su ruta, con `.exe`, `.cmd` o `.bat`, y entre comillas, sin confundir una ruta que
+contenga `ez-` con una llamada. Y la salida de `recall --full` pesó 73,5 KB, no entró en la respuesta y
+el operador la leyó entera del archivo: es el mismo arrastre que ya medimos en diciembre, por otra
+puerta.

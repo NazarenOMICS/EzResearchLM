@@ -158,7 +158,10 @@ Nunca respondas con tu memoria como si fuera evidencia:
       afirmación o el pasaje que responde literalmente, o decirle a la persona que su corpus no
       responde la pregunta. El veredicto mide alcance, no
       respuesta, y no puede pasarse como respuesta: hay preguntas vecinas al corpus que toda
-      medida léxica da por cubiertas sin que nada las responda.
+      medida léxica da por cubiertas sin que nada las responda. El `must_do` prohíbe además
+      decir que una fuente **no** dice algo: lo recuperado son coincidencias léxicas, no la
+      lectura de esa fuente. Si hay que hablar de una fuente en particular, se la lee con
+      `ez pdf` y se dice solo «no encontrado en lo consultado», con las páginas devueltas.
    3. `focus` dice cuánto de la pregunta sostiene *una sola* afirmación o pasaje (`claim_focus` y
       `pdf_focus` por separado), mientras que `coverage` suma lo que tocan todos juntos. Un foco
       bajo con cobertura alta significa que el corpus tiene las piezas repartidas y no la
