@@ -1255,3 +1255,34 @@ latencia de corpus reales, calidad semántica, arrastre de tokens ni ahorro econ
 había otras comprobaciones offline en curso y los tiempos no son un benchmark aislado.
 La evidencia local queda fuera del repositorio, en
 `Documents\ez-sim\local-pdf-measurement-2026-12-19`.
+
+## Leer un PDF dejaba de pagar por los journals de las demás corridas (2026-12-19)
+
+La medición de `ez pdf` contra el corpus real de 30 fuentes y 1.111 páginas, en Naza-PC desde el clon
+del arnés, dio bytes parecidos a los sintéticos y tiempos que no se parecen: mediana de 10.689 bytes y
+4,26 s por lectura dirigida como comando, contra 9.098 bytes y 0,030 s del banco sintético de 40 páginas.
+El desglose: arrancar python 0,94 s, `import ez.cli` 0,85 s, `local_pdf.sources()` 1,90 s en frío y
+0,85 s en caliente, extraer las dos páginas 0,01 a 0,04 s y hashear el PDF 0,01 a 0,13 s. Es decir que
+la extracción, que es el trabajo, era la milésima parte del costo.
+
+`sources()` recorría las cinco corridas del proyecto y corría el control de integridad en todas, y ese
+control lee y hashea el journal entero de cada una: 173 MB para servir dos páginas de un archivo.
+Ahora, cuando hay selector, el manifiesto de cada corrida se lee y se valida primero, y la corrida cuyo
+manifiesto no tiene ninguna entrada utilizable para ese selector se salta antes del control. Lo que se
+sirve sigue pasando por el control completo: el manifiesto decide solamente cuáles corridas se verifican,
+y de un manifiesto sin verificar no sale nada. Sin selector, es decir cuando hay que listar el proyecto
+para elegir, se verifican todas como antes; `select` también vuelve a esa lista completa cuando la
+selección queda vacía o ambigua, porque ahí no se sirve evidencia.
+
+La prueba crea una segunda corrida del mismo proyecto con el journal alterado y comprueba que leer el
+PDF de la primera funciona, que leer el de la corrida alterada sigue fallando y que listar el proyecto
+entero también. Comprobada en rojo neutralizando el arreglo.
+
+También quedó medido lo demás de esa etapa, sin tocar la instalación: 501 pruebas offline sin fallas en
+el clon; `fallback_first_page` nunca salió true en el corpus real; leer entero el artículo de 270 páginas
+con `--pages` de a cinco son 54 llamadas, 606.941 bytes y 222,9 s, de los que el 28 % es lo que el JSON
+agrega alrededor del texto; y los dos lectores del journal, `Store.state()` y `canonical_state()`,
+coinciden en todas las claves de las 11 corridas reales, comparados sobre copias. Aviso de método: `ez pdf`
+no es de solo lectura, porque `Store.state()` escribe un `state-snapshot.json` en la corrida si falta o
+no está sellado, así que la medición se hizo sobre una copia del árbol de corridas y los 49 archivos de
+estado reales terminaron con el mismo sha256 que al empezar.

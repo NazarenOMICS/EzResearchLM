@@ -58,8 +58,30 @@ def canonical_state(store):
     raise ContractError('El journal no tiene un estado canónico comprometido.')
 
 
-def sources(root, project, origin=None):
-    """Only canonical manifests in this project; never accept an arbitrary PDF path."""
+def usable(source):
+    return (source.get('validation_status') == 'valid' and source.get('identity_status') == 'verified'
+            and bool(source.get('content_sha256')))
+
+
+def matches(source, selector):
+    """Whether a manifest entry answers this selector: source id, DOI, or a 12+ character hash prefix."""
+    from .words import normalize_doi
+    if not selector:
+        return True
+    return bool(source.get('source_id') == selector
+                or (source.get('doi') and normalize_doi(source['doi']) == normalize_doi(selector))
+                or (re.fullmatch('[0-9a-f]{12,64}', selector)
+                    and str(source.get('content_sha256') or '').startswith(selector)))
+
+
+def sources(root, project, origin=None, selector=None):
+    """Only canonical manifests in this project; never accept an arbitrary PDF path.
+
+    With a selector, a run whose manifest holds no entry for it is skipped before the integrity gate:
+    Store.state() reads and hashes the whole journal, which on a real project was most of the cost of a
+    directed read (173 MB over five runs, measured 2026-12-19). What is served is still gated: the
+    manifest decides only which runs to verify, and nothing from an unverified manifest is returned.
+    """
     found = {}
     for path in sorted(Path(root).glob('ez-*/research-contract.json')):
         if origin is not None and path.parent.name != origin:
@@ -67,17 +89,18 @@ def sources(root, project, origin=None):
         contract = read_json(path)
         if (contract.get('context', {}).get('project') or 'general') != project:
             continue
+        manifest = read_json(path.parent / 'sources.json') if (path.parent / 'sources.json').exists() else []
+        validate(manifest, 'source-manifest')
+        if selector is not None and not any(usable(s) and matches(s, selector) for s in manifest):
+            continue
         store = Store(path.parent)
         state = canonical_state(store)
         if not state or digest(contract) != state.get('contract_hash'):
             raise ContractError('El contrato no coincide con el journal de la corrida.')
-        manifest = read_json(path.parent / 'sources.json') if (path.parent / 'sources.json').exists() else []
-        validate(manifest, 'source-manifest')
         if digest(manifest) != state.get('sources_hash'):
             raise ContractError('El manifiesto de fuentes no coincide con el journal.')
         for source in manifest:
-            if source.get('validation_status') == 'valid' and source.get('identity_status') == 'verified' \
-                    and source.get('content_sha256'):
+            if usable(source):
                 # Keep origin: a later registration/check must validate this exact manifest again.
                 entry = dict(source, origin_run=state['run_id'])
                 found[(entry['content_sha256'], entry['source_id'], entry['origin_run'])] = entry
@@ -91,18 +114,15 @@ def about(source):
 
 
 def select(root, project, selector=None, origin=None):
-    from .words import normalize_doi
-    entries = sources(root, project, origin)
-    matches = [s for s in entries if not selector or s['source_id'] == selector
-               or (s.get('doi') and normalize_doi(s['doi']) == normalize_doi(selector))
-               or (re.fullmatch('[0-9a-f]{12,64}', selector or '')
-                   and s['content_sha256'].startswith(selector))]
+    selected = [s for s in sources(root, project, origin, selector) if matches(s, selector)]
     by_hash = {}
-    for source in matches:
+    for source in selected:
         by_hash.setdefault(source['content_sha256'], source)
-    if len(by_hash) != 1:
-        return None, [about(s) for s in by_hash.values()] if matches else [about(s) for s in entries]
-    return next(iter(by_hash.values())), None
+    if len(by_hash) == 1:
+        return next(iter(by_hash.values())), None
+    # Nothing is served here, so the whole project is listed to choose from, gate and all.
+    return None, ([about(s) for s in by_hash.values()] if selected
+                  else [about(s) for s in sources(root, project, origin)])
 
 
 def checked_pages(root, source, numbers=None):

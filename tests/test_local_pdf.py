@@ -280,6 +280,19 @@ class LocalPdfTests(unittest.TestCase):
             'command': 'pdf', 'question': question, 'project': project,
             'source': result['proposal']['sha256'], 'pages': '2'})
 
+    def test_a_selected_source_does_not_pay_for_the_journal_of_a_run_that_does_not_hold_it(self):
+        """Reading one PDF gated every run of the project: Store.state() hashes each whole journal."""
+        other, _ = fixture(self.root, project='synthetic', source_id='s2', doi='10.0000/other')
+        journal = other / 'events.jsonl'
+        journal.write_bytes(journal.read_bytes().replace(b'Synthetic', b'Altered__', 1))
+        code, value = self.read('--pages', '2')
+        self.assertEqual(code, 0)
+        self.assertEqual(value['source']['source_id'], 's1')
+        # The run that does hold the selector is still gated, and so is a listing of the whole project.
+        self.assertEqual(self.call('pdf', 'What changed?', '--project', 'synthetic', '--source', 's2',
+                                   '--pages', '2')[0], 4)
+        self.assertEqual(self.call('pdf', 'What changed?', '--project', 'synthetic')[0], 4)
+
     def test_registered_origin_check_does_not_read_unrelated_project_contract(self):
         proposal = self.register()[1]['proposal']
         other, _ = fixture(self.root, project='foreign', pages=['Foreign synthetic fixture.'])
