@@ -7,7 +7,7 @@ from .contracts import ContractError
 from .state import link_or_copy, read_json
 
 
-_DIGESTS, _STORED = {}, {}
+_DIGESTS, _STORED, _RESOLVED = {}, {}, {}
 
 
 def digest(path):
@@ -22,6 +22,23 @@ def digest(path):
     return _DIGESTS[key]
 
 
+def stored_pdfs(runs_root):
+    """Every PDF under the runs folder, by the hash that names it, scanned once per process.
+
+    The scan used to run per hash, two globs of the whole tree each time: 0,111 s per source, and
+    `recall` asked for 29 of them while reading 177 delivered claims, so about 3,2 s of a 27 s call
+    (2026-12-13). One scan of the same tree takes 0,186 s and answers for every hash.
+    """
+    key = str(runs_root)
+    if key not in _STORED:
+        root = Path(runs_root)
+        found = {}
+        for path in sorted([*root.glob('*/*/*.pdf'), *root.glob('*/*/*/*.pdf')]):
+            found.setdefault(path.stem, []).append(path)
+        _STORED[key] = found
+    return _STORED[key]
+
+
 def locate_pdf(source, runs_root=None):
     """The PDF a source records, if its bytes still have the recorded hash.
 
@@ -33,14 +50,18 @@ def locate_pdf(source, runs_root=None):
         return None
     candidates = [Path(source['pdf_path'])] if source.get('pdf_path') else []
     if runs_root is not None:
-        key = (str(runs_root), expected)
-        if key not in _STORED:
-            root = Path(runs_root)
-            _STORED[key] = sorted([*root.glob(f'*/*/{expected}.pdf'), *root.glob(f'*/*/*/{expected}.pdf')])
-        candidates += _STORED[key]
+        candidates += stored_pdfs(runs_root).get(expected, [])
+    # The same bytes are stored once per run, so one hash was asked of every copy: 98 files and 504 MB hashed
+    # for 30 sources, 1,03 s of a 4,6 s recall (2026-12-13). The copy that answered first is tried first the
+    # next time. It is not trusted on its word: digest() is keyed by path, size and modification time, so a file
+    # replaced meanwhile is hashed again and falls through to the other copies, as it did before.
+    first = _RESOLVED.get((str(runs_root), expected))
+    if first is not None:
+        candidates = [first] + [path for path in candidates if path != first]
     for path in candidates:
         try:
             if path.is_file() and digest(path) == expected:
+                _RESOLVED[(str(runs_root), expected)] = path
                 return path
         except OSError:
             continue
@@ -86,7 +107,7 @@ def project_sources(runs_root, project, exclude_run=None, runs=None):
 
 def matching(library, source):
     """The library entry for the same work, by DOI, PMID or PMCID."""
-    from .acquisition import normalize_doi
+    from .words import normalize_doi
     for entry in library:
         if source.get('doi') and normalize_doi(entry.get('doi')) == normalize_doi(source['doi']):
             return entry

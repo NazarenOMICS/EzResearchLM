@@ -76,14 +76,16 @@ def notebooklm_python(command):
     return python if python.is_file() else None
 
 
-def login_outcome(wait_seconds):
+def login_outcome(wait_seconds, with_detail=False):
     """The sign-in's state once it leaves «running», or «running» after wait_seconds."""
     import time
     deadline = time.monotonic() + wait_seconds
     while True:
-        state = read_json(LOGIN_STATUS).get('state') if LOGIN_STATUS.is_file() else None
+        saved = read_json(LOGIN_STATUS) if LOGIN_STATUS.is_file() else {}
+        state = saved.get('state')
         if state != 'running' or time.monotonic() >= deadline:
-            return state or 'running'
+            state = state or 'running'
+            return (state, saved.get('detail')) if with_detail else state
         time.sleep(0.5)
 
 
@@ -133,7 +135,8 @@ def start_login(wait_seconds=None):
     else:
         subprocess.Popen(argv, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, close_fds=True)
-    outcome = login_outcome(float(os.environ.get('EZRESEARCH_LOGIN_WAIT_SECONDS', 12)) if wait_seconds is None else wait_seconds)
+    outcome, detail = login_outcome(float(os.environ.get('EZRESEARCH_LOGIN_WAIT_SECONDS', 12)) if wait_seconds is None
+                                    else wait_seconds, with_detail=True)
     if outcome == 'ready':
         return {'login_started': True, 'login_status': 'ready',
                 'next_action': 'NotebookLM renovó el acceso sin que la persona tuviera que entrar: la ventana se cerró sola '
@@ -143,9 +146,24 @@ def start_login(wait_seconds=None):
                 'next_action': 'Falta el navegador del inicio de sesión (Chromium). Corre ez setup --install-notebooklm, '
                                'que lo descarga (unos 200 MB, varios minutos; espera con tu espera más larga), y vuelve a '
                                'abrir el inicio de sesión con ez setup --login. No hace falta revisar el código de EZ.'}
+    if outcome == 'browser_wont_start':
+        # The browser is installed and Windows refuses to run it; reporting «failed: Error» sent the agent to read
+        # EZ's code on a clean install (2026-12-08).
+        return {'login_started': True, 'login_status': outcome, **({'detail': detail} if detail else {}),
+                'next_action': 'El navegador del inicio de sesión está instalado pero Windows no lo deja arrancar. Dile a la '
+                               'persona lo que informó Windows, tal cual: «' + (detail or 'sin detalle') + '». Dos cosas por '
+                               'probar, en este orden: ez setup --install-notebooklm, que vuelve a bajar el navegador, y si '
+                               'sigue igual, instalar el Microsoft Visual C++ Redistributable de 64 bits, que es lo que suele '
+                               'faltar cuando Windows da ese error. No hace falta revisar el código de EZ.'}
+    if outcome == 'saved_session_invalid':
+        return {'login_started': True, 'login_status': outcome, **({'detail': detail} if detail else {}),
+                'next_action': 'NotebookLM dijo que ya había sesión, pero no pudo listar los notebooks: el perfil guarda una '
+                               'sesión vieja o incompleta, no un acceso. Vuelve a correr ez setup --login y pide a la persona '
+                               'que entre con su cuenta en la ventana de Google, aunque el navegador diga que ya entró.'}
     if outcome != 'running':
-        return {'login_started': True, 'login_status': outcome,
-                'next_action': 'El inicio de sesión terminó sin acceso (' + outcome + '). Vuelve a correr ez setup --login y '
+        return {'login_started': True, 'login_status': outcome, **({'detail': detail} if detail else {}),
+                'next_action': 'El inicio de sesión terminó sin acceso (' + outcome + ')'
+                               + (': ' + detail if detail else '') + '. Vuelve a correr ez setup --login y '
                                'pide a la persona que complete el ingreso en la ventana de Google.'}
     return {'login_started': True, 'login_status': 'running', 'window_minutes': LOGIN_SECONDS // 60,
             'next_action': 'Se abrió una ventana de Google. Pide a la persona que entre con su cuenta y te avise; '
@@ -157,22 +175,25 @@ def run_login():
     import subprocess
     command = executable('notebooklm')
     hidden = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
-    state = 'failed'
+    state, detail = 'failed', None
     try:
         window = subprocess.run([str(notebooklm_python(command)), '-I', str(Path(__file__).with_name('notebook_login.py')),
                                  str(LOGIN_SECONDS)], capture_output=True, text=True, timeout=LOGIN_SECONDS + 120, **hidden)
+        detail = None
         try:
-            state = json.loads(window.stdout.strip().splitlines()[-1])['outcome']
+            answer = json.loads(window.stdout.strip().splitlines()[-1])
+            state, detail = answer['outcome'], answer.get('detail')
         except (ValueError, IndexError, KeyError):
             state = 'failed'
+            detail = ' '.join((window.stderr or '').split())[:400] or None
         if state == 'signed_in':
             # The profile now holds a real Google session: notebooklm finds it and saves NotebookLM's cookies.
             saved = subprocess.run([command, 'login'], capture_output=True, text=True, timeout=180, **hidden)
             listed = subprocess.run([command, 'list', '--json'], capture_output=True, text=True, timeout=60, **hidden)
             state = 'ready' if saved.returncode == 0 and valid_notebook_list(listed) else 'saved_session_invalid'
     except subprocess.TimeoutExpired:
-        state = 'timeout'
-    atomic_json(LOGIN_STATUS, {'state': state, 'finished_at': now()})
+        state, detail = 'timeout', None
+    atomic_json(LOGIN_STATUS, {'state': state, 'finished_at': now(), **({'detail': detail} if detail else {})})
     return state
 
 

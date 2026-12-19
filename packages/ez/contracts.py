@@ -1,11 +1,9 @@
 """Versioned contracts for plans supplied by the host agent."""
 from datetime import datetime, timezone
 from hashlib import sha256
-from importlib.resources import files
 import json
 from uuid import uuid4
 
-from jsonschema import Draft202012Validator
 
 
 # NotebookLM's free plan accepts 50 sources per notebook; keep room for rescued PDFs.
@@ -25,6 +23,11 @@ def digest(value):
 
 
 def validate(value, kind='research-contract'):
+    # Imported here, not at the top: jsonschema and importlib.resources are 90 ms of the 97 ms that importing
+    # ez.cli cost, and a command that validates no document (recall, status, wait) paid it on every call, while
+    # every call resends the agent's whole context, which is what the account pays for (2026-12-13).
+    from importlib.resources import files
+    from jsonschema import Draft202012Validator
     schema = json.loads(files('ez').joinpath('schemas', kind + '.json').read_text(encoding='utf-8'))
     errors = sorted(Draft202012Validator(schema).iter_errors(value), key=lambda e: str(e.path))
     if errors:

@@ -81,13 +81,18 @@ defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
    préstamo interbibliotecario, pedido a los autores) y el enlace a la bandeja. Espera su
    respuesta: si los deja en la bandeja, continúa; si no, `ez continue --skip-missing`.
 2. **`NEEDS_USER_PDFS`**, después de descargar, solo aparece si falta algún artículo clave
-   (`[clave]` en `pdf-request.md`): muestra esos como lista (título, año y enlace) y pregúntale
+   (`[clave]` en `pdf-request.md`) que no te hayan pedido ya en `NEEDS_KEY_PDFS`: por los que ya
+   pasaron por esa lista no se frena otra vez, aunque sigan figurando en `pdf-request.md` y en el
+   informe. Muestra los nuevos como lista (título, año y enlace) y pregúntale
    si tiene alguno; si no, `--skip-missing`. Los que no son clave quedan listados en
    `pdf-request.md` y en el informe sin detener la investigación: no se los pidas uno por uno;
    menciónalos en la entrega y ofrece sumarlos después con `ez research --update` si los consigue.
-3. Cada descarga fallida informa en `corpus_exclusions[].routes` qué rutas se probaron. Si
-   aparece `unpaywall (missing_email)`, pide un correo de contacto y guárdalo con
-   `ez setup --unpaywall-email`.
+3. Cada descarga fallida informa en `corpus_exclusions[].routes` qué rutas se probaron; la
+   respuesta compacta trae solo cuántas fueron (`routes_tried`) y la lista entera está en
+   `--full`. Si aparece `unpaywall (missing_email)`, pide un correo de contacto y guárdalo con
+   `ez setup --unpaywall-email`. La respuesta compacta lista las primeras quince exclusiones
+   accionables; de las demás trae su DOI o su identificador en `omitted_exclusion_ids`, así que
+   puedes decir si un artículo concreto quedó afuera sin pedir `--full`.
 4. Un PDF puntual: `ez rescue <corrida> --source <id> --import <pdf>`. Una carpeta:
    `ez rescue <corrida> --import-folder <carpeta>`, que asigna cada PDF a su fuente por título
    e identificadores impresos y lista los que no pudo asignar.
@@ -95,8 +100,10 @@ defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
 ## Identidad (`NEEDS_IDENTITY_CONFIRMATION`)
 
 EZ tomó de la bandeja o descargó PDFs cuya identidad no pudo confirmar solo
-(`identity_review`, con la ruta de cada PDF). Abre la primera página, coteja título, autores y
-DOI, y confirma juntos los que coincidan con
+(`identity_review`). Cada entrada trae en `header` el comienzo de la primera página del PDF y los
+DOI que aparecen ahí (`dois_in_page`): coteja título, autores y DOI contra eso. **No abras el PDF**
+salvo que falte el `header` o no alcance para decidir: un PDF entero puede pesar cientos de miles de
+tokens y después viaja en cada llamada que hagas. Confirma juntos los que coincidan con
 `ez rescue <corrida> --confirm-identity --source id1,id2 --reviewer host_agent` (no atribuyas a
 la persona un cotejo que hiciste tú). Si uno es clave (`key`), díselo. Los que no coincidan
 quedan fuera con `ez continue --skip-missing`. La validación estructural no prueba identidad;

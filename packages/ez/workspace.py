@@ -270,5 +270,5 @@ STOPWORDS = {'que', 'qué', 'como', 'cómo', 'sobre', 'para', 'entre', 'desde', 
 
 
 def topic_words(text):
-    from .acquisition import plain_words
+    from .words import plain_words
     return {w for w in plain_words(text) if len(w) > 3 and w not in STOPWORDS}

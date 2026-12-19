@@ -52,20 +52,35 @@ def main(seconds):
                 pass
 
 
+# Windows refusing to start a browser that is there: the side-by-side error, the architecture mismatch and the
+# missing runtime DLLs all show up as a launch failure, and EZ reported them as «failed: Error» (2026-12-08).
+WONT_START = ('side-by-side', '0xc000007b', 'unable to start correctly', 'api-ms-win', 'vcruntime', 'msvcp',
+              'is not a valid win32 application', 'no se puede iniciar correctamente')
+
+
 def outcome_of(exc):
     """A failure the agent can act on: «failed: Error» hid a missing Chromium on a clean install (2026-10-19)."""
     text = str(exc).casefold()
     if "executable doesn't exist" in text or 'playwright install' in text or isinstance(exc, ImportError):
         return 'browser_missing'
+    if any(mark in text for mark in WONT_START):
+        return 'browser_wont_start'
     if 'closed' in text:
         return 'browser_closed'
     return 'failed: ' + type(exc).__name__
 
 
+def detail_of(exc, limit=400):
+    """The first lines of the failure, so the agent reports what Windows said instead of a type name."""
+    text = ' '.join(str(exc).split())
+    return text[:limit] + ('…' if len(text) > limit else '')
+
+
 if __name__ == '__main__':
+    answer = {}
     try:
-        outcome = main(int(sys.argv[1]) if len(sys.argv) > 1 else 600)
+        answer['outcome'] = main(int(sys.argv[1]) if len(sys.argv) > 1 else 600)
     except Exception as exc:  # the window was closed mid-navigation, Playwright or its browser missing, …
-        outcome = outcome_of(exc)
-    print(json.dumps({'outcome': outcome}))
-    sys.exit(0 if outcome == 'signed_in' else 1)
+        answer = {'outcome': outcome_of(exc), 'detail': detail_of(exc)}
+    print(json.dumps(answer))
+    sys.exit(0 if answer['outcome'] == 'signed_in' else 1)

@@ -12,11 +12,17 @@ repeats them in `operator_reminder`.
 1. Every statement about the literature comes from EZ, with its author-year `citation` and
    its `[EZ:…]` marker.
 2. Follow-ups, in this order: claims already delivered; `ez recall "<question>" --project
-   <project>` (delivered claims and the full text of the project's PDFs, in seconds);
-   `ez ask` (NotebookLM, one or two minutes). New papers only through `ez research`.
+   <project>` (delivered claims and the full text of the project's PDFs, in seconds).
+   For one identified existing PDF, use `ez pdf "<question>" --project <project> --source
+   <id-or-DOI-or-hash>` to read pages and `ez pdf-claim` to preserve a host proposal with its
+   literal passage; this checks location, not semantic support. Otherwise use `ez ask`
+   (NotebookLM, one or two minutes). New papers only through `ez research`.
 3. No web search or model memory for bibliographic claims. External data the person asks for
    explicitly goes apart, labelled «fuente externa, no del corpus».
 4. Drafts only with `ez draft <run>`, checked with `ez draft <run> --check <file>`.
+   For local PDF proposals without a delivered run, retrieve with `ez pdf-claims --project
+   <project> --claim <id>` and check with `ez pdf-claims --project <project> --check <file>`;
+   these remain host proposals, not semantically verified claims.
 5. Plans with `ez plan`, screening with `ez screen`. Never write or edit run files, or
    scripts that do.
 6. Do not read `docs/history/`.
@@ -62,6 +68,22 @@ EZ está trabajando» means
 a live process, not a broken lock: wait. `stopped: true` means the process died: relaunch
 `ez continue` once. Tell the person one line per stage, not per check. JSON answers are
 summarized; use `--full` or the report only when you need the passages.
+
+**Delegate the waiting, never the reading.** If your tool can start subagents, the waiting is the
+one part of a run worth handing to a cheap one: it is where most of the calls go, and what it costs
+is your context, which the subagent does not carry. Start one subagent per stage, on your tool's
+cheapest model, with this and nothing else:
+
+> Run `ez wait <run> --seconds 570` from <folder>, with your tool's longest timeout. While the
+> answer has `"running":true`, run the same command again. Do not relaunch the run, do not run any
+> other `ez` command, do not open any file, and do not write to the person. When `running` turns
+> false, answer with that JSON's `phase`, `signals` and `next_action`, copied word for word, and
+> nothing of your own.
+
+Then read the state yourself with one `ez status <run> --json`. What a subagent must never do is
+read `report.md`, `--full`, a claim or a passage, or say anything about the literature in its own
+words: every statement still comes from EZ through you, with its `citation` and its `[EZ:…]`, and a
+summary of a summary is how a withheld claim gets told as confirmed.
 
 ## What to read, and when
 

@@ -794,3 +794,464 @@ cada comprobación reenvía su contexto entero, y el turno de entrega solo leyó
 que no esperan más de 300 s, y los textos lo explican para que el agente no la acorte. Una
 verificación de 43 minutos son nueve comprobaciones con 290 s y cinco con 570 s. Dueño
 **código**; queda medir el efecto en la próxima corrida simulada, dueño **usuario**.
+
+## Pesar las respuestas antes de recortarlas (2026-12-12)
+
+Del lado del costo, después de alargar las esperas queda el otro factor: cuánto le suma al
+contexto cada respuesta de EZ, porque ese contexto se reenvía en cada comprobación posterior.
+`scripts/profile_answers.py` pesa, sobre una corrida ya entregada, la respuesta compacta y la
+completa de `status`, `status --answer`, `draft`, `recall` y `projects`, y desglosa la compacta
+por clave de primer nivel, sin imprimir ningún texto. Dueño **código**. Recortar viene después:
+primero hay que saber qué pesa, y el candidato obvio, las 120 afirmaciones de la entrega, hay
+que medirlo y no suponerlo. Pendiente, dueño **usuario**: correrlo sobre la corrida de la línea
+base en Naza-PC.
+
+## Dónde estaba el peso de una entrega (2026-12-12)
+
+Medido con `profile_answers.py` sobre las dos corridas de etambutol en la máquina de la persona.
+La entrega principal, 49 afirmaciones, pesa 276.640 bytes contra 3.703 de un `status` pelado, 75
+veces más, y con `--full` llega a 760.270. El desglose es lo que manda: de esos 276.640, el
+texto de las afirmaciones —lo único que la persona lee— son 11.828 bytes, el 4,3 %, y el bloque
+`verification` de cada afirmación son 225.428, el 86 %. En `--full`, las listas de `references`
+suman 476.588, el 66 %. Es decir que el problema de tokens no es cuántas afirmaciones hay sino
+lo que cada una arrastra: 49 afirmaciones de contenido entran en 12 KB y la respuesta que las
+lleva pesa 277 KB, que después se reenvía en cada comprobación.
+
+Arreglado, dueño **código**: la respuesta compacta lleva el veredicto de cada afirmación sin la
+evidencia que ya está en el informe. Los pasajes que citó la verificación viajan como recuento
+(`passages`, `omitted_passages`) y el razonamiento largo recortado, con `rationale_truncated`.
+El agente necesita el veredicto para decidir, no la evidencia de nuevo. Pendiente, dueño
+**usuario**: volver a pesar la misma entrega y medir una corrida completa contra los 23,73 USD.
+
+## Y después de los veredictos, las fuentes repetidas (2026-12-12)
+
+El recorte de los veredictos se midió sobre las dos corridas reales: la entrega de 49
+afirmaciones pasó de 276.640 a 74.813 bytes, un 73 % menos, y el bloque `verification` de 86 % a
+38 % de las afirmaciones, de 225 KB a 23 KB. El texto que la persona lee pasó de ser el 4,5 % de
+lo que se paga a ser el 19,6 %. Ninguna afirmación quedó sin veredicto ni sin motivo, las
+retenidas siguen identificándose por su `reason`, y `--full` quedó idéntico byte a byte.
+
+Eso dejó a la vista el siguiente: `passage_sources`, con 18.533 bytes, el 31 % de las
+afirmaciones y más que su texto. Traía una entrada por pasaje, repitiendo la cita del trabajo
+tantas veces como pasajes tuviera. Ahora va una entrada por obra, con sus páginas y cuántos
+pasajes aportó. Dueño **código**; falta volver a pesar, dueño **usuario**.
+
+El `rationale` recortado a 200 caracteres cumple su función (el motivo está siempre, y
+`rationale_truncated` avisa cuando sigue), pero si alguna vez el motivo de no usar una
+afirmación es largo, esos 200 pueden quedar cortos: el entero está en el informe y en `--full`.
+
+## El tercer bulto: lo que viaja dos veces (2026-12-12)
+
+Con las fuentes agrupadas por obra, la entrega de 49 afirmaciones quedó en 65.628 bytes, un
+76,3 % menos que los 276.640 del principio, y el contenido que la persona lee pasó de ser el
+8,2 % de lo que se paga a ser el 32,9 %. Ninguna afirmación perdió una obra, una página ni un
+veredicto, comprobado afirmación por afirmación contra `--full`, que sigue idéntico byte a byte.
+Lo único que la agrupación ya no permite reconstruir es cuántos pasajes caen en cada página
+concreta; obra y página, que es lo que hace falta para citar, están enteras.
+
+Esta tanda ataca lo que quedaba, dueño **código**: las exclusiones del corpus viajaban con las
+rutas que intentó la adquisición y la nota de cribado entera, en `status` y de nuevo en la
+entrega (7.940 bytes en una corrida de ocho afirmaciones, el 39 % de la respuesta junto con las
+retenidas). Ahora llevan lo que la persona acciona —nombre, DOI, motivo, la nota recortada— y
+las rutas como recuento. Y el `stated_verdict` de cada afirmación deja de viajar cuando repite
+el veredicto, que es casi siempre.
+
+## Nombrar las exclusiones que no entran (2026-12-12)
+
+Con las exclusiones recortadas a lo accionable, bajaron de 529 a 236 bytes cada una: la corrida
+de ocho afirmaciones quedó en 21.619 bytes de entrega y su `status` pelado en 13.196, un 25,6 %
+menos, porque las exclusiones viajaban por duplicado. Serie completa: la entrega de 49 fue de
+276.640 a 64.207 bytes (−76,8 %) y la de 8, de 78.891 a 21.619 (−72,6 %), sin perder un
+veredicto, un motivo, una obra, una página, un DOI ni un título.
+
+Quedaba un hueco anterior a estos recortes: la respuesta compacta corta en quince exclusiones, y
+en esa corrida 89 de 104 nunca llegaban al agente, así que no podía decir si un artículo
+concreto quedó afuera. Ahora las que no entran viajan igual por su nombre, su DOI o su
+identificador, en `omitted_exclusion_ids`, que cuesta unos 25 bytes cada una. Dueño **código**.
+
+## La factura se paga por turno, no por byte (2026-12-13)
+
+Corrida simulada completa con los recortes puestos, sobre el corpus real: 216 minutos y 56,68
+USD, contra 82 minutos y 23,73 de la línea base. No es comparable: el operador hizo tres
+investigaciones en vez de una, dos rondas de expansión por citas y dos borradores, doce turnos
+contra cinco. Lo comparable es la unidad, y ahí está lo que importa: **un turno del operador
+cuesta unos 4,65 USD y dura unos 17 minutos en las dos corridas** (4,61 contra 4,71; 978 s contra
+1.066 s), haga lo que haga adentro. Por llamada salió más caro, 0,297 USD contra 0,190.
+
+Los cuatro recortes sacaron 212 KB de la entrega, unos 53 mil tokens, contra 89,7 millones de
+tokens de caché leídos en la corrida: menos del 1 %. Están bien y se quedan, pero no son la
+palanca. La palanca es cuántas idas y vueltas tarda la conversación, y eso se ataca haciendo que
+una pausa le alcance al operador para decidir sin volver a preguntar. Pendiente, dueño
+**código**: medir qué pausas generan un turno extra y cuáles podrían resolverse en una.
+
+De confiabilidad la corrida salió bien: sostuvo separados y rotulados lo verificado, la entrega
+directa sin auditar, su propia lectura del PDF y lo externo al corpus, y le corrigió a la
+tesista una frase que un paper nuevo volvió falsa. Dos arreglos de esta tanda, dueño **código**:
+una retenida con veredicto `partial` se informaba como «no quedó respaldada», más duro que el
+propio veredicto de EZ, y ahora se informa como respaldo parcial; y la obligación de nombrar las
+retenidas aparecía solo al verificar, así que tres de una corrida nunca llegaron a la persona:
+ahora `status --answer` y `draft` la repiten mientras queden retenidas o sin auditar.
+
+Pendiente, dueño **código**: el arnés guarda los mensajes pero no las llamadas del operador, así
+que no se puede comprobar si dijo el `must_do` de `recall`, solo si hizo lo que pide.
+
+## Recall se vuelve lento cuando el corpus crece (2026-12-13)
+
+El banco de preguntas, corrido después de la corrida completa, destapó lo que importa: con el
+corpus de 30 fuentes cada pregunta tarda 14,6 s de mediana, contra 1,25 s con 18. No es de los
+cambios de esta semana (el código instalado, el viejo, tarda 12,6 s sobre el mismo corpus): es
+el corpus. El corpus creció un 67 % y `recall` se volvió diez veces más lento, y la premisa de EZ
+es que la base de una tesis crece, así que esto es la condición para que el producto sirva, no
+una mejora.
+
+Primer arreglo medido, dueño **código**: la normalización de palabras (NFKC, NFKD, ASCII,
+casefold) corría una vez por pasaje, y los pasajes se solapan, así que cada palabra la pagaba una
+vez y media; ahora corre una vez por página y cada pasaje recibe sus palabras ya normalizadas, en
+lugar de volver a normalizarlas en `recall`. Medido en el contenedor con 30 fuentes sintéticas:
+el tokenizado de los pasajes pasó de 0,30 s a 0,001 s, con las mismas palabras exactas.
+
+Pendiente, dueño **usuario**: perfilar de nuevo por etapa sobre el corpus real, para separar lo
+que es trocear de lo que es leer y verificar los PDFs (cada llamada vuelve a hashear los 30
+PDFs). Y el gold set quedó viejo: se etiquetó contra el corpus de 18 fuentes, así que las
+preguntas cuyo paper entró hoy aparecen como fallos cuando EZ acierta. Hay que re-etiquetarlo
+contra las 30 antes de volver a usar su número; el 0,59 de hoy no es comparable con el 0,76.
+
+## Dónde estaba de verdad la lentitud (2026-12-13)
+
+El perfilado por etapa sobre el corpus real corrige lo que yo había supuesto. Trocear los PDFs no
+es el cuello de botella y escaló bien: 9.815 pasajes en 2,13 s, contra 6.639 en 2,38 s el 8 de
+diciembre, o sea un 48 % más de pasajes en menos tiempo. Hashear tampoco: leer y hashear los 84
+archivos, 334 MB, cuesta 1,19 s en frío. La etapa dominante es **leer las afirmaciones
+entregadas**, 11,85 s de 15,55 s en caliente, el 76 %. Tiene sentido: las fuentes crecieron 1,7×
+pero las afirmaciones 3,1×, de 57 a 177, y ese recorrido va con las afirmaciones.
+
+Dentro de esa etapa, lo medible era encontrar cada PDF: `locate_pdf` barría el árbol de corridas
+dos veces por *hash*, 0,111 s cada vez, y `recall` preguntó por 29 fuentes: unos 3,2 s. Un solo
+barrido del mismo árbol tarda 0,186 s y responde por todos los hashes, así que ahora se hace una
+vez por proceso (`library.stored_pdfs`). Dueño **código**.
+
+Lo que **no** se cachea, y conviene dejarlo escrito: la verificación en sí. Leer esas 177
+afirmaciones pide 646 comprobaciones sobre 29 archivos, el mismo hasta 86 veces, y es tentador
+recordar el resultado; pero un PDF reemplazado después de una entrega, en el mismo proceso, tiene
+que seguir siendo detectado, y hay una prueba que lo exige. Se cachea encontrar el archivo, no
+comprobarlo.
+
+Pendiente, dueño **usuario**: descomponer los 9 s que quedan de esa etapa, que no están
+explicados. Y una corrección de método: el número de «llamada suelta» que informé antes era de un
+comando mal escrito; bien escrito, `ez recall` por CLI tarda 27 s sobre este corpus.
+
+## El estado deja de reconstruirse evento por evento (2026-12-13)
+
+El desglose de la etapa dominante lo dejó en un solo lugar: de los 12,1 s que tarda listar las
+177 afirmaciones entregadas, **11,5 s son reconstruir el estado de las cinco corridas**, 1.001
+eventos decodificados de JSON y vuelto a serializar cada uno para comprobar su digest (4,4 s en
+decodificar, 5,6 s en los digests), unos 2,28 s por corrida. Verificar PDFs, que es lo que yo
+venía persiguiendo, quedó en 0,56 s de 12 después del barrido único. Y esto escala con el log,
+no con la bibliografía: cada investigación y cada verificación suman eventos para siempre, así
+que `recall` se seguiría frenando aunque el corpus no creciera.
+
+Arreglo, dueño **código**: junto al journal se guarda `state-snapshot.json`, el estado con la
+longitud y el hash de los bytes de los que se verificó. Si esos bytes no cambiaron, un hash
+alcanza; si el journal creció, se verifica solo la cola, encadenada al último evento del
+snapshot; cualquier otra cosa vuelve a recorrer la cadena entera. Un byte cambiado invalida el
+hash, así que un journal alterado sigue fallando igual. Medido en el contenedor con mil eventos:
+0,03 s a 0,002 s. Lo que el snapshot no pretende es proteger contra alguien que pueda escribir
+archivos: la cadena tampoco lo hacía, porque sus hashes se calculan acá mismo y se pueden
+recalcular; protege contra corrupción y edición parcial, y eso se conserva.
+
+También se corrigió el perfilador, que tokenizaba los 9.815 pasajes por su cuenta y cobraba 0,8 s
+de trabajo que `recall` no hace, porque cada pasaje ya trae sus palabras.
+
+## Un journal recortado deja de leerse como si estuviera entero (2026-12-13)
+
+Al comprobar la integridad del snapshot en la máquina de Naza apareció un hueco que no es del
+snapshot: si al journal se le **alteran** bytes, falla como debe, pero si se lo **recorta** (156 de
+312 eventos) se lee sin error y devuelve el estado de un momento anterior como si fuera el actual.
+Comprobado contra `9f9ef82`, sin snapshot: pasa igual, así que es anterior y no es una regresión.
+Lo nuevo es que ahora hay con qué detectarlo, porque el snapshot es lo único que recuerda cuán
+largo era el journal.
+
+Arreglo, dueño **código**: el snapshot guarda también el hash del primer evento, y cuando el
+journal mide menos que los bytes ya verificados y su primer evento sigue siendo ese, no se sirve
+estado: `ContractError`. El hash del primer evento es lo que distingue un recorte de otro journal,
+así que una carpeta restaurada desde otro lado no se toma por recortada y vuelve a recorrer la
+cadena entera, y un append interrumpido tampoco cuenta, porque el snapshot solo mide líneas
+completas. El límite queda dicho: hace falta un snapshot escrito antes del recorte; sin eso el
+hueco sigue.
+
+## El troceado de PDFs: medir antes de cachearlo (2026-12-13)
+
+Después del snapshot, la etapa dominante de la pasada pasó a ser `troceado`, 1,99 s de 3,99 s. La
+idea obvia era persistir el índice de pasajes, pero un banco sintético del mismo volumen (445.000
+palabras, 9.900 pasajes) dice que **la aritmética de cortar los pasajes cuesta 0,27 s**, y que un
+caché de pasajes en disco cuesta 0,11 s en parsearse y armarse, pesando 11,8 MB por corpus contra
+3,4 MB del texto de páginas. Es decir: el caché ahorraría décimas y agregaría una superficie de
+invalidación, y los 1,99 s están en otra parte. `pdf_chunks` vuelve a leer el texto cacheado que el
+perfilador acababa de leer, así que el perfilador ahora mide esa relectura aparte
+(`relectura_del_texto`) y la aritmética queda por diferencia. Sin ese número no se cachea nada.
+
+## El arnés anota las llamadas del operador (2026-12-13)
+
+La línea base dejó dicho su propio límite: el turno de entrega costó 12,69 USD y leyó 15,5 millones
+de tokens de caché en 31 llamadas, y no había cómo saber en qué se fueron esas 31, porque el arnés
+guardaba solo el texto final de cada turno. Como cada llamada reenvía el contexto entero, las
+llamadas *son* la factura: sin ese desglose, reducir turnos es adivinar.
+
+Arreglo, dueño **arnés**: `scripts/simulate_user.py` corre las sesiones con
+`--output-format stream-json --verbose` y anota, por turno, qué herramienta llamó el operador y con
+qué comando (recortado a 300 caracteres). `summary.json` los cuenta por turno y por comando de `ez`,
+junto a los segundos y el costo de ese turno. Los resultados de las llamadas no se guardan, porque
+traen el texto de las afirmaciones. Con esto también se puede comprobar al fin si el operador
+**dijo** el `must_do` de recall y no solo si lo cumplió.
+
+## No frenar dos turnos seguidos por los mismos PDFs (2026-12-13)
+
+Un turno del operador costó entre 0,78 y 12,69 USD en la línea base y duró entre 2 y 43 minutos, y
+uno de los cinco (1,17 USD, 319 s) fue volver a pedir PDFs: EZ pide las obras clave sin acceso
+abierto **antes** de descargar y después, cuando la descarga falla —como era de esperar—, las vuelve
+a listar y frena otra vez. El informe de la línea base lo anotó como problema secundario 1: el
+segundo pedido incluía una que el estudiante ya había descartado.
+
+Arreglo, dueño **código**: lo que ya se pidió en `key-pdfs.json` no vuelve a detener la corrida en
+`NEEDS_USER_PDFS`. Sigue figurando en `pdf-request.md` y en el informe, porque sigue faltando; lo
+que cambia es que no se pregunta dos veces por lo mismo. Una obra clave que aparece recién después
+de las descargas (parecía bajable y no lo era) sí frena, y el mensaje dice cuántas ya se habían
+pedido. Dos pruebas, comprobadas en rojo neutralizando el arreglo.
+
+## Lo que cuesta arrancar, y lo que no se puede cachear (2026-12-13)
+
+La medición en el corpus real dio vuelta la hipótesis anterior: de los 1,99 s de `troceado`, la
+relectura del texto cacheado son **0,065 s** y la aritmética de cortar los pasajes **1,10 s**, no al
+revés. El banco sintético se había equivocado por 4× en términos absolutos (0,27 s contra 1,10),
+así que su otro número también se midió sobre el corpus real: un caché de pasajes en disco pesa
+11,1 MB, tarda 1,88 s en parsearse en frío y 0,36 s en caliente. Es decir, ahorraría 0,80 s de los
+5,8 s que tarda hoy una llamada por CLI (un 14 %) y en frío pierde. **Descartado por ahora**, con
+números: no compensa la invalidación ni el riesgo de servir pasajes de un PDF que cambió.
+
+Dónde está de verdad esa aritmética: no en armar el texto de cada pasaje (0,008 s) ni en aplanar sus
+palabras (0,05 s), sino en `normalized_tokens`, que normaliza la página y la tokeniza; probé armar
+las palabras como rebanada de una lista plana por página, y sale **más lento**. Lo único que sí paga
+es compilar el patrón una vez en lugar de pasarlo como texto en cada palabra: 445.000 llamadas a
+`findall` por corpus, 0,196 s a 0,144 s en el banco sintético y, medido después sobre el corpus real,
+el troceado de 1,115–1,145 s a 0,88–0,96 s, o sea unos 0,23 s, bastante más que lo que yo anoté.
+
+Y lo que falta explicar sigue siendo más grande que todo esto: la pasada medida son 2,45 s de los
+5,8 s de la llamada por CLI. De esos 3,3 s, una parte es importar `ez.cli`, que costaba 97 ms, de los
+cuales 90 eran `jsonschema` e `importlib.resources` que solo usa `validate`; importados dentro de
+`validate`, importar `ez.cli` pasa a 39 ms, y los comandos que no validan ningún documento (`recall`,
+`status`, `wait`) dejan de pagarlo en cada llamada. El resto de los 3,3 s se mide en la máquina de
+Naza, porque acá no hay corpus.
+
+## A dónde van de verdad los 4,6 s de una llamada (2026-12-13)
+
+Los «3,3 s sin explicar» eran un error de método mío: los 2,45 s de la pasada eran una pasada
+*caliente*, la segunda o la tercera del mismo proceso. La primera, que es la que paga una llamada por
+CLI, tarda 4,14–4,25 s, y el CLI 4,6 s. Cronometrado por dentro en la máquina de Naza:
+
+| | segundos |
+|---|---:|
+| arranque del intérprete | 0,15 |
+| `import ez.cli` | 0,23–0,25 (eran 0,66 antes de sacar `jsonschema` del tope) |
+| `import ez.acquisition` | 0,555–0,581 |
+| hash de PDFs | 1,03 (676 llamadas, 98 archivos, 504 MB, para 30 fuentes) |
+| `Store.snapshot` | 0,62 en 10 llamadas |
+| troceado y BM25 | ~1,2 |
+
+El lanzador `ez.exe` no cuesta nada: es un console_script, y `python -m ez` tarda lo mismo. Y los 5,8 s
+que yo había informado salían de un entorno sin caché de bytecode.
+
+Tres arreglos, dueño **código**:
+
+1. `plain_words` y `normalize_doi` se mudan a `ez/words.py`, que no importa nada fuera de la
+   biblioteca estándar. `recall` las usaba desde `acquisition`, que arrastra requests, urllib3 y
+   BeautifulSoup: un comando que lee el corpus no tiene por qué cargar un cliente HTTP para pasar una
+   palabra a minúsculas. `acquisition` las reexporta, así que nada se rompe, y hay una prueba que
+   comprueba en un proceso aparte que leer el corpus no importa requests ni bs4.
+2. `locate_pdf` prueba primero la copia que ya respondió para ese hash. Los mismos bytes se guardan
+   una vez por corrida, así que se le pedía un hash a cada copia. No se le cree bajo palabra: `digest`
+   tiene por clave la ruta, el tamaño y la fecha de modificación, así que un archivo reemplazado se
+   vuelve a hashear y cae a las otras copias, como antes; hay una prueba para eso.
+3. Los snapshots escritos antes del chequeo del recorte no tenían `first_event_hash`, y como un
+   snapshot solo se reescribe cuando la corrida vuelve a escribir, **las corridas ya terminadas
+   seguían con el hueco** (comprobado en la máquina de Naza sobre una copia: el recorte se leyó sin
+   error). Ahora la primera lectura se lo agrega, leyendo la primera línea del journal.
+
+## Cuando Windows no deja arrancar el navegador (2026-12-13)
+
+Punto 5 del top 5 de la línea base, y el último que quedaba abierto. En la máquina limpia
+(WIN-6DV1CG5U8D7) el Chromium de Playwright no arrancaba, con el error «side-by-side» de Windows, y
+EZ informaba solo `failed: Error`: el agente se puso a leer el código de EZ, que no tenía nada que
+ver. El navegador estaba instalado, así que `browser_missing` no aplicaba.
+
+Arreglo, dueño **código**: la ventana de inicio de sesión distingue un navegador que Windows no deja
+arrancar (`side-by-side`, `0xc000007b`, «no se puede iniciar correctamente», `api-ms-win`,
+`vcruntime`, `msvcp`) y lo informa como `browser_wont_start`, con `detail`: las primeras líneas de lo
+que dijo Windows, en una sola línea y acotadas a 400 caracteres. `ez setup --login` las pasa al
+`next_action` para que el agente se las diga a la persona tal cual, y le dice qué probar: volver a
+bajar el navegador con `ez setup --install-notebooklm` y, si sigue igual, instalar el Visual C++
+Redistributable de 64 bits. Cualquier otro final también lleva ahora su `detail`, incluido lo que el
+proceso escribió en stderr cuando su salida no se pudo leer.
+
+Y `saved_session_invalid`, que es el otro síntoma de esa máquina (`notebooklm login` responde «Already
+logged in» sin cuenta), deja de ser un código suelto: dice que el perfil guarda una sesión vieja o
+incompleta y que hay que volver a entrar aunque el navegador diga lo contrario.
+
+Falta probarlo en la máquina limpia, que no tiene login.
+
+## La espera se delega; la lectura no (2026-12-14)
+
+Naza preguntó si conviene repartir el trabajo entre subagentes, con los modelos caros reservados
+para el criterio. El transcript de la corrida completa del 2026-12-13 (56,48 USD, 3,5 h) dice dos
+cosas, y la primera corrige la premisa: **las 182 llamadas fueron todas con Sonnet**, así que el
+modelo caro no era el problema. Lo que se paga es releer contexto: 89,7 M de tokens de caché leídos
+contra 0,2 M de salida, con una mediana de **689.000 tokens de contexto por llamada** y un pico de
+932.000. Repartidas por tipo:
+
+| | llamadas | tokens |
+|---|---:|---:|
+| leer archivos (reports, `screening-request.json`, el proyecto) | 62 | 34 M |
+| esperar al motor (`ez wait`, `continue`, `status`) | 43 | 29 M |
+| criterio (`screen`, `draft`, `verify`, `recall`, `research`) | 39 | 15 M |
+
+Dos tercios son vueltas mecánicas que cargan 689.000 tokens cada una.
+
+Arreglo, dueño **documentación y agentes**: la espera se delega a un subagente barato,
+`.claude/agents/ez-corredor.md` con `model: haiku` y solo `Bash`, que repite `ez wait` hasta que la
+corrida pausa y devuelve `phase`, `signals` y `next_action` palabra por palabra. El contexto que
+carga es el suyo, no el del principal. `AGENTS.md` lo explica en «Delegate the waiting, never the
+reading», el recordatorio de cada respuesta lo nombra en la regla 8 y el mensaje de `background` se
+lo dice al padre, no al que ya está esperando.
+
+El límite es la regla 1 y no se mueve: el subagente no lee `report.md`, ni `--full`, ni un PDF, ni
+una afirmación, ni dice nada de la literatura con sus palabras. Un resumen de un resumen es
+exactamente cómo una afirmación retenida terminó contada como confirmada en la línea base.
+
+Lo que queda por decidir, y no se hace a ojo: los 34 M de leer archivos son la tajada más grande, y
+antes de mover esa lectura a otro subagente hay que ver **qué** estaba leyendo y si EZ ya se lo daba
+en su respuesta. Si el operador abre `report.md` 62 veces, el problema puede ser que falte algo en
+el JSON, y entonces lo que corresponde es darlo ahí, no mudar los tokens de contexto.
+
+## Lo que faltaba en la respuesta, y por eso el operador abría archivos (2026-12-14)
+
+Antes de mudar lectura a un subagente, se midió **qué** leía el operador en las 62 llamadas de
+lectura de la corrida completa, y si la respuesta de EZ ya se lo traía. Primero, una corrección del
+número de ayer: esas lecturas **agregaron 0,69 M de tokens**, no 34 M; los 34 M son el contexto que
+se volvió a cargar en las llamadas siguientes. Pesan tanto porque ocurrieron con el contexto ya en
+600–900 mil tokens.
+
+Lo que encontró, por tamaño:
+
+1. **Abrir el PDF entero para confirmar una identidad: unos 29,6 M de 94 M, casi un tercio de la
+   corrida.** `Read` con `pages` falló en esa máquina (falta `pdftoppm`), así que el operador leyó
+   los archivos completos: una tesis de 263.000 tokens y otro PDF de 54.000, que después viajaron en
+   las 93 llamadas siguientes, para cotejar un título y un DOI. `identity_review` traía `title`,
+   `doi` y `pdf_path`, y el `next_action` decía «abre la primera página». Arreglo: trae `header`, con
+   el comienzo de la primera página (700 caracteres) y los DOI que aparecen ahí, y el `next_action`
+   dice que no abra el PDF salvo que eso no alcance.
+2. **Volver al informe a buscar las retenidas: unos 12,6 M.** `verification.withheld[]` traía `id`,
+   `reason` y `marker`, pero no el texto, que es justo lo que el operador tiene que decir palabra por
+   palabra. Arreglo: trae `text` y el `context` recortado a 300 caracteres.
+3. `corpus_exclusions` es el 94 % de `status --full` (90 de 95 KB) y por eso la salida no entraba en
+   la respuesta: unos 2–3 M en greps. **No se tocó**: con lo anterior, el operador no necesita
+   `--full` para saber qué decir, y recortar `--full` rompería su contrato, que es no esconder nada.
+4. Leer `screening-request.json` entero porque el JSON solo trae el conteo: 0,9 M. Tampoco se tocó;
+   el cribado es criterio real y 0,9 M no justifica otra superficie.
+
+Los dos arreglos cubren unos 42 M de los 94 M. Cuánto baja de verdad se sabe repitiendo la corrida
+completa, que cuesta unos 56 USD, así que se pregunta antes de correrla.
+
+## La entrega indica cómo leerla y la revisión manual incluye el pasaje (2026-12-16)
+
+Se retoman los dos pendientes medidos en el traspaso del 2026-12-16, dueño **código**:
+
+1. El `next_action` de la entrega directa indica `ez status <corrida> --answer --json`, con el
+   identificador real de la corrida, para obtener las afirmaciones con `citation` y marcador.
+   El informe sigue disponible en `workspace.report_link` para la persona. La prueba ejecuta
+   el comando indicado y comprueba que devuelve afirmaciones citables sin otra consulta a
+   NotebookLM.
+2. La respuesta compacta de `ez verify` conserva una referencia completa por afirmación,
+   con el pasaje literal, su fuente, su PDF y la página cuando exista. `omitted_passages`
+   cuenta solo los restantes. La salida completa no cambia, ni los recortes de `status`,
+   la entrega o el cribado. Las pruebas comprueban el pasaje sin recortar, las omisiones y
+   que pedir la muestra no registra un juicio humano.
+
+Los 7,2 M y 4,7 M de tokens son el arrastre observado en la medición anterior, no un ahorro
+medido después de estos cambios. Las comprobaciones son offline, desde el clon del arnés en
+`Documents\ez-sim\harness`; no se repitió la corrida completa ni se subieron PDFs a NotebookLM.
+
+## Entrega verificada y evidencia por afirmación (2026-12-16)
+
+El `next_action` de la entrega verificada indica también `ez status <corrida> --answer --json`.
+El aviso de `verification.must_tell` conserva su lugar al principio cuando hay retenidas o
+afirmaciones sin auditar. La respuesta compacta de ese comando indica cómo ampliar una sola
+afirmación con `--claim <id>` antes de pedir toda la respuesta con `--full`.
+
+`ez status <corrida> --answer --claim <id> --json` entrega solo esa afirmación con su contexto,
+cita, marcador, referencias y verificación íntegros. Conserva los límites globales, incluidas
+retenidas, cobertura, lagunas y `verification.must_tell`, y cuenta afirmaciones seleccionadas,
+omitidas y referencias. Pasa por los mismos controles de Store, contrato, diagnóstico, corpus
+y protocolo que la respuesta entera; rechaza ids retenidos, inexistentes o ambiguos y exige
+`--answer`. MCP ofrece `ez_status(..., answer=true, claim="<id>", full=false)` con la misma
+semántica. `--full` sin selector no cambia; con selector amplía los metadatos globales sin
+ampliar la selección. No se modifican las corridas para presentar esta vista.
+
+La medición reproducible `scripts/profile_claim_access.py` usa copias locales de respuestas
+reales y comparte la presentación y serialización de `status`; verifica los hashes de entrada
+antes y después. Imprime solo bytes, conteos, distribuciones y hashes: distingue el archivo
+`answer.json` con su formato original del JSON compacto y completo, y compara cada selección
+contra ambos. Es un replay de presentación, no una ejecución de CLI ni una validación de esas
+corridas incompletas. La integridad y los rechazos se prueban aparte con fixtures offline en el
+arnés. Los bytes que incorpora una respuesta se miden una vez; su arrastre depende de las
+llamadas posteriores y no se convierte aquí a tokens, dinero ni ahorro de una corrida real.
+No se lanza la corrida paga ni se llama a NotebookLM.
+El selector sirve para unas pocas afirmaciones: para toda la evidencia se pide `--full` una
+vez. La suma de bytes de pedir todos los ids por separado no mide arrastre ni justifica
+reemplazar una lectura completa por muchas llamadas que vuelven a cargar el contexto.
+
+## Lectura puntual de un PDF existente (2026-12-16)
+
+`ez pdf` selecciona inequívocamente un PDF ya verificado del proyecto y devuelve páginas
+dirigidas o hasta tres páginas ordenadas léxicamente, con ampliación explícita, offsets y
+cobertura de salida. Sin coincidencias no declara ausencia. Comprueba estado Store, contrato,
+manifiesto y bytes actuales; la lectura dirigida extrae solo las páginas pedidas y no usa el
+caché de texto como autoridad. `ez ask` sigue usando NotebookLM por defecto.
+
+De `library-v7` se recupera el recorrido de selección y propuesta con pasaje literal, sin
+integrar biblioteca global, compendios, búsqueda externa ni su pipeline de investigaciones.
+`pdf-claim` exige pasaje literal en la página, preserva signos y números y rechaza bibliografía;
+conserva pregunta, atribución y contexto. Solo localiza evidencia: no evalúa respaldo semántico
+ni registra ausencias. El registro usa Store y marcadores `local-…` separados de los de página
+y de respuestas existentes. `pdf-claims --claim` revalida la propuesta y `--check` comprueba
+marcadores aun sin respuesta NotebookLM previa; `draft --check` también los acepta dentro del
+mismo proyecto. CLI, MCP, manifiesto Desktop y guías exponen el recorrido completo.
+
+Las pruebas offline usan PDFs sintéticos con texto real extraíble y manifiestos canónicos:
+selección ambigua/ajena, integridad y alteraciones, página y cita inventadas, signos, caché
+adulterado, bibliografía, atribución, recortes sin saltos, lectura parcial y marcadores locales.
+La medición `scripts/profile_local_pdf.py` genera exclusivamente fixtures sintéticos y compara
+latencia local y tamaños de lectura dirigida, ranking y texto completo de esos mismos bytes.
+No mide corpus real, calidad de respuesta, modelos, dinero ni ahorro de una investigación.
+
+## Cierre offline de lectura puntual (2026-12-19)
+
+Se completó la implementación iniciada el 2026-12-16, dueño **código**. La lectura local toma
+el estado del último evento comprometido del journal, después de los controles de Store:
+un manifiesto o contrato alterado junto con el contenido del snapshot no puede convertirse
+en identidad o metadatos vigentes. La lectura inversa por bloques evita reconstruir todas
+las proyecciones y descarta un append incompleto. El contexto para ampliar una propuesta
+expone argumentos estructurados, conservando preguntas con comillas y proyectos con espacios.
+Las citas que cruzan el encabezado de bibliografía o su contenido se rechazan, aunque incluyan
+una transición posterior a un apéndice; el texto del apéndice puede registrarse por separado.
+La comprobación normal de borradores no carga el registro local si no usa sus marcadores;
+cuando los usa, carga el registro una vez y vuelve a comprobar cada evidencia.
+
+Las 20 pruebas específicas pasaron en `Documents\ez-sim\harness`, con PDFs exclusivamente
+sintéticos y sin servicios. La medición reproducible de 40 páginas sintéticas, tres llamadas
+por operación en el mismo proceso, devolvió 9.098 bytes para dos páginas dirigidas, 12.743
+para el ranking y 138.562 para texto completo. Sus medianas fueron 0,030 s, 0,223 s y 0,214 s;
+la primera lectura dirigida tardó 0,390 s. Son llamadas locales con serialización JSON y
+controles de integridad; el baseline no es una respuesta ni el CLI anterior. No establecen
+latencia de corpus reales, calidad semántica, arrastre de tokens ni ahorro económico;
+había otras comprobaciones offline en curso y los tiempos no son un benchmark aislado.
+La evidencia local queda fuera del repositorio, en
+`Documents\ez-sim\local-pdf-measurement-2026-12-19`.

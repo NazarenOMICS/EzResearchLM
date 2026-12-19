@@ -1,7 +1,7 @@
 """Page of the local PDF where a cited passage appears, so a reader can check it quickly."""
 import re
 
-from .acquisition import plain_words
+from .words import plain_words
 from . import pdftext
 
 

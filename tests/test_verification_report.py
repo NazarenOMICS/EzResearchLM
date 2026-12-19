@@ -34,7 +34,16 @@ class VerificationSummaryTests(unittest.TestCase):
             {'id': 'qa2-23', 'reason': 'verdict_unsupported', 'verification': {'verdict': 'unsupported'}}]))
         self.assertEqual(summary['withheld'], [{'id': 'qa2-23', 'marker': '[EZ:qa2-23]', 'reason': 'verdict_unsupported',
                                                 'verdict': 'unsupported'}])
-        self.assertIn('1 no quedaron respaldadas y no se pueden citar: [EZ:qa2-23].', summary['must_tell'])
+        self.assertIn('1 no quedó respaldada y no se puede citar: [EZ:qa2-23].', summary['must_tell'])
+
+    def test_a_withheld_claim_carries_what_has_to_be_said_about_it(self):
+        # Naming only the marker sent the operator back to report.md: 12,6 M cache tokens of a live run (2026-12-14).
+        summary = verification_summary(answer(claims=2, withheld=[
+            {'id': 'qa1-6', 'text': 'El etambutol no altera AftA/B/C/D.', 'context': 'c ' * 400,
+             'reason': 'verdict_partial', 'verification': {'verdict': 'partial'}}]))
+        entry = summary['withheld'][0]
+        self.assertEqual(entry['text'], 'El etambutol no altera AftA/B/C/D.')
+        self.assertEqual(len(entry['context']), 300)  # bounded: the claim is what must be said, not its whole context
 
     def test_a_clean_verification_says_so_instead_of_staying_silent(self):
         summary = verification_summary(answer(claims=4), direct_total=4)
@@ -143,3 +152,100 @@ class MarkerIdentityTests(unittest.TestCase):
         result = check_draft({'claims': [claim]}, 'Dice esto [EZ:qa2-23].',
                              previous={'qa2-23': self.fingerprint(claim)})
         self.assertEqual((result['moved_markers'], result['valid'], result['claims_used']), ([], True, ['qa2-23']))
+
+
+class VerdictDigestTests(unittest.TestCase):
+    """The verdict of each claim travelled with the passages it cited: 86 % of a delivery (2026-12-12)."""
+    VERDICT = {'verdict': 'supported', 'stated_verdict': 'supported', 'batch_size': 10, 'grounding': 'passage',
+               'rationale': 'Respaldo ' + 'largo ' * 80,
+               'passages': [{'source_id': 's1', 'cited_text': 'x' * 900}, {'source_id': 's2', 'cited_text': 'y' * 900}]}
+
+    def digest(self, **extra):
+        from ez.cli import verdict_digest
+        return verdict_digest(dict(self.VERDICT, **extra))
+
+    def test_the_verdict_survives_and_the_evidence_does_not(self):
+        digest = self.digest()
+        self.assertEqual((digest['verdict'], digest['grounding'], digest['passages']), ('supported', 'passage', 2))
+        self.assertNotIn('x' * 900, json.dumps(digest))
+        self.assertEqual(digest['omitted_passages'], 2)
+
+    def test_a_long_rationale_is_clipped_and_says_so(self):
+        digest = self.digest()
+        self.assertTrue(digest['rationale_truncated'])
+        self.assertLess(len(digest['rationale']), 210)
+
+    def test_a_short_rationale_travels_whole(self):
+        digest = self.digest(rationale='Respaldo [1]')
+        self.assertEqual(digest['rationale'], 'Respaldo [1]')
+        self.assertNotIn('rationale_truncated', digest)
+
+    def test_a_withheld_claim_keeps_the_reason_that_explains_it(self):
+        digest = self.digest(verdict='unverified', reason='verdict_unsupported')
+        self.assertEqual((digest['verdict'], digest['reason']), ('unverified', 'verdict_unsupported'))
+
+    def test_a_whole_delivery_shrinks_several_times_over(self):
+        from ez.cli import compact
+        claims = [{'id': f'qa1-{n}', 'marker': f'[EZ:r/qa1-{n}]', 'text': 'Una afirmación.', 'references': [],
+                   'verification': dict(self.VERDICT)} for n in range(1, 11)]
+        before = len(json.dumps(claims, ensure_ascii=False))
+        after = len(json.dumps(compact({'claims': claims})['claims'], ensure_ascii=False))
+        self.assertLess(after * 3, before)
+
+
+class StatedVerdictTests(unittest.TestCase):
+    """It is worth bytes only when EZ read something other than what the verification stated."""
+    def digest(self, verdict):
+        from ez.cli import verdict_digest
+        return verdict_digest(verdict)
+
+    def test_the_echo_of_the_verdict_does_not_travel(self):
+        self.assertNotIn('stated_verdict', self.digest({'verdict': 'supported', 'stated_verdict': 'supported'}))
+
+    def test_a_disagreement_travels(self):
+        digest = self.digest({'verdict': 'unverified', 'stated_verdict': 'partial'})
+        self.assertEqual(digest['stated_verdict'], 'partial')
+
+    def test_a_verdict_without_the_field_is_left_alone(self):
+        self.assertEqual(self.digest({'verdict': 'supported'}), {'verdict': 'supported'})
+
+
+class TheObligationComesBackTests(unittest.TestCase):
+    """Three withheld claims were never named, because the obligation appeared once and never again (2026-12-13)."""
+    ANSWER = {'audit_kind': 'mechanical_traceability_and_notebooklm_support', 'contract_hash': 'c', 'corpus_hash': 'x',
+              'support_protocol': None, 'claims': [{'id': 'qa1-2', 'text': 'T', 'references': [], 'scope_ids': ['s']}],
+              'withheld_claims': [{'id': 'qa1-6', 'marker': '[EZ:r/qa1-6]', 'reason': 'verdict_partial',
+                                   'verification': {'verdict': 'unverified', 'stated_verdict': 'partial'}}]}
+
+    def test_a_partial_verdict_is_told_as_partial_and_not_as_unsupported(self):
+        from ez.deliver import verification_summary
+        must = verification_summary(self.ANSWER)['must_tell']
+        self.assertIn('respaldo parcial', must)
+        self.assertIn('[EZ:r/qa1-6]', must)
+        self.assertNotIn('no quedó respaldada', must)
+
+    def test_the_withheld_one_keeps_what_the_verification_stated(self):
+        from ez.deliver import verification_summary
+        self.assertEqual(verification_summary(self.ANSWER)['withheld'][0]['stated_verdict'], 'partial')
+
+    def test_drafting_repeats_the_obligation_instead_of_assuming_it_was_said(self):
+        import tempfile
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez import cli
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'ez-run'
+            folder.mkdir()
+            state = {'contract_hash': 'c', 'corpus_hash': 'x', 'answer': {'status': 'complete'}}
+            answer = dict(self.ANSWER, support_protocol=sorted(cli.CURRENT_PROTOCOLS)[0], delivery='verified')
+            out = StringIO()
+            with patch('ez.cli.Store') as store, patch('ez.cli.read_json', return_value=answer), \
+                    patch('ez.vault.check_claim_pdfs'), redirect_stdout(out):
+                store.return_value.state.return_value = state
+                cli.draft_command(folder, Namespace(check=None, json=True, full=False))
+        material = json.loads(out.getvalue())
+        self.assertIn('respaldo parcial', material['next_action'])
+        self.assertEqual(material['verification']['withheld'][0]['id'], 'qa1-6')

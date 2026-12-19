@@ -53,7 +53,8 @@ Before committing edits to long-lived Markdown or index files:
 | Claude Desktop extension | `desktop/` |
 | Benchmark and gold set | `gold_set_benchmark/` |
 | Score of `recall` against the question bank | `gold_set_benchmark/puntuar_recall.py` |
-| Simulated end-to-end test (student agent and operator agent) | `scripts/simulate_user.py` |
+| Simulated end-to-end test (student agent and operator agent) | `scripts/simulate_user.py` — records the operator's calls per turn, never their results |
+| Weight of each JSON answer the agent receives | `scripts/profile_answers.py` |
 | Plan in force | `docs/roadmap.md` |
 
 Runs live outside the repository, in `~/.ezresearch/runs` by default (`EZRESEARCH_RUNS_ROOT`

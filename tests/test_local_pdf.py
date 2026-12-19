@@ -1,0 +1,313 @@
+"""Offline tests use actual synthetic PDF extraction and no model/NotebookLM double."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from ez import cli, local_pdf, mcp_server
+from ez.contracts import ContractError, digest
+from ez.state import Store, atomic_json, lock, read_json
+from local_pdf_fixture import fixture, QUOTE
+
+
+class LocalPdfTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.folder, self.source = fixture(self.root)
+        self.no_process = patch('ez.process.run', side_effect=AssertionError('No services allowed'))
+        self.no_process.start()
+        self.addCleanup(self.no_process.stop)
+
+    def call(self, *args):
+        output = StringIO()
+        with redirect_stdout(output), patch('ez.cli.load_environment'), patch('ez.cli.load_user_config'):
+            code = cli.main(['--root', str(self.root), *args, '--json'])
+        return code, json.loads(output.getvalue())
+
+    def read(self, *args, question='What changed in the blue counter?'):
+        return self.call('pdf', question, '--project', 'synthetic', '--source', 's1', *args)
+
+    def register(self, quote=QUOTE, page=2, text='The blue counter changed under the synthetic condition.'):
+        return self.call('pdf-claim', text, '--project', 'synthetic', '--source', 's1', '--question', 'What changed?',
+                         '--page', str(page), '--quote', quote)
+
+    def test_end_to_end_without_notebook_answer_read_register_recover_and_check(self):
+        self.assertFalse((self.folder / 'answer.json').exists())
+        before = (self.folder / 'events.jsonl').read_bytes()
+        code, reading = self.read('--pages', '2')
+        self.assertEqual(code, 0)
+        self.assertIn(QUOTE, reading['pages'][0]['text'])
+        self.assertEqual(reading['source']['citation'], 'Example, 2026')
+        self.assertEqual(reading['coverage']['complete_text_pages'], [2])
+        self.assertFalse(reading['coverage']['whole_document_returned'])
+        code, registered = self.register()
+        self.assertEqual(code, 0, registered)
+        proposal = registered['proposal']
+        self.assertEqual(proposal['question'], 'What changed?')
+        self.assertFalse(proposal['verification']['semantic_assessment'])
+        code, recovered = self.call('pdf-claims', '--project', 'synthetic', '--claim', proposal['id'])
+        self.assertEqual((code, recovered['proposal']), (0, proposal))
+        code, listed = self.call('pdf-claims', '--project', 'synthetic')
+        self.assertEqual(listed['proposals'][0]['id'], proposal['id'])
+        draft = self.root / 'synthetic-draft.md'
+        draft.write_text(proposal['text'] + ' (' + proposal['citation'] + ') ' + proposal['marker'], encoding='utf-8')
+        code, checked = self.call('pdf-claims', '--project', 'synthetic', '--check', str(draft))
+        self.assertEqual((code, checked['valid']), (0, True))
+        self.assertIn('no evaluó', checked['must_tell'])
+        self.assertEqual(before, (self.folder / 'events.jsonl').read_bytes())
+        self.assertEqual(self.register()[1]['proposal']['id'], proposal['id'])
+
+    def test_ambiguous_selection_foreign_missing_and_paths_do_not_read_arbitrary_files(self):
+        fixture(self.root, source_id='s2', pages=['A different synthetic document.'], doi='10.0000/second')
+        code, result = self.call('pdf', 'Question', '--project', 'synthetic')
+        self.assertEqual((code, result['kind'], len(result['candidates'])), (0, 'pdf_selection', 2))
+        fixture(self.root, project='foreign', source_id='foreign', pages=['Foreign project fixture.'])
+        for selector in ('foreign', 'missing', self.source['pdf_path']):
+            code, result = self.call('pdf', 'Question', '--project', 'synthetic', '--source', selector)
+            self.assertEqual(result['kind'], 'pdf_selection')
+            self.assertNotIn('pages', result)
+        for selector in (self.source['doi'], self.source['content_sha256'][:12]):
+            code, result = self.call('pdf', 'Question', '--project', 'synthetic', '--source', selector, '--pages', '2')
+            self.assertEqual((code, result['kind']), (0, 'pdf_reading'))
+
+    def test_duplicate_source_id_or_doi_with_different_bytes_is_ambiguous(self):
+        fixture(self.root, pages=['Another actual synthetic PDF.'])
+        self.assertEqual(self.read()[1]['kind'], 'pdf_selection')
+        self.assertEqual(self.register()[0], 4)
+
+    def test_missing_and_replaced_pdf_fail_at_read_registration_and_draft_check(self):
+        marker = self.register()[1]['proposal']['marker']
+        path = Path(self.source['pdf_path'])
+        original = path.read_bytes()
+        for contents in (None, b'changed'):
+            if contents is None:
+                path.unlink()
+            else:
+                path.write_bytes(contents)
+            self.assertEqual(self.read()[0], 4)
+            self.assertEqual(self.register()[0], 4)
+            self.assertEqual(self.call('pdf-claims', '--project', 'synthetic', '--check-text', marker)[0], 4)
+            index = self.call('pdf-claims', '--project', 'synthetic')[1]
+            self.assertNotIn('text', index['proposals'][0])
+            self.assertNotIn('must_tell', index)
+            path.write_bytes(original)
+
+    def test_manifest_contract_journal_and_registry_tampering_rejected(self):
+        for name in ('sources.json', 'research-contract.json', 'events.jsonl'):
+            with self.subTest(name=name):
+                path = self.folder / name
+                original = path.read_bytes()
+                path.write_bytes(original.replace(b'Synthetic', b'Altered__', 1) if name != 'sources.json'
+                                 else original.replace(b's1', b's2', 1))
+                self.assertEqual(self.read()[0], 4)
+                path.write_bytes(original)
+        proposal = self.register()[1]['proposal']
+        path = local_pdf.registry(self.root, 'synthetic') / 'claims.json'
+        value = read_json(path)
+        value[proposal['id']]['quote'] = 'Invented content with more than six different words.'
+        atomic_json(path, value)
+        self.assertEqual(self.call('pdf-claims', '--project', 'synthetic', '--claim', proposal['id'])[0], 4)
+
+    def test_consistent_forged_source_or_contract_snapshot_cannot_replace_journal_state(self):
+        for name, hash_key in (('sources.json', 'sources_hash'), ('research-contract.json', 'contract_hash')):
+            with self.subTest(name=name):
+                path = self.folder / name
+                snapshot_path = self.folder / 'state-snapshot.json'
+                original, original_snapshot = path.read_bytes(), snapshot_path.read_bytes()
+                value = read_json(path)
+                if name == 'sources.json':
+                    value[0]['title'] = 'Forged synthetic metadata'
+                else:
+                    value['question'] = 'Forged synthetic contract question'
+                atomic_json(path, value)
+                snapshot = read_json(snapshot_path)
+                snapshot['state'][hash_key] = digest(value)
+                atomic_json(snapshot_path, snapshot)
+                self.assertEqual(self.read('--pages', '2')[0], 4)
+                self.assertEqual(self.register()[0], 4)
+                path.write_bytes(original)
+                snapshot_path.write_bytes(original_snapshot)
+
+    def test_forged_snapshot_cannot_promote_unverified_identity(self):
+        store = Store(self.folder)
+        changed = dict(self.source, identity_status='unknown')
+        state = store.state()
+        state['sources_hash'] = digest([changed])
+        with lock(self.folder):
+            store.commit(state, {'sources.json': [changed]})
+        atomic_json(self.folder / 'sources.json', [self.source])
+        snapshot_path = self.folder / 'state-snapshot.json'
+        snapshot = read_json(snapshot_path)
+        snapshot['state']['sources_hash'] = digest([self.source])
+        atomic_json(snapshot_path, snapshot)
+        self.assertEqual(self.read('--pages', '2')[0], 4)
+
+    def test_cache_text_never_legitimizes_invented_quote(self):
+        cache = self.root.parent / 'cache' / 'pages' / (self.source['content_sha256'] + '.json')
+        self.addCleanup(lambda: cache.unlink(missing_ok=True))
+        fake = 'Invented passage absent from every page of this PDF.'
+        atomic_json(cache, {'sha256': self.source['content_sha256'], 'pages': [fake] * 5})
+        self.assertEqual(self.register(fake)[0], 4)
+        self.assertNotIn(fake, self.read('--pages', '2')[1]['pages'][0]['text'])
+
+    def test_literal_match_preserves_numbers_signs_punctuation_case_and_page(self):
+        self.assertEqual(self.register(QUOTE.replace(' ', '\n'))[0], 0)
+        for changed in (QUOTE.replace('-2', '2'), QUOTE.replace('+3', '-3'), QUOTE.replace('units.', 'units!'),
+                        QUOTE.lower(), 'This invented quotation does not appear in the document.'):
+            self.assertEqual(self.register(changed)[0], 4, changed)
+        self.assertEqual(self.register(page=1)[0], 4)
+        for page in (0, 6, -1):
+            self.assertEqual(self.register(page=page)[0], 4)
+        for pages in ('0', '6', '2-9', 'bad', '3-2'):
+            self.assertEqual(self.read('--pages', pages)[0], 4)
+        for quote, page in (('10 is a synthetic value with six words.', '-10 is a synthetic value with six words.'),
+                            ('2.5 is a synthetic value with six words.', '12.5 is a synthetic value with six words.')):
+            self.assertIsNone(local_pdf.literal(quote, page))
+
+    def test_truncation_continues_without_losing_characters_and_never_marks_full_page(self):
+        full = self.read('--pages', '2')[1]['pages'][0]['text']
+        parts, offset = [], 0
+        while True:
+            code, result = self.read('--pages', '2', '--offset', str(offset), '--max-chars', '17')
+            self.assertEqual(code, 0)
+            row = result['pages'][0]
+            self.assertTrue(row['truncated'])
+            self.assertEqual(result['coverage']['complete_text_pages'], [])
+            parts.append(row['text'])
+            if row['next_offset'] is None:
+                break
+            offset = row['next_offset']
+        self.assertEqual(''.join(parts), full)
+        self.assertEqual(self.read('--pages', '2', '--offset', str(len(full) + 1))[0], 4)
+
+    def test_lexical_ranking_and_empty_or_partial_reads_never_establish_absence(self):
+        code, value = self.read(question='blue counter')
+        self.assertEqual(value['pages'][0]['page'], 2)
+        self.assertFalse(value['retrieval']['semantic_assessment'])
+        code, value = self.read(question='unmatchablequestion')
+        self.assertTrue(value['retrieval']['fallback_first_page'])
+        self.assertFalse(value['coverage']['absence_assessed'])
+        self.assertIn('no encontrado en lo consultado', value['must_do'])
+        code, value = self.read('--pages', '5')
+        self.assertTrue(value['pages'][0]['empty_text'])
+        self.assertEqual(value['coverage']['complete_text_pages'], [])
+
+    def test_bibliography_rejected_and_other_work_attribution_preserved(self):
+        quote = 'Example (2019). A fictional description of the green counter.'
+        self.assertEqual(self.register(quote, 4)[0], 4)
+        self.assertEqual(self.register('References\n' + quote, 4)[0], 4)
+        quote = 'Another fictional report by Example (2019) described a green counter.'
+        code, result = self.register(quote, 3, text='Another report described the green counter.')
+        self.assertEqual(code, 0)
+        self.assertEqual(result['proposal']['quote'], quote)
+        self.assertIn('otro trabajo', result['must_tell'])
+
+    def test_quote_overlapping_references_is_rejected_and_appendix_exits_references(self):
+        before = 'The synthetic counter has a deliberately fictional context.'
+        reference = 'Example (2019). A fictional description of the green counter.'
+        appendix = 'Appendix\nThe synthetic appendix contains another entirely fictional description.'
+        text = before + '\nReferences\n' + reference + '\n' + appendix
+        fixture(self.root, source_id='overlap', pages=[text])
+        for quote in (text, before + '\nReferences\n' + reference,
+                      'References\n' + reference, reference + '\n' + appendix):
+            code, _ = self.call('pdf-claim', 'Synthetic proposal.', '--project', 'synthetic', '--source', 'overlap',
+                                '--question', 'What changed?', '--page', '1', '--quote', quote)
+            self.assertEqual(code, 4, quote)
+        code, _ = self.call('pdf-claim', 'Synthetic appendix proposal.', '--project', 'synthetic', '--source', 'overlap',
+                            '--question', 'What changed?', '--page', '1', '--quote', appendix)
+        self.assertEqual(code, 0)
+
+    def test_old_canonical_bibliography_proposal_is_rejected_on_recovery_and_check(self):
+        proposal_id = self.register()[1]['proposal']['id']
+        entry = dict(local_pdf.load_claims(self.root, 'synthetic')[proposal_id])
+        entry.update(page=4, quote='References\nExample (2019). A fictional description of the green counter.')
+        entry.pop('id')
+        entry['id'] = 'local-' + digest(entry)[:24]
+        folder = local_pdf.registry(self.root, 'synthetic')
+        with lock(folder):
+            claims = {entry['id']: entry}
+            Store(folder).commit({'claims': claims}, {'claims.json': claims})
+        self.assertEqual(self.call('pdf-claims', '--project', 'synthetic', '--claim', entry['id'])[0], 4)
+        self.assertEqual(self.call('pdf-claims', '--project', 'synthetic', '--check-text', f'[EZ:{entry["id"]}]')[0], 4)
+
+    def test_proposal_cannot_resolve_in_another_project_or_via_forged_snapshot(self):
+        proposal = self.register()[1]['proposal']
+        code, result = self.call('pdf-claims', '--project', 'foreign', '--check-text', proposal['marker'])
+        self.assertEqual((code, result['valid']), (4, False))
+        path = local_pdf.registry(self.root, 'synthetic') / 'state-snapshot.json'
+        snapshot = read_json(path)
+        snapshot['state']['claims'] = {}
+        atomic_json(path, snapshot)
+        self.assertEqual(self.call('pdf-claims', '--project', 'synthetic', '--claim', proposal['id'])[0], 0)
+        forged = dict(local_pdf.load_claims(self.root, 'synthetic')[proposal['id']], quote='Forged')
+        with self.assertRaises(ContractError):
+            local_pdf.validate_claim(self.root, 'synthetic', forged)
+
+    def test_consistent_registry_rollback_still_hits_store_truncation_gate(self):
+        self.register()
+        folder = local_pdf.registry(self.root, 'synthetic')
+        first_journal = (folder / 'events.jsonl').read_bytes()
+        first_claims = (folder / 'claims.json').read_bytes()
+        self.register(text='Another proposal concerning exactly the same synthetic condition.')
+        (folder / 'events.jsonl').write_bytes(first_journal)
+        (folder / 'claims.json').write_bytes(first_claims)
+        self.assertEqual(self.call('pdf-claims', '--project', 'synthetic')[0], 4)
+
+    def test_directed_reads_use_state_snapshot_without_full_projection_replay(self):
+        store = Store(self.folder)
+        state = store.state()
+        state['synthetic_padding'] = 'x' * 150000
+        with lock(self.folder):
+            store.commit(state, {})
+        with (self.folder / 'events.jsonl').open('ab') as stream:
+            stream.write(b'{"incomplete":')
+        with patch.object(Store, 'events', side_effect=AssertionError('Do not replay the full journal')):
+            self.assertEqual(self.read('--pages', '2')[0], 0)
+
+    def test_expand_context_preserves_arguments_as_data(self):
+        question = 'What about "quoted" values, apostrophes\' and $(unsafe)?'
+        project = 'synthetic project with spaces'
+        fixture(self.root, project=project)
+        code, result = self.call('pdf-claim', 'Synthetic proposal.', '--project', project, '--source', 's1',
+                                 '--question', question, '--page', '2', '--quote', QUOTE)
+        self.assertEqual(code, 0)
+        self.assertEqual(result['proposal']['context']['expand'], {
+            'command': 'pdf', 'question': question, 'project': project,
+            'source': result['proposal']['sha256'], 'pages': '2'})
+
+    def test_registered_origin_check_does_not_read_unrelated_project_contract(self):
+        proposal = self.register()[1]['proposal']
+        other, _ = fixture(self.root, project='foreign', pages=['Foreign synthetic fixture.'])
+        original = local_pdf.read_json
+        def guarded(path):
+            self.assertFalse(Path(path).is_relative_to(other))
+            return original(path)
+        with patch('ez.local_pdf.read_json', side_effect=guarded):
+            self.assertEqual(self.call('pdf-claims', '--project', 'synthetic', '--claim', proposal['id'])[0], 0)
+
+    def test_identity_gate_and_mcp_forwarding(self):
+        with lock(self.folder):
+            store = Store(self.folder)
+            changed = dict(self.source, identity_status='unknown')
+            state = store.state()
+            state['sources_hash'] = digest([changed])
+            store.commit(state, {'sources.json': [changed]})
+        self.assertEqual(self.read()[1]['kind'], 'pdf_selection')
+        with patch('ez.mcp_server.ez', return_value={}) as run:
+            mcp_server.ez_pdf('Q', 'P', 's1', '2-3', 10, 4000)
+            self.assertEqual(run.call_args.args, ('pdf', 'Q', '--project', 'P', '--source', 's1', '--pages', '2-3',
+                                                 '--offset', 10, '--max-chars', 4000))
+            mcp_server.ez_pdf_claim('T', 'P', 's1', 'Q', 2, QUOTE)
+            self.assertIn('--question', run.call_args.args)
+            mcp_server.ez_pdf_claims('P', check_text='Draft')
+            self.assertEqual(run.call_args.args, ('pdf-claims', '--project', 'P', '--check-text', 'Draft'))
+        self.assertTrue({mcp_server.ez_pdf, mcp_server.ez_pdf_claim, mcp_server.ez_pdf_claims} <= set(mcp_server.TOOLS))
+
+
+if __name__ == '__main__':
+    unittest.main()

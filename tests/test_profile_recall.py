@@ -7,7 +7,7 @@ from unittest.mock import patch
 from scripts.profile_recall import stages
 
 STAGES = {'historial', 'afirmaciones', 'fuentes', 'integridad_y_texto', 'troceado',
-          'bm25_afirmaciones', 'tokenizado_pasajes', 'bm25_pasajes'}
+          'relectura_del_texto', 'bm25_afirmaciones', 'tokenizado_pasajes', 'bm25_pasajes'}
 
 
 class ProfileRecallTests(unittest.TestCase):

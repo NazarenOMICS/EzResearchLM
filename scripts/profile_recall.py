@@ -4,8 +4,8 @@
     python scripts/profile_recall.py --project <proyecto> --question "<pregunta>" [--repeat 3] [--json]
 
 Mide por etapa, dentro del mismo proceso: leer las afirmaciones del proyecto, comprobar la
-integridad y leer el texto cacheado de cada PDF, trocear ese texto en pasajes, y las dos pasadas
-de BM25. Imprime también el arranque del intérprete, que una llamada por CLI paga siempre.
+integridad y leer el texto cacheado de cada PDF, trocear ese texto en pasajes, releer ese texto
+(parte de lo que cuesta el troceado), y las dos pasadas de BM25. Imprime también el arranque del intérprete, que una llamada por CLI paga siempre.
 
 Solo lee. No imprime texto de afirmaciones ni de pasajes: etapas, segundos y conteos.
 """
@@ -64,12 +64,27 @@ def stages(runs_root, project, question):
                     pass
         return made
     chunks = clock('troceado', chunk)
+
+    # `pdf_chunks` re-reads the cached page text it was just given, so `troceado` is that read plus the
+    # arithmetic of cutting the passages. On a synthetic corpus of the same volume (445.000 words, 9.900
+    # passages) the arithmetic alone took 0,27 s, so the rest is worth separating before trying to cache it.
+    def reread():
+        for source in sources:
+            if pages.get(source['source_id']):
+                try:
+                    vault.page_cache(runs_root, source)
+                except ContractError:
+                    pass
+    clock('relectura_del_texto', reread)
     query = set(vault.words(question))
     documents = [vault.words(' '.join([r['text'], r['context'] or '']
                                       + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
     clock('bm25_afirmaciones', lambda: vault.bm25(query, documents))
-    chunk_words = clock('tokenizado_pasajes', lambda: [vault.words(c['text']) for c in chunks])
+    # As recall does it: a passage already carries its words, and tokenising its text again measured 0,8 s
+    # of work that recall never does (2026-12-13).
+    chunk_words = clock('tokenizado_pasajes',
+                        lambda: [c['words'] if 'words' in c else vault.words(c['text']) for c in chunks])
     clock('bm25_pasajes', lambda: vault.bm25(query, chunk_words))
     counts.update(afirmaciones=len(rows), fuentes=len(sources), paginas=sum(len(p) for p in pages.values()),
                   pasajes=len(chunks), palabras_de_la_pregunta=len(topic_words(question)))
