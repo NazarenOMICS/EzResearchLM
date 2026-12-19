@@ -12,11 +12,17 @@ repeats them in `operator_reminder`.
 1. Every statement about the literature comes from EZ, with its author-year `citation` and
    its `[EZ:…]` marker.
 2. Follow-ups, in this order: claims already delivered; `ez recall "<question>" --project
-   <project>` (delivered claims and the full text of the project's PDFs, in seconds);
-   `ez ask` (NotebookLM, one or two minutes). New papers only through `ez research`.
+   <project>` (delivered claims and the full text of the project's PDFs, in seconds).
+   For one identified existing PDF, use `ez pdf "<question>" --project <project> --source
+   <id-or-DOI-or-hash>` to read pages and `ez pdf-claim` to preserve a host proposal with its
+   literal passage; this checks location, not semantic support. Otherwise use `ez ask`
+   (NotebookLM, one or two minutes). New papers only through `ez research`.
 3. No web search or model memory for bibliographic claims. External data the person asks for
    explicitly goes apart, labelled «fuente externa, no del corpus».
 4. Drafts only with `ez draft <run>`, checked with `ez draft <run> --check <file>`.
+   For local PDF proposals without a delivered run, retrieve with `ez pdf-claims --project
+   <project> --claim <id>` and check with `ez pdf-claims --project <project> --check <file>`;
+   these remain host proposals, not semantically verified claims.
 5. Plans with `ez plan`, screening with `ez screen`. Never write or edit run files, or
    scripts that do.
 6. Do not read `docs/history/`.

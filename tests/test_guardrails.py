@@ -194,6 +194,21 @@ class WaitTests(unittest.TestCase):
 
 
 class CompactOutputTests(unittest.TestCase):
+    def test_manual_review_keeps_one_unabridged_passage_with_its_page_and_pdf(self):
+        from copy import deepcopy
+        from ez.cli import compact
+        references = [{'cited_text': 'Un pasaje largo para revisar. ' * 100, 'page': 3,
+                       'source_id': 's1', 'source': {'title': 'Fuente de prueba', 'pdf_path': 'paper.pdf'}},
+                      {'cited_text': 'Segundo pasaje.', 'page': 4, 'source_id': 's1'},
+                      {'cited_text': 'Tercer pasaje.', 'page': 5, 'source_id': 's1'}]
+        sample = {'kind': 'verify_sample', 'claims': [{'id': 'qa1-1', 'text': 'Afirmación de prueba',
+                                                     'references': references}]}
+        before = deepcopy(sample)
+        claim = compact(sample)['claims'][0]
+        self.assertEqual(claim['references'], references[:1])
+        self.assertEqual((claim['passages'], claim['omitted_passages']), (3, 2))
+        self.assertEqual(sample, before)
+
     def test_compact_view_summarizes_exclusions_and_drops_passages(self):
         from ez.cli import compact
         state = {'corpus_exclusions': [{'source_id': f's{i}', 'reason': 'excluded_by_screening'} for i in range(40)]

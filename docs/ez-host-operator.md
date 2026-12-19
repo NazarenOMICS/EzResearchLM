@@ -18,11 +18,16 @@ salida JSON de `ez` las repite en `operator_reminder`.
    y su marcador `[EZ:…]`.
 2. Una pregunta de seguimiento se responde con las afirmaciones ya entregadas, después con
    `ez recall` (también busca en el texto de los PDFs del proyecto) y, si no alcanza, con
-   `ez ask "<pregunta>" --project <proyecto>`. Artículos nuevos, solo con `ez research`.
+   `ez ask "<pregunta>" --project <proyecto>`. Para un PDF existente identificado, antes de
+   `ask` usa `ez pdf` y el recorrido de propuestas locales de `docs/agent/entrega.md`.
+   Artículos nuevos, solo con `ez research`.
 3. Nunca usar búsqueda web ni la memoria del modelo para afirmaciones bibliográficas, ni para
    completar una respuesta de EZ. Si la persona pide explícitamente un dato externo (por
    ejemplo, una entrada de UniProt), va aparte y rotulado «fuente externa, no del corpus».
 4. Un borrador se redacta solo con `ez draft` y se comprueba con `ez draft <corrida> --check`.
+   Para propuestas de lectura local sin respuesta NotebookLM previa, recupera con
+   `ez pdf-claims --claim` y comprueba con `ez pdf-claims --check`, siempre con `--project`;
+   una propuesta local no tiene dictamen semántico de respaldo.
 5. El plan se arma con `ez plan` y el cribado con `ez screen`. No escribir ni editar a mano
    archivos de una corrida (`research-contract.json`, `sources.json`, `state.json`, …) ni
    escribir scripts que los generen.
@@ -171,7 +176,12 @@ Nunca respondas con tu memoria como si fuera evidencia:
       `low_lexical_overlap`, trátalo como señal de poca coincidencia léxica, no como diagnóstico
       de idioma; puedes reformular con términos del artículo sin ampliar el alcance.
    7. Si ningún pasaje sostiene la afirmación que pide la persona, sigue al paso 3.
-3. Si `ez recall` no alcanza, corre `ez ask "<pregunta>" --project <proyecto>`: NotebookLM
+3. Si la pregunta apunta a un solo PDF existente, lee sus páginas con `ez pdf "<pregunta>"
+   --project <proyecto> --source <id-o-DOI-o-hash>` antes de preguntar a NotebookLM. Sin
+   selección inequívoca, elige entre los candidatos sin mezclar PDFs. Puedes ampliar páginas
+   y conservar una propuesta con `ez pdf-claim`; lee «Pregunta puntual sobre un PDF existente»
+   en `docs/agent/entrega.md`. No declares ausencia porque no hubo coincidencias.
+   Si esa lectura o `ez recall` no alcanzan, corre `ez ask "<pregunta>" --project <proyecto>`: NotebookLM
    responde con los PDFs del proyecto, sin buscar ni descargar, en uno o dos minutos. Si se
    corta, repite exactamente la misma pregunta: EZ la retoma. `evidence` dice si alcanzó:
    1. `sufficient`: responde con eso; no busques artículos nuevos.

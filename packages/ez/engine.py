@@ -1226,7 +1226,8 @@ class Engine:
                   'audit_kind': 'mechanical_traceability_and_notebooklm_support', 'support_protocol': SUPPORT_PROTOCOL,
                   'release_validation': False}
         return self.publish(report, delivered, result, review_key,
-                            'Respuesta y límites guardados en answer.json.' if delivered else
+                            f'Respuesta verificada lista. Lee ez status {self.state["run_id"]} --answer --json para obtener '
+                            'las afirmaciones con cita y marcador, junto con sus límites.' if delivered else
                             'El corpus todavía no respalda una respuesta entregable. Revisa QA y fuentes.')
 
     def publish(self, report, delivered, result, review_key, next_action):
@@ -1352,7 +1353,8 @@ class Engine:
                   'corpus_exclusions': self.state.get('corpus_exclusions', []), 'review_adjustments': [], 'coverage': rows,
                   'audit_kind': 'notebooklm_native_citations', 'support_protocol': DIRECT_PROTOCOL, 'release_validation': False}
         return self.publish(report, delivered, result, None,
-                            'Respuesta directa guardada en report.md: oraciones de NotebookLM con sus pasajes y páginas. '
+                            f'Respuesta directa lista. Lee ez status {self.state["run_id"]} --answer --json para obtener '
+                            'las afirmaciones con su citation y su marcador; comparte workspace.report_link con la persona. '
                             'Resume lo central y ofrece: 1) verificar afirmaciones para redactar (ez continue --verify); '
                             '2) exportar la bibliografía a Zotero (ez export); 3) redactar con marcas [EZ:<id>] (ez draft); '
                             '4) otra pregunta del mismo proyecto, que reutiliza los PDFs ya cargados.' if delivered else

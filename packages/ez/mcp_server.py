@@ -21,7 +21,10 @@ INSTRUCTIONS = ('Eres EZ, un asistente de investigación bibliográfica que trab
                 'entrega afirmaciones de EZ con citation, contexto y marcador, distinguiendo entrega directa de verificada. '
                 'Usa ez_plan y ez_screen para plan y cribado; ez_submit importa propuestas revisadas. '
                 'No pidas al usuario que escriba JSON. Recall recupera coincidencias, no prueba suficiencia; '
-                'ez_recall(full=True) amplía la evidencia omitida. ez_continue y '
+                'ez_recall(full=True) amplía la evidencia omitida. Para un único PDF existente identificado, ez_pdf '
+                'lee páginas sin NotebookLM; ez_pdf_claim registra una propuesta del lector con literalidad y página, '
+                'nunca un dictamen semántico. ez_pdf_claims recupera propuestas y comprueba borradores aun sin respuesta '
+                'NotebookLM previa. Conserva atribución/contexto y no infieras ausencia de falta de coincidencias. ez_continue y '
                 'ez_submit corren en segundo plano: espera y consulta ez_status sin relanzar la operación ni cerrar tu '
                 'turno; NotebookLM se usa solo a través de EZ, nunca por su web ni por otro navegador; '
                 'cada pregunta a NotebookLM tarda alrededor de un minuto, igual que en su web.')
@@ -150,6 +153,28 @@ def ez_ask(question: str, project: str = 'general'):
     return ez('ask', question, '--project', project, seconds=900)
 
 
+def ez_pdf(question: str, project: str, source: str | None = None, pages: str | None = None,
+           offset: int = 0, max_chars: int = 8000):
+    """Lee páginas de UN PDF local verificado. Sin source elige un hash único o pide elegir; ranking no evalúa respuesta.
+    pages='2,4-5' amplía explícitamente; offset/next_offset continúa recortes sin saltar caracteres."""
+    return ez('pdf', question, '--project', project, *(['--source', source] if source else []),
+              *(['--pages', pages] if pages else []), '--offset', offset, '--max-chars', max_chars, seconds=120)
+
+
+def ez_pdf_claim(text: str, project: str, source: str, question: str, page: int, quote: str):
+    """Registra propuesta del lector solo con pasaje literal en página e integridad actual. No verifica significado.
+    Conserva atribución/contexto; no registra ausencias ni resultados tomados de bibliografía."""
+    return ez('pdf-claim', text, '--project', project, '--source', source, '--question', question,
+              '--page', page, '--quote', quote, seconds=120)
+
+
+def ez_pdf_claims(project: str, claim: str | None = None, check_text: str | None = None):
+    """Lista propuestas; claim recupera evidencia y cita revalidadas. check_text comprueba marcadores locales,
+    incluso si el proyecto no tiene ninguna respuesta de NotebookLM; no evalúa respaldo semántico."""
+    return ez('pdf-claims', '--project', project, *(['--claim', claim] if claim else []),
+              *(['--check-text', check_text] if check_text is not None else []), seconds=120)
+
+
 def ez_context(project: str = 'general', settings: dict | None = None):
     """Lee o guarda preferencias del proyecto (idioma, disciplina, objetivo, inclusiones, exclusiones, período)."""
     arguments = ['context', '--project', project]
@@ -214,14 +239,19 @@ def ez_continue(run: str, verify: str | None = None, skip_missing: bool = False)
                               *(['--verify', verify] if verify else ['--verify'] if verify == '' else [])])
 
 
-def ez_status(run: str, answer: bool = False):
-    """Estado, avance y siguiente paso; con answer devuelve la respuesta y la ruta del informe."""
+def ez_status(run: str, answer: bool = False, claim: str | None = None, full: bool = False):
+    """Estado y siguiente paso; answer devuelve la respuesta. claim requiere answer y entrega una afirmación
+    con todas sus referencias y verificación; los límites siguen siendo globales. full amplía los metadatos,
+    sin cambiar la selección de claim."""
+    if claim is not None and not answer:
+        return {'error': 'answer_required', 'next_action': 'claim requiere answer=true.'}
     folder = run_folder(run)
     job = job_state(folder)
     if job and job.get('running') and answer:
         return {'job': job, 'next_action': 'La operación sigue en curso; pide la respuesta cuando termine.'}
     # A running job holds the run's lock; the plain status is a snapshot that never waits for it.
-    result = ez('status', str(folder), *(['--answer'] if answer else []), seconds=120)
+    result = ez('status', str(folder), *(['--answer'] if answer else []),
+                *(['--claim', claim] if claim is not None else []), *(['--full'] if full else []), seconds=120)
     return dict(result, job=job) if job else result
 
 
@@ -310,7 +340,7 @@ def ez_doctor(run: str):
     return ez('doctor', str(run_folder(run)), seconds=120)
 
 
-TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
+TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_pdf, ez_pdf_claim, ez_pdf_claims, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
          ez_rescue, ez_draft, ez_verify, ez_export, ez_open_folder, ez_doctor)
 
 

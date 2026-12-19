@@ -1159,3 +1159,99 @@ Lo que encontró, por tamaño:
 
 Los dos arreglos cubren unos 42 M de los 94 M. Cuánto baja de verdad se sabe repitiendo la corrida
 completa, que cuesta unos 56 USD, así que se pregunta antes de correrla.
+
+## La entrega indica cómo leerla y la revisión manual incluye el pasaje (2026-12-16)
+
+Se retoman los dos pendientes medidos en el traspaso del 2026-12-16, dueño **código**:
+
+1. El `next_action` de la entrega directa indica `ez status <corrida> --answer --json`, con el
+   identificador real de la corrida, para obtener las afirmaciones con `citation` y marcador.
+   El informe sigue disponible en `workspace.report_link` para la persona. La prueba ejecuta
+   el comando indicado y comprueba que devuelve afirmaciones citables sin otra consulta a
+   NotebookLM.
+2. La respuesta compacta de `ez verify` conserva una referencia completa por afirmación,
+   con el pasaje literal, su fuente, su PDF y la página cuando exista. `omitted_passages`
+   cuenta solo los restantes. La salida completa no cambia, ni los recortes de `status`,
+   la entrega o el cribado. Las pruebas comprueban el pasaje sin recortar, las omisiones y
+   que pedir la muestra no registra un juicio humano.
+
+Los 7,2 M y 4,7 M de tokens son el arrastre observado en la medición anterior, no un ahorro
+medido después de estos cambios. Las comprobaciones son offline, desde el clon del arnés en
+`Documents\ez-sim\harness`; no se repitió la corrida completa ni se subieron PDFs a NotebookLM.
+
+## Entrega verificada y evidencia por afirmación (2026-12-16)
+
+El `next_action` de la entrega verificada indica también `ez status <corrida> --answer --json`.
+El aviso de `verification.must_tell` conserva su lugar al principio cuando hay retenidas o
+afirmaciones sin auditar. La respuesta compacta de ese comando indica cómo ampliar una sola
+afirmación con `--claim <id>` antes de pedir toda la respuesta con `--full`.
+
+`ez status <corrida> --answer --claim <id> --json` entrega solo esa afirmación con su contexto,
+cita, marcador, referencias y verificación íntegros. Conserva los límites globales, incluidas
+retenidas, cobertura, lagunas y `verification.must_tell`, y cuenta afirmaciones seleccionadas,
+omitidas y referencias. Pasa por los mismos controles de Store, contrato, diagnóstico, corpus
+y protocolo que la respuesta entera; rechaza ids retenidos, inexistentes o ambiguos y exige
+`--answer`. MCP ofrece `ez_status(..., answer=true, claim="<id>", full=false)` con la misma
+semántica. `--full` sin selector no cambia; con selector amplía los metadatos globales sin
+ampliar la selección. No se modifican las corridas para presentar esta vista.
+
+La medición reproducible `scripts/profile_claim_access.py` usa copias locales de respuestas
+reales y comparte la presentación y serialización de `status`; verifica los hashes de entrada
+antes y después. Imprime solo bytes, conteos, distribuciones y hashes: distingue el archivo
+`answer.json` con su formato original del JSON compacto y completo, y compara cada selección
+contra ambos. Es un replay de presentación, no una ejecución de CLI ni una validación de esas
+corridas incompletas. La integridad y los rechazos se prueban aparte con fixtures offline en el
+arnés. Los bytes que incorpora una respuesta se miden una vez; su arrastre depende de las
+llamadas posteriores y no se convierte aquí a tokens, dinero ni ahorro de una corrida real.
+No se lanza la corrida paga ni se llama a NotebookLM.
+El selector sirve para unas pocas afirmaciones: para toda la evidencia se pide `--full` una
+vez. La suma de bytes de pedir todos los ids por separado no mide arrastre ni justifica
+reemplazar una lectura completa por muchas llamadas que vuelven a cargar el contexto.
+
+## Lectura puntual de un PDF existente (2026-12-16)
+
+`ez pdf` selecciona inequívocamente un PDF ya verificado del proyecto y devuelve páginas
+dirigidas o hasta tres páginas ordenadas léxicamente, con ampliación explícita, offsets y
+cobertura de salida. Sin coincidencias no declara ausencia. Comprueba estado Store, contrato,
+manifiesto y bytes actuales; la lectura dirigida extrae solo las páginas pedidas y no usa el
+caché de texto como autoridad. `ez ask` sigue usando NotebookLM por defecto.
+
+De `library-v7` se recupera el recorrido de selección y propuesta con pasaje literal, sin
+integrar biblioteca global, compendios, búsqueda externa ni su pipeline de investigaciones.
+`pdf-claim` exige pasaje literal en la página, preserva signos y números y rechaza bibliografía;
+conserva pregunta, atribución y contexto. Solo localiza evidencia: no evalúa respaldo semántico
+ni registra ausencias. El registro usa Store y marcadores `local-…` separados de los de página
+y de respuestas existentes. `pdf-claims --claim` revalida la propuesta y `--check` comprueba
+marcadores aun sin respuesta NotebookLM previa; `draft --check` también los acepta dentro del
+mismo proyecto. CLI, MCP, manifiesto Desktop y guías exponen el recorrido completo.
+
+Las pruebas offline usan PDFs sintéticos con texto real extraíble y manifiestos canónicos:
+selección ambigua/ajena, integridad y alteraciones, página y cita inventadas, signos, caché
+adulterado, bibliografía, atribución, recortes sin saltos, lectura parcial y marcadores locales.
+La medición `scripts/profile_local_pdf.py` genera exclusivamente fixtures sintéticos y compara
+latencia local y tamaños de lectura dirigida, ranking y texto completo de esos mismos bytes.
+No mide corpus real, calidad de respuesta, modelos, dinero ni ahorro de una investigación.
+
+## Cierre offline de lectura puntual (2026-12-19)
+
+Se completó la implementación iniciada el 2026-12-16, dueño **código**. La lectura local toma
+el estado del último evento comprometido del journal, después de los controles de Store:
+un manifiesto o contrato alterado junto con el contenido del snapshot no puede convertirse
+en identidad o metadatos vigentes. La lectura inversa por bloques evita reconstruir todas
+las proyecciones y descarta un append incompleto. El contexto para ampliar una propuesta
+expone argumentos estructurados, conservando preguntas con comillas y proyectos con espacios.
+Las citas que cruzan el encabezado de bibliografía o su contenido se rechazan, aunque incluyan
+una transición posterior a un apéndice; el texto del apéndice puede registrarse por separado.
+La comprobación normal de borradores no carga el registro local si no usa sus marcadores;
+cuando los usa, carga el registro una vez y vuelve a comprobar cada evidencia.
+
+Las 20 pruebas específicas pasaron en `Documents\ez-sim\harness`, con PDFs exclusivamente
+sintéticos y sin servicios. La medición reproducible de 40 páginas sintéticas, tres llamadas
+por operación en el mismo proceso, devolvió 9.098 bytes para dos páginas dirigidas, 12.743
+para el ranking y 138.562 para texto completo. Sus medianas fueron 0,030 s, 0,223 s y 0,214 s;
+la primera lectura dirigida tardó 0,390 s. Son llamadas locales con serialización JSON y
+controles de integridad; el baseline no es una respuesta ni el CLI anterior. No establecen
+latencia de corpus reales, calidad semántica, arrastre de tokens ni ahorro económico;
+había otras comprobaciones offline en curso y los tiempos no son un benchmark aislado.
+La evidencia local queda fuera del repositorio, en
+`Documents\ez-sim\local-pdf-measurement-2026-12-19`.

@@ -21,9 +21,10 @@ from . import __version__
 
 # Repeated in every JSON answer: a host agent whose context was compacted, or a small model, still sees the rules on each call.
 OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:…]. 2) Seguimiento: lo entregado, luego ez recall, luego '
-                     'ez ask; artículos nuevos solo con ez research, y cumple el must_do de recall. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
+                     'para un PDF existente identificado, ez pdf (páginas) y pdf-claim (propuesta con literalidad, no respaldo); '
+                     'si no, ez ask; artículos nuevos solo con ez research, y cumple el must_do de recall/pdf. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
                      'no del corpus». 4) Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
-                     'antes de resumir. 5) ez plan / ez screen; no editar la corrida. '
+                     'antes de resumir; propuestas locales: pdf-claims --claim y --check, sin dictamen semántico. 5) ez plan / ez screen; no editar la corrida. '
                      '6) No leer docs/history. 7) NotebookLM solo con ez, nunca por su web. 8) Con EZ trabajando, no '
                      'cierres el turno: espera con ez wait, y si podés, delegá esa espera a un subagente barato que no lea nada.')
 
@@ -106,8 +107,8 @@ def claim_sources(references):
     return list(grouped.values())
 
 
-def compact(value):
-    """The answer without bulky detail: exclusions by reason, claims without their passages (the report has them)."""
+def compact(value, complete_claims=False, claim_access=False):
+    """The answer without bulky detail; manual review keeps one complete passage per claim."""
     from collections import Counter
     from .presenter import short_citation
     value = {k: v for k, v in value.items() if k not in DETAIL_KEYS}
@@ -124,15 +125,21 @@ def compact(value):
         value['omitted_exclusion_ids'] = [e.get('doi') or e.get('source_id') for e in exclusions
                                           if e.get('source_id') not in shown][:200]
     claims = value.get('claims')
-    if isinstance(claims, list) and claims and isinstance(claims[0], dict) and 'references' in claims[0]:
+    if not complete_claims and isinstance(claims, list) and claims and isinstance(claims[0], dict) and 'references' in claims[0]:
+        # The manual sample asks the person to read a passage: omitting every one sent the operator back to the report.
+        kept = 1 if value.get('kind') == 'verify_sample' else 0
         value['claims'] = [dict({k: (verdict_digest(c[k]) if k == 'verification' else c[k])
                                  for k in ('id', 'marker', 'citation', 'context', 'text', 'scope_ids', 'warnings', 'verification', 'human_check') if k in c},
                                 passages=len(c.get('references', [])),
-                                omitted_passages=len(c.get('references', [])),
+                                omitted_passages=max(0, len(c.get('references', [])) - kept),
+                                **({'references': c.get('references', [])[:kept]} if kept else {}),
                                 passage_sources=claim_sources(c.get('references', [])),
                                 pages=sorted({r['page'] for r in c.get('references', []) if r.get('page')}))
                            for c in claims]
-        value['detail'] = ('Pasajes y fuentes completos, y el detalle de cada verificación con sus pasajes y su '
+        value['detail'] = ('Para los pasajes, fuentes y verificación íntegros de una afirmación, usa este mismo comando '
+                           'con --claim <id>. Para la respuesta entera sin recortes, usa --full.' if claim_access else
+                           'Un pasaje completo por afirmación, con su fuente y PDF; los restantes: este mismo comando con --full.'
+                           if kept else 'Pasajes y fuentes completos, y el detalle de cada verificación con sus pasajes y su '
                            'razonamiento entero: report_path, o este mismo comando con --full.')
     if value.get('kind') == 'recall':
         # Each passage carried its whole source record: a recall weighed 31 to 39 KB, more than any other answer, and again
@@ -161,6 +168,43 @@ def compact(value):
         value['detail'] = ('Recortes cuantificados en omitted_passages, omitted_characters y omitted_pdf_passages. '
                            'No uses evidencia omitida: amplía con --full (MCP: full=true) antes de responder.')
     return value
+
+
+def select_answer_claim(answer, claim_id):
+    """Select one deliverable claim after status has checked the whole answer's integrity.
+
+    Global limits stay global; selecting a claim never turns an omitted or withheld one into evidence.
+    """
+    withheld = answer.get('withheld_claims', [])
+    if any(c.get('id') == claim_id for c in withheld):
+        raise ContractError(f'La afirmación {claim_id} está retenida y no se puede entregar como confirmada. '
+                            'Consulta verification y withheld_claims con status --answer.')
+    claims = answer.get('claims', [])
+    selected = [c for c in claims if c.get('id') == claim_id]
+    if len(selected) != 1:
+        raise ContractError(f'No hay una afirmación entregable única con id {claim_id}. Usa el id exacto de status --answer.')
+    return dict(answer, claims=selected,
+                selection={'claim_id': claim_id, 'total_claims': len(claims), 'selected_claims': 1,
+                           'omitted_claims': len(claims) - 1, 'total_withheld_claims': len(withheld),
+                           'references': len(selected[0].get('references', [])), 'omitted_references': 0},
+                detail='La afirmación seleccionada incluye todas sus referencias y su verificación sin recortes. '
+                       'Los límites y conteos de verification corresponden a la respuesta entera. '
+                       '--full conserva además todos los metadatos globales; no amplía la selección de afirmaciones.')
+
+
+def answer_view(report, direct_total=None, claim_id=None):
+    """Pure presentation shared by checked status and offline snapshot size measurements."""
+    from .presenter import claim_citation
+    from .deliver import verification_summary
+    shown = dict(report, claims=[dict(c, citation=claim_citation(c), marker=f'[EZ:{c["id"]}]')
+                                 for c in report.get('claims', [])])
+    summary = verification_summary(report, direct_total)
+    if claim_id is not None or summary['withheld'] or summary['not_audited']:
+        shown['verification'] = summary
+    if summary['withheld'] or summary['not_audited']:
+        shown['next_action'] = summary['must_tell'] + ' ' + (report.get('next_action') or
+                                                          'Entrega con marcador y cita cada afirmación.')
+    return select_answer_claim(shown, claim_id) if claim_id is not None else shown
 
 
 # The guide section an agent reads at each pause, so it reads the guide by parts and only when it needs them.
@@ -196,12 +240,12 @@ def guide_for(value):
     return None
 
 
-def emit(value, machine=False, reminder=True):
+def emit(value, machine=False, reminder=True, complete_claims=False, claim_access=False):
     if machine and isinstance(value, dict):
         section = guide_for(value)
         if section and 'read' not in value:
             value = dict(value, read=section)
-        value = value if FULL else compact(value)
+        value = value if FULL else compact(value, complete_claims=complete_claims, claim_access=claim_access)
         if reminder:
             value = dict(value, operator_reminder=OPERATOR_REMINDER)
     # No indentation: an agent reads compact JSON as well, and indentation added about a third more tokens.
@@ -847,7 +891,17 @@ def draft_command(folder, args):
         earlier = folder / 'direct' / 'answer.json'
         previous = {c['id']: c.get('fingerprint') or claim_fingerprint(c)
                     for c in read_json(earlier).get('claims', [])} if earlier.is_file() else None
-        result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page, previous)
+        from .local_pdf import load_claims, validate_claim, LIMITATION
+        local = None
+        def local_claim(cid):
+            nonlocal local
+            if local is None:
+                local = load_claims(folder.parent, project)
+            return validate_claim(folder.parent, project, local[cid]) if cid in local else None
+        result = check_draft(answer, Path(args.check).read_text(encoding='utf-8-sig'), other_run, pdf_page, previous,
+                             local_claim=local_claim)
+        if any(cid.startswith('local-') for cid in result['claims_used']):
+            result['must_tell'] = LIMITATION
         emit(result, args.json)
         return 0 if result['valid'] else 4
     # Three withheld claims of a run were never named to the person, because the obligation to name them
@@ -962,11 +1016,21 @@ def main(argv=None):
     p.add_argument('--key', metavar='IDS', help='Incluidos centrales para responder, separados por comas.')
     p.add_argument('--check', action='store_true', help='Validar sin modificar la corrida.')
     p = sub.add_parser('status', help='Ver el avance y el siguiente paso.'); p.add_argument('run'); p.add_argument('--answer', action='store_true')
+    p.add_argument('--claim', help='Con --answer, una afirmación entregable con todas sus referencias y verificación.')
     p = sub.add_parser('wait', help='Esperar a que la corrida se pause o termine (hasta --seconds).'); p.add_argument('run', nargs='?')
     p.add_argument('--project', default='general'); p.add_argument('--seconds', type=int, default=25)
     p = sub.add_parser('draft', help='Ver material entregado y su estado de verificación o comprobar marcadores.'); p.add_argument('run'); p.add_argument('--check', type=Path, metavar='BORRADOR')
     p = sub.add_parser('ask', help='Pregunta de seguimiento respondida solo con los PDFs ya verificados del proyecto.')
     p.add_argument('question'); p.add_argument('--project', default='general')
+    p = sub.add_parser('pdf', help='Leer páginas de un único PDF existente del proyecto, sin NotebookLM.')
+    p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--source')
+    p.add_argument('--pages'); p.add_argument('--offset', type=int, default=0); p.add_argument('--max-chars', type=int, default=8000)
+    p = sub.add_parser('pdf-claim', help='Conservar propuesta del lector con pasaje localizado, sin dictamen semántico.')
+    p.add_argument('text'); p.add_argument('--project', required=True); p.add_argument('--source', required=True)
+    p.add_argument('--question', required=True); p.add_argument('--page', type=int, required=True); p.add_argument('--quote', required=True)
+    p = sub.add_parser('pdf-claims', help='Recuperar propuestas locales o comprobar sus marcadores sin respuesta NotebookLM.')
+    p.add_argument('--project', required=True); p.add_argument('--claim')
+    group = p.add_mutually_exclusive_group(); group.add_argument('--check', type=Path); group.add_argument('--check-text')
     p = sub.add_parser('recall', help='Recuperar afirmaciones entregadas y pasajes; la coincidencia no prueba suficiencia.')
     p.add_argument('question', nargs='+', help='Pregunta completa; no se consume una palabra como proyecto.'); p.add_argument('--project', help='Proyecto explícito; se elige automáticamente sólo si hay uno.')
     p.add_argument('--limit', type=int, default=8, help='Afirmaciones a devolver (8 por defecto).')
@@ -994,6 +1058,8 @@ def main(argv=None):
             and not os.environ.get('EZRESEARCH_FOREGROUND') and not getattr(args, 'check', False):
         return in_background(root, list(sys.argv[1:] if argv is None else argv), args)
     try:
+        if args.command == 'status' and args.claim is not None and not args.answer:
+            raise ContractError('--claim requiere --answer: usa ez status <corrida> --answer --claim <id> --json.')
         guide = runtime_root() / 'docs/ez-user-guide.md'
         if args.guide:
             emit({'kind': 'user_guide', 'path': str(guide), 'text': guide.read_text(encoding='utf-8-sig')}, args.json)
@@ -1042,6 +1108,19 @@ def main(argv=None):
             return 0
         if args.command == 'ask':
             return ask_command(root, args)
+        if args.command in ('pdf', 'pdf-claim', 'pdf-claims'):
+            from . import local_pdf
+            if args.command == 'pdf':
+                result = local_pdf.read(root, args.project, args.question, args.source, args.pages, args.offset, args.max_chars)
+            elif args.command == 'pdf-claim':
+                result = local_pdf.register(root, args.project, args.source, args.question, args.text, args.page, args.quote)
+            else:
+                if args.claim and (args.check or args.check_text is not None):
+                    raise ContractError('--claim y --check/--check-text son operaciones separadas.')
+                text = args.check.read_text(encoding='utf-8-sig') if args.check else args.check_text
+                result = local_pdf.proposals(root, args.project, args.claim, text)
+            emit(result, args.json)
+            return 4 if result.get('valid') is False else 0
         if args.command == 'recall':
             return recall_command(root, args)
         if args.command == 'wait':
@@ -1088,6 +1167,9 @@ def main(argv=None):
             if not folder.is_dir():
                 raise ContractError('No se encontró la corrida. Usa su identificador o ruta.')
             if not (folder / 'research-contract.json').exists():
+                if args.command == 'status' and args.claim is not None:
+                    raise ContractError('No hay una respuesta canónica con contrato para seleccionar una afirmación. '
+                                        'Consulta ez doctor para revisar el formato de la corrida.')
                 if args.command == 'doctor' and args.migrate:
                     emit(migrate(folder, root, args.migrate), args.json)
                 else:
@@ -1162,21 +1244,16 @@ def main(argv=None):
                         emit(pending_passage_review(state), args.json)
                         return 2
                     extra = {'report_path': str(folder / 'report.md')} if (folder / 'report.md').exists() else {}
-                    # Author-year citation per claim, for the person; answer.json itself stays as hashed.
-                    from .presenter import claim_citation
-                    shown = dict(report, claims=[dict(c, citation=claim_citation(c), marker=f'[EZ:{c["id"]}]') for c in report.get('claims', [])])
                     # The obligation to name the withheld ones used to appear once, at the verification, and a later
                     # reading of the answer said nothing about them (2026-12-13).
-                    from .deliver import verification_summary
                     direct = folder / 'direct' / 'answer.json'
-                    summary = verification_summary(report,
-                                                   len(read_json(direct).get('claims', [])) if direct.is_file() else None)
-                    if summary['withheld'] or summary['not_audited']:
-                        shown['verification'] = summary
-                        shown['next_action'] = summary['must_tell'] + ' ' + (report.get('next_action') or
-                                                                            'Entrega con marcador y cita cada afirmación.')
-                    emit(dict(shown, **extra, **({'workspace': state['workspace']} if state.get('workspace') else {})), args.json)
+                    shown = answer_view(report, len(read_json(direct).get('claims', [])) if direct.is_file() else None,
+                                        args.claim)
+                    emit(dict(shown, **extra, **({'workspace': state['workspace']} if state.get('workspace') else {})),
+                         args.json, complete_claims=args.claim is not None, claim_access=True)
                 else:
+                    if args.claim is not None:
+                        raise ContractError('No hay una respuesta entregable para seleccionar una afirmación.')
                     emit(state, args.json)
                 return 0
         with lock(folder):

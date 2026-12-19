@@ -241,7 +241,7 @@ def report_markdown(answer, contract, state):
     return '\n'.join(lines)
 
 
-def check_draft(answer, text, other_run=None, pdf_page=None, previous=None):
+def check_draft(answer, text, other_run=None, pdf_page=None, previous=None, local_claim=None):
     """Every marker must name a delivered claim; sentences without a marker are listed for review.
 
     [EZ:<id>] names a claim of this run; [EZ:<run_id>/<id>] a claim of another research of the
@@ -258,6 +258,10 @@ def check_draft(answer, text, other_run=None, pdf_page=None, previous=None):
     for group in MARKER.findall(text):
         for claim_id in (x.strip() for x in group.split(',') if x.strip()):
             used.add(claim_id)
+            if re.fullmatch(r'local-[0-9a-f]{24}', claim_id):
+                if not (local_claim and local_claim(claim_id)):
+                    unknown.add(claim_id)
+                continue
             page_ref = re.fullmatch(r'pdf-([0-9a-f]{12})-p(\d+)', claim_id)
             if page_ref:
                 if not (pdf_page and pdf_page(page_ref[1], int(page_ref[2]))):
