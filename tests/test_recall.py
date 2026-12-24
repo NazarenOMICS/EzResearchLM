@@ -1,5 +1,9 @@
 """Recall beyond keywords (citation expansion) and when a follow-up question needs new sources."""
+from pathlib import Path
 import unittest
+from unittest.mock import patch
+
+from ez import cli
 
 from ez.cli import sufficiency
 from ez.citations import expand, text_of
@@ -265,6 +269,59 @@ class FullTextRecallTests(unittest.TestCase):
         result = check_draft({'claims': []}, text, pdf_page=exists)
         self.assertEqual(result['unknown_markers'], ['pdf-' + 'ab' * 6 + '-p9'])
         self.assertIn('pdf-' + 'ab' * 6 + '-p1', result['claims_used'])
+
+
+class TermsInTheCorpusLanguageTests(unittest.TestCase):
+    """The questions are in Spanish and the articles in English: 26 of 30 justifying pages needed English (2026-12-24)."""
+    PAGES = ['Results. Ethambutol inhibited the arabinosyltransferase EmbC and lowered the growth rate.']
+
+    def recall(self, question, terms=None):
+        import tempfile
+        from ez.vault import recall
+        source = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'title': 'Growth under ethambutol',
+                  'authors': ['Kim J'], 'year': 2020, 'pdf_path': 'x.pdf'}
+        with tempfile.TemporaryDirectory() as temp, patch('ez.library.project_sources', return_value=[source]), \
+                patch('ez.vault.page_cache', return_value=self.PAGES):
+            return recall(Path(temp) / 'runs', 'p', question, terms=terms)
+
+    def test_a_spanish_question_finds_nothing_and_the_same_question_in_english_does(self):
+        spanish = self.recall('¿El etambutol inhibe la arabinosiltransferasa?')
+        self.assertEqual(spanish['pdf_passages'], [])
+        self.assertEqual(spanish['terms_supplied'], [])
+        self.assertEqual(spanish['coverage_over'], 'question')
+        with_terms = self.recall('¿El etambutol inhibe la arabinosiltransferasa?',
+                                 terms=['ethambutol', 'arabinosyltransferase'])
+        self.assertTrue(with_terms['pdf_passages'])
+        self.assertEqual(with_terms['terms_supplied'], ['ethambutol', 'arabinosyltransferase'])
+        self.assertEqual(with_terms['coverage_over'], 'terms_supplied')
+        self.assertGreater(with_terms['pdf_coverage'], spanish['pdf_coverage'])
+
+    def test_empty_terms_change_nothing(self):
+        plain = self.recall('¿El etambutol inhibe la arabinosiltransferasa?')
+        blank = self.recall('¿El etambutol inhibe la arabinosiltransferasa?', terms=['', '  '])
+        self.assertEqual((blank['terms_supplied'], blank['coverage_over']), ([], 'question'))
+        self.assertEqual(blank['pdf_coverage'], plain['pdf_coverage'])
+
+    def test_the_hint_asks_for_the_terms_once_and_not_again_when_they_came(self):
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import json
+        import tempfile
+
+        def hint(terms):
+            output = StringIO()
+            with tempfile.TemporaryDirectory() as temp, patch('ez.cli.recall_project', return_value=('p', 'q')), \
+                    patch('ez.vault.recall', return_value=dict(self.recall('¿El etambutol?'),
+                                                               low_lexical_overlap=True, terms_supplied=terms)), \
+                    redirect_stdout(output):
+                cli.recall_command(Path(temp), Namespace(project='p', question=['q'], limit=8, terms=None,
+                                                         json=True, full=True))
+            return json.loads(output.getvalue())['next_action']
+
+        self.assertIn('--terms', hint([]))
+        self.assertIn('otro idioma', hint([]))
+        self.assertNotIn('--terms', hint(['ethambutol']))
 
 
 class CorpusFitTests(unittest.TestCase):

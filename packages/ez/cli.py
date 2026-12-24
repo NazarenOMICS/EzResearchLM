@@ -718,7 +718,7 @@ def recall_command(root, args):
     """Search the project's delivered claims and their passages; no NotebookLM query, no new text."""
     from .vault import recall
     args.project, args.question = recall_project(root, args)
-    result = recall(root, args.project, args.question, args.limit)
+    result = recall(root, args.project, args.question, args.limit, terms=(getattr(args, 'terms', None) or '').split(','))
     pdf_hint = (' Los pdf_passages son pasajes literales de los PDFs del proyecto, con página: cita cada uno con su marcador '
                 '[EZ:pdf-…] y su autor y año, solo para lo que dicen textualmente. Uno con in_references es una cita a otro '
                 'trabajo, no un resultado del artículo.')
@@ -772,8 +772,13 @@ def recall_command(root, args):
                  'identificarlo.')
     if result['pdf_passages']:
         hint += pdf_hint
-    if result.get('low_lexical_overlap'):
-        hint += ' Hay poca coincidencia léxica; revisa sinónimos y el idioma de los artículos, que EZ no ha inferido.'
+    if result.get('low_lexical_overlap') and not result.get('terms_supplied'):
+        # Questions in Spanish over a corpus in English: 35 of 37 questions of the bank held words the corpus
+        # never contains, the subject's own name among them (2026-12-24). The operator knows the translation.
+        hint += (' Hay poca coincidencia léxica, probablemente porque los artículos están en otro idioma que la '
+                 'pregunta. Repite esta misma llamada con --terms "<los términos de la pregunta en el idioma de '
+                 'los artículos, separados por comas>"; no cuesta otra llamada que esa y no inventes términos que '
+                 'no sean traducción de lo preguntado.')
     if result.get('integrity_issues'):
         hint = 'Hay PDFs ausentes o cambiados: se omitió su evidencia. Revisa integrity_issues antes de usar el corpus. ' + hint
     emit(dict(result, kind='recall', project=args.project, **({'must_do': must_do} if must_do else {}),
@@ -1085,6 +1090,7 @@ def main(argv=None):
     p = sub.add_parser('recall', help='Recuperar afirmaciones entregadas y pasajes; la coincidencia no prueba suficiencia.')
     p.add_argument('question', nargs='+', help='Pregunta completa; no se consume una palabra como proyecto.'); p.add_argument('--project', help='Proyecto explícito; se elige automáticamente sólo si hay uno.')
     p.add_argument('--limit', type=int, default=8, help='Afirmaciones a devolver (8 por defecto).')
+    p.add_argument('--terms', help='La pregunta en el idioma del corpus, separada por comas.')
     p = sub.add_parser('projects', help='Ver los proyectos y cuál se relaciona con una pregunta.')
     p.add_argument('--suggest', metavar='PREGUNTA', help='Ordenar los proyectos según su relación con esta pregunta.')
     p = sub.add_parser('export', help='Exportar la bibliografía a BibTeX o RIS.'); p.add_argument('run')

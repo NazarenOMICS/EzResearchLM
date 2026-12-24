@@ -162,6 +162,13 @@ Nunca respondas con tu memoria como si fuera evidencia:
       decir que una fuente **no** dice algo: lo recuperado son coincidencias léxicas, no la
       lectura de esa fuente. Si hay que hablar de una fuente en particular, se la lee con
       `ez pdf` y se dice solo «no encontrado en lo consultado», con las páginas devueltas.
+   2 bis. Si `low_lexical_overlap` es verdadero, los artículos están probablemente en otro idioma que la
+      pregunta, y eso solo lo arregla quien sabe la traducción, que sos vos. Repetí la misma llamada con
+      `--terms "<los términos de la pregunta en el idioma de los artículos, separados por comas>"`: entran a
+      la búsqueda y la cobertura se mide sobre ellos, porque estás diciendo que son la pregunta como la
+      escribe el corpus. No inventes términos que no sean traducción de lo preguntado; la respuesta repite
+      los que diste en `terms_supplied`. Está medido: de 30 páginas que justificaban un veredicto del banco de
+      preguntas, solo 4 aparecían buscando en el idioma de la pregunta y 26 hicieron falta en el del corpus.
    3. `focus` dice cuánto de la pregunta sostiene *una sola* afirmación o pasaje (`claim_focus` y
       `pdf_focus` por separado), mientras que `coverage` suma lo que tocan todos juntos. Un foco
       bajo con cobertura alta significa que el corpus tiene las piezas repartidas y no la

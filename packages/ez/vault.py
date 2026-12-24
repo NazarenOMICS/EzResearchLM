@@ -328,8 +328,16 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=T
     return 'covered', off
 
 
-def recall(runs_root, project, question, limit=8, pdf_limit=6):
-    """BM25 over each claim with its passages and source titles; coverage says how much of the question they touch."""
+def recall(runs_root, project, question, limit=8, pdf_limit=6, terms=None):
+    """BM25 over each claim with its passages and source titles; coverage says how much of the question they touch.
+
+    `terms` are the question's words in the corpus's own language, given by the operator, which is already a
+    model and knows how the subject of the question is written in the articles. Re-labelling the bank found 35 of 37
+    questions held words the corpus «does not contain», almost all of it because the questions are in Spanish
+    and the articles in English. When terms are given, they go into the query and coverage and focus are
+    measured over them, because the operator is saying that they are the question as the corpus writes it;
+    the answer repeats them, so any measurement can tell one case from the other.
+    """
     from .library import project_sources
     from .workspace import topic_words
     from .context import history
@@ -338,7 +346,8 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
     rows = records(runs_root, project, integrity_issues, runs)
     documents = [words(' '.join([r['text'], r['context'] or ''] + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
-    query = set(words(question))
+    terms = [t for t in (terms or []) if t.strip()]
+    query = set(words(question)) | set(words(' '.join(terms)))
     scored = [(score, row) for score, row in zip(bm25(query, documents), rows) if score > 0]
     scored.sort(key=lambda item: -item[0])
     hits, seen = [], set()
@@ -350,7 +359,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         hits.append(dict(row, score=round(score, 2)))
         if len(hits) == limit:
             break
-    asked = topic_words(question)
+    asked = topic_words(' '.join(terms)) if terms else topic_words(question)
     touched = set()
     for hit in hits[:COVERAGE_HITS]:
         touched |= topic_words(' '.join([hit['text'], hit['context'] or ''] + [p['text'] for p in hit['passages']]))
@@ -412,7 +421,8 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
             'pdfs_searched': len({c['source']['source_id'] for c in chunks}), 'named_works_absent': absent_works,
             'named_works_unresolved': unresolved_works, 'integrity_issues': integrity_issues,
             'retrieval_coverage': coverage, 'answer_assessed': False,
-            'low_lexical_overlap': mismatch, 'query_language_mismatch': None}
+            'low_lexical_overlap': mismatch, 'query_language_mismatch': None,
+            'terms_supplied': terms, 'coverage_over': 'terms_supplied' if terms else 'question'}
 
 
 def note_name(source):

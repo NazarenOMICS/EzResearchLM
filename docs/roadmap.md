@@ -1444,3 +1444,28 @@ La estimación dice cuántas preguntas serían, cuántos minutos de reloj a raz�
 el costo en tokens de la cuenta es ninguno, porque NotebookLM corre en el navegador. El `must_do` deja
 dicho el portón: lo que las respuestas dejen entra a la base como conocimiento solo si su pasaje se
 encuentra literalmente en la página que dice, y lo demás queda sin verificar y no se puede citar.
+
+## La pregunta en el idioma del corpus (2026-12-24)
+
+Re-etiquetar el banco de M2 contra las 30 fuentes dejó un hallazgo que cambia la hipótesis del techo de
+0,76. De las 37 preguntas, 35 tienen términos que el corpus «no contiene», y resultó ser casi todo
+artefacto de idioma: las preguntas están en castellano y los artículos en inglés, con algo de portugués,
+así que «etambutol» no aparece nunca, porque los artículos dicen «ethambutol». Medido sobre las páginas que
+justifican cada veredicto nuevo: de 30 páginas, solo 4 aparecían buscando con los términos en castellano, y
+26 hicieron falta en inglés. En 14 de esas 30 no aparece ni un término castellano de la pregunta.
+
+Veníamos tratando el techo como un límite de la recuperación léxica frente a preguntas vecinas. Esto dice
+que una parte importante es más simple y más arreglable: se comparan palabras castellanas contra texto
+inglés.
+
+El arreglo no necesita traductor ni recursos externos, porque el operador ya es un modelo y sabe la
+traducción. `ez recall … --terms "ethambutol,arabinosyltransferase"` suma esos términos a la búsqueda y mide
+la cobertura y el foco sobre ellos, porque el operador está diciendo que son la pregunta como la escribe el
+corpus; la respuesta repite `terms_supplied` y `coverage_over`, así que cualquier medición distingue un caso
+del otro. No cuesta una llamada extra: van en la misma. Cuando `low_lexical_overlap` es verdadero y no
+vinieron términos, el `next_action` los pide una vez, y deja de pedirlos cuando ya vinieron.
+
+Falta medirlo contra la versión 3 del banco, con y sin términos, que es la comparación que decide si se
+queda. Lo otro que hay que medir, y que esto no toca, es cuántas veces `corpus_fit` dice `covered` sobre una
+pregunta que el banco nuevo etiqueta como `thin`, `absent` o dudosa, porque esa es la decisión con la que
+`ez ask` ahora se queda en local.
