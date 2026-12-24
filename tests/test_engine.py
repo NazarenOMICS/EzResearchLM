@@ -33,6 +33,8 @@ class Service:
         self.discovery_records = []
         self.verification_passage = None
         self.fulltext = 'Introducción. Pasaje de prueba, sin contenido académico real. Otro párrafo correcto de la misma fuente.'
+        # The questions the notebook's chat holds before EZ asks: anything EZ did not write it must not delete.
+        self.chat_turns = []
 
     def __call__(self, args, **kwargs):
         self.calls.append(args)
@@ -53,6 +55,10 @@ class Service:
             value = {'notebook': {'id': 'nb1'}}
         elif args[1] == 'list':
             value = {'notebooks': self.notebooks}
+        elif args[1] == 'history':
+            value = {'notebook_id': 'nb1', 'conversation_id': 'chat1', 'count': len(self.chat_turns),
+                     'qa_pairs': [{'turn': number, 'question': question, 'answer': 'Respuesta.'}
+                                  for number, question in enumerate(self.chat_turns, 1)]}
         elif args[1:3] == ['source', 'add']:
             self.upload_count += 1
             # The real CLI's file upload uses the filename even with --title.
@@ -486,3 +492,44 @@ class TransactionTests(unittest.TestCase):
             with self.assertRaises(ContractError):
                 store.recover(repair=True)
             self.assertEqual(read_json(path), {'user_edit': True})
+
+
+class EZDoesNotDeleteAChatItDidNotWriteTests(EngineTests):
+    """`ask --new` deletes the notebook's current conversation, and the turns are not recoverable. In a project
+    notebook that chat is the person's too: what they typed there was lost at EZ's next question, and in a live
+    extraction that happened before anyone knew (2026-12-24)."""
+
+    def test_a_foreign_turn_stops_the_run_and_asks_the_person(self):
+        self.service.chat_turns = ['¿Qué dicen estos papers sobre mi tesis?']
+        code, state = self.run_engine()
+        self.assertEqual(code, 2)
+        self.assertIn('notebook_chat_not_ours', state.get('legacy_signals', []) + [state.get('pause_reason')])
+        self.assertIn('--accept-chat-reset', state['next_action'])
+        self.assertFalse(any(call[1] == 'ask' for call in self.service.calls))
+
+    def test_the_chat_of_ez_itself_is_deleted_without_asking(self):
+        from ez.engine import CITATION_SENTENCE
+        self.service.chat_turns = ['Pregunta anterior de EZ.' + CITATION_SENTENCE,
+                                   'EZ_VERDICT qa1-1: supported']
+        _, state = self.run_engine()
+        self.assertNotIn('notebook_chat_not_ours', state.get('legacy_signals', []) + [state.get('pause_reason')])
+        self.assertTrue(any(call[1] == 'ask' for call in self.service.calls))
+
+    def test_the_chat_is_read_once_per_process_and_not_before_every_question(self):
+        self.run_engine()
+        self.run_engine(self.review())  # the verification asks again, in the same process as nothing new was read
+        self.assertGreater(sum(1 for call in self.service.calls if call[1] == 'ask'), 1)
+        self.assertEqual(sum(1 for call in self.service.calls if call[1] == 'history'), 2)
+
+    def test_the_person_can_allow_the_delete_and_it_is_journalled(self):
+        self.service.chat_turns = ['Algo que escribió la persona.']
+        self.assertEqual(self.run_engine()[0], 2)
+        self.assertFalse(any(call[1] == 'ask' for call in self.service.calls))
+        with lock(self.folder):
+            store = Store(self.folder)
+            state = store.state()
+            store.append('decision', {'kind': 'chat_reset_allowed', 'actor': 'user'})
+            state['chat_reset_allowed'] = True
+            store.update(state)
+        self.run_engine()
+        self.assertTrue(any(call[1] == 'ask' for call in self.service.calls))

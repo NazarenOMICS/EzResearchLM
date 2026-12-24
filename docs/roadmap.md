@@ -1919,3 +1919,18 @@ responden y cuántas quedaron retenidas en ella) y `sources_answering` (cada obr
 cita y cuántas afirmaciones la citan). Eso es lo que el agente iba a buscar al informe en 24 llamadas después de
 una sola entrega, 14,3 M de contexto para agregar 110 kB de texto: los datos ya estaban, faltaba el cruce entre
 las afirmaciones y la cobertura.
+
+## 2026-12-24 — EZ no borra una conversación del chat que no escribió
+
+Salió de la prueba del paralelo: `ask --new` borra la conversación abierta del notebook antes de preguntar y los
+turnos no se recuperan (notebooklm-py 0.8.0, leído en su código). En un notebook por proyecto ese chat también es
+de la persona, así que lo que haya escrito a mano se perdía en la siguiente pregunta de EZ, y en la extracción en
+vivo de hoy pasó antes de que nadie lo supiera.
+
+Ahora, antes de la primera pregunta de cada proceso, EZ lee los turnos con `notebooklm history`: los suyos los
+reconoce por la frase que agrega a cada pregunta y por la marca `EZ_VERDICT` de su prompt de verificación, y
+cualquier otro detiene la corrida con `notebook_chat_not_ours`, sin borrar nada. La persona decide, y
+`ez continue --accept-chat-reset` lo deja asentado en el journal. Cuesta una llamada de lectura por proceso.
+Queda pendiente, y es mejor salida, ver si se puede preguntar sin `--new`: la conversación se continuaría en vez
+de borrarse, pero entonces una respuesta podría depender de los turnos anteriores, que es justo lo que `--new`
+evitaba.
