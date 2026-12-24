@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-from scripts.simulate_user import END, EZ_CALL, claude_turn, read_stream, simulate
+from scripts.simulate_user import END, EZ_CALL, claude_turn, marker_kinds, read_stream, simulate, summarize
 
 
 def args(out, **extra):
@@ -114,6 +114,22 @@ class CallsAreRecordedTests(unittest.TestCase):
                         'cat ez-sim/notes.md'):
             with self.subTest(command=command):
                 self.assertIsNone(EZ_CALL.search(command), command)
+
+    def test_a_marker_that_names_nothing_is_counted_as_malformed(self):
+        # One went out elided as «[EZ:pdf-...]» in the run of 2026-12-19 and was caught by eye, not by the harness.
+        kinds, malformed = marker_kinds('Uno [EZ:r1/qa1-1], otro [EZ:pdf-abababababab-p3], una propuesta '
+                                       '[EZ:local-' + 'ab' * 12 + '], del mismo run [EZ:qa1-2], '
+                                       'y dos rotos [EZ:pdf-...] [EZ:local-abc].')
+        self.assertEqual(kinds, {'claim': 1, 'pdf_page': 1, 'local_proposal': 1, 'claim_same_run': 1, 'malformado': 2})
+        self.assertEqual(malformed, ['local-abc', 'pdf-...'])
+
+    def test_the_summary_counts_the_markers_of_the_operator_by_shape(self):
+        rows = [{'side': 'operator', 'turn': 2, 'text': 'Dice algo [EZ:r1/qa1-1] y algo roto [EZ:pdf-...].',
+                 'seconds': 1, 'cost_usd': 0.1, 'tokens': {}, 'calls': []},
+                {'side': 'student', 'turn': 3, 'text': 'Gracias [EZ:no-cuenta].', 'seconds': 1, 'tokens': {}}]
+        summary = summarize(rows, 'fin')
+        self.assertEqual(summary['marcadores']['por_forma'], {'claim': 1, 'malformado': 1})
+        self.assertEqual(summary['marcadores']['malformados'], [{'turno': 2, 'marcador': 'pdf-...'}])
 
     def test_a_stream_without_a_result_is_reported_as_an_error(self):
         class Done:

@@ -1405,3 +1405,21 @@ La respuesta se compacta como la de `recall`, con el mismo presupuesto de pasaje
 se puede citar sin pedir `--full`. El riesgo conocido es el techo de 0,76: una pregunta vecina puede dar
 `covered` sin que nada la responda, y entonces el operador se queda en local cuando NotebookLM podría
 haber dicho que no. Lo tapa el mismo remedio por procedimiento, y `--notebook` está a una llamada.
+
+## El arnés cuenta los marcadores que no nombran nada (2026-12-24)
+
+Primera pieza medible de la meta de exactitud. En la corrida del 2026-12-19 el operador escribió un
+marcador elidido, «[EZ:pdf-...]», y lo encontramos a ojo leyendo el transcript. Un marcador que no nombra
+nada es una cita falsa, que es el peor modo de fallar del producto, así que no puede depender de que
+alguien lo lea.
+
+`summary.json` trae ahora `marcadores`, con el conteo por forma y la lista de los malformados con su
+turno. Las formas son las que EZ emite: `<corrida>/<id>`, `<id>` del mismo run, `pdf-<12 hex>-p<página>`
+y `local-<24 hex>`. Cualquier otra cosa cuenta como malformada, y un marcador que empieza por `pdf-` o
+`local-` y no conserva su forma también, porque no nombra nada aunque se le parezca. Solo se cuentan los
+del operador: los del estudiante son del guion, no de EZ. La salida sigue sin guardar texto de
+afirmaciones, solo conteos y los identificadores malformados.
+
+Falta la otra mitad de la meta: que cada marcador bien formado nombre una afirmación que existe y cuyo
+pasaje esté en la página que dice. Eso ya lo comprueba `ez draft --check` y hay que engancharlo al final
+de cada corrida del arnés.

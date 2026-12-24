@@ -34,6 +34,26 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 END = '[FIN]'
 MARKER = re.compile(r'\[EZ:[^\]]+\]')
+# A marker that names nothing is a false citation, and in the run of 2026-12-19 one went out elided as
+# «[EZ:pdf-...]» and was caught by eye. These shapes are the ones EZ issues; anything else is malformed.
+MARKER_KINDS = (('claim', re.compile(r'^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$')),
+                ('pdf_page', re.compile(r'^pdf-[0-9a-f]{12}-p\d+$')),
+                ('local_proposal', re.compile(r'^local-[0-9a-f]{24}$')),
+                ('claim_same_run', re.compile(r'^[A-Za-z0-9_-]+$')))
+
+
+def marker_kinds(text):
+    """Every marker of a text by shape, and the malformed ones by their own id: counts, never passages."""
+    kinds, malformed = {}, []
+    for marker in sorted(set(MARKER.findall(text or ''))):
+        for name in (m.strip() for m in marker[4:-1].split(',') if m.strip()):
+            kind = next((label for label, shape in MARKER_KINDS if shape.match(name)), None)
+            if name.startswith(('pdf-', 'local-')) and kind not in ('pdf_page', 'local_proposal'):
+                kind = None  # a page or proposal marker that does not keep its shape names nothing
+            kinds[kind or 'malformado'] = kinds.get(kind or 'malformado', 0) + 1
+            if kind is None:
+                malformed.append(name)
+    return kinds, malformed
 
 STUDENT_PROMPT = """Sos {persona}. Estás probando EZ, un asistente que busca papers sobre tu pregunta,
 los carga en tu NotebookLM y te entrega lo que dicen con cita, pasaje y página. Le escribís a EZ
@@ -125,7 +145,8 @@ def claude_turn(binary, message, *, cwd, session, extra, timeout):
 
 def summarize(rows, reason):
     summary = {'ended': reason, 'turns': len(rows), 'seconds': {}, 'cost_usd': {}, 'tokens': {},
-               'ez_markers': 0, 'errors': [], 'calls': {'total': 0, 'por_comando_ez': {}, 'por_turno': []}}
+               'ez_markers': 0, 'marcadores': {'por_forma': {}, 'malformados': []}, 'errors': [],
+               'calls': {'total': 0, 'por_comando_ez': {}, 'por_turno': []}}
     for row in rows:
         side = row['side']
         if side == 'operator':
@@ -147,6 +168,10 @@ def summarize(rows, reason):
             tokens[key] = tokens.get(key, 0) + (value or 0)
         if side == 'operator':
             summary['ez_markers'] += len(set(MARKER.findall(row.get('text', ''))))
+            kinds, malformed = marker_kinds(row.get('text', ''))
+            for kind, count in kinds.items():
+                summary['marcadores']['por_forma'][kind] = summary['marcadores']['por_forma'].get(kind, 0) + count
+            summary['marcadores']['malformados'] += [{'turno': row['turn'], 'marcador': name} for name in malformed]
         if row.get('error') or row.get('is_error'):
             summary['errors'].append({'turn': row['turn'], 'side': side, 'error': row.get('error') or 'is_error'})
     return summary
