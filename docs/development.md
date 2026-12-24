@@ -41,6 +41,20 @@ Before committing edits to long-lived Markdown or index files:
 3. Review `git diff --stat` and the full `git diff` before staging. Unexpected large deletions
    or mid-word endings are blockers.
 
+## The journal's documents
+
+A transaction records each document it writes. `sources.json` is recorded as the entries that changed since
+the previous transaction (`delta`: the key that names an entry, the hash of the value it builds on, the order
+of the ids and the changed entries), because over 90 % of a journal's bytes were the same source entry copied
+again. Every other document is recorded whole, as before, and so is `sources.json` when nothing changed or an
+entry lacks its key.
+
+What the chain hashes is the event's own body, so a delta is verified exactly as a whole document was: a
+changed byte still breaks the hash, a cut journal is still caught by the snapshot's length, and a delta whose
+base does not match what the journal rebuilt raises `ContractError`. `Store.projected()` rebuilds the last
+value of every document from the journal alone, and `recover` repairs the files from that. A journal written
+before this existed holds only `value`, is read unchanged and is never migrated.
+
 ## Measurements that change a PDF
 
 A copy of the data folder is not an isolated copy of the PDFs. `link_or_copy` puts the same bytes in every

@@ -1808,3 +1808,19 @@ corrida de investigación de 59 a unos 10 MB y la de extracción de 7 a menos de
 consulta de 0,436 s a algo cerca de 0,08. Es una estimación, no una medición. Y **es un cambio del formato del
 journal, que es la cadena de integridad y además alcanza a las corridas que ya existen**, así que no se hace
 sin decisión de la persona: queda escrito acá con sus números, no construido.
+
+## 2026-12-24 — El journal guarda las entradas que cambian (rama aparte, sin migrar nada)
+
+Construido en una rama propia, fuera del PR 6, porque cambia cómo se graba la cadena de integridad y eso lo
+decide la persona: `sources.json` se graba como las entradas que cambiaron (`delta`, con la clave que nombra
+una entrada, el hash del valor sobre el que se apoya, el orden de los ids y las entradas cambiadas). Todo lo
+demás se graba entero, igual que antes.
+
+La verificación no cambia, porque lo que la cadena hashea es el cuerpo del evento: un byte cambiado sigue
+rompiendo el hash, un journal recortado lo sigue detectando el snapshot por su longitud, y un delta cuya base
+no coincide con lo que el journal reconstruyó levanta `ContractError`. Las corridas viejas, que solo traen
+`value`, se leen igual que siempre y no se migran: no se toca ni un byte de lo que ya existe.
+
+Falta medirlo sobre datos reales, que es lo que Naza necesita para decidir: el ahorro solo aparece en las
+corridas nuevas, así que hay que volver a extraer una fuente en una copia y comparar su journal contra los
+7,16 MB de la del piloto.
