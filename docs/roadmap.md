@@ -1778,3 +1778,16 @@ Barrido de integridad de la instalación, solo lectura, con un script que no usa
 escribir nada: las 11 corridas tienen su cadena de journal entera, los 228 PDF coinciden con el hash que
 declaran y con el de sus manifiestos, y no falta ninguno. Seis corridas no tienen `state-snapshot.json`, que
 es lo ya sabido desde diciembre; no se les creó ninguno. Nada más quedó tocado por las pruebas de estos días.
+
+## 2026-12-24 — El estado cuesta por megabyte de journal, no por corrida
+
+Medido por corrida sobre el corpus real: el estado cuesta **1,9 ms por megabyte de journal más 1,1 ms fijos por
+corrida**, con r² de 1,00 y un costo por megabyte parejo entre 1,90 y 2,14 ms en las once. Los 223,29 MB se
+reparten en 181,44 de las cinco corridas de investigación (0,352 s, el 81 % del tiempo del estado) y 41,85 de
+las seis de extracción (0,085 s). Cada extracción agrega unos 7 MB, es decir unos 14 ms, así que con las 30
+fuentes serían unos 210 MB y unos 0,4 s más.
+
+De ahí salen dos conclusiones que cierran el camino de las optimizaciones fáciles. **Juntar varias fuentes en
+una sola corrida no ahorra nada**, porque lo fijo por corrida es 1 ms y suma 12 ms entre las once: el ahorro
+estaría en los megabytes, no en la cantidad. Y lo que pesa hoy no es la extracción sino los journals de
+investigación, que son cuatro quintos del costo y existían antes de todo esto.
