@@ -1850,3 +1850,18 @@ turno) no se nombra en ningún momento del recorrido aunque lo paga la cuenta de
 una inconsistencia real entre `SETUP.md` y `docs/ez-user-guide.md` sobre dónde quedan los proyectos.
 Seis propuestas en orden, la primera decir el costo junto a la estimación de tiempo que el plan ya
 muestra. Nada de esto toca el techo de confiabilidad, que manda sobre lo demás.
+
+## 2026-12-24 — Cada journal se verifica una vez por consulta
+
+Medido de punta a punta en Naza-PC, que corrige un número que habíamos dado en caliente: una consulta son 4,01 s
+con el formato viejo y 3,42 con el journal liviano, no 2,2, porque cada `ez recall` abre un proceso nuevo. De
+esos segundos, unos 0,4 se iban en verificar cada journal dos veces, una para listar las corridas y otra para
+leer la entrega. `Store.state()` ahora recuerda por proceso el estado que verificó, con la clave que ya usaba la
+caché del historial (tamaño y fecha del journal, más los del snapshot): el hash se vuelve a calcular en cuanto
+cualquiera de los dos cambia, así que un journal alterado, reemplazado o recortado se rechaza igual que antes.
+
+Desglose de los 3,42 s, para decidir sobre la meta de 2 s: piso fijo del proceso 0,69 s (arranque de Python,
+import de `ez.cli`, lanzador y salida), unos 43 ms por PDF (1,28 s con 30) y ~1,05 ms por afirmación. Trocear
+los PDF son 1,15 s y es el tramo más grande. Con las 30 fuentes extraídas la cuenta da ~5,6 s de espera real.
+O sea que la meta de <2 s no se sostiene sin un proceso que quede abierto y guarde en memoria lo troceado,
+comprobando los PDF igual que hoy; sin eso, conviene revisar la meta. Nada de eso está construido.

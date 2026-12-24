@@ -41,6 +41,14 @@ Before committing edits to long-lived Markdown or index files:
 3. Review `git diff --stat` and the full `git diff` before staging. Unexpected large deletions
    or mid-word endings are blockers.
 
+## Verifying a journal once per query
+
+`Store.state()` keeps the state it verified in this process, keyed by the size and time of the journal and of
+its snapshot: a `recall` verified each journal twice, once to list the runs and once to read the delivery, and
+with 223 MB of journals that was about 0,4 s of a 4,0 s query. The hash is computed again whenever either file
+changes, so a replaced, altered or cut journal is refused as before, and a snapshot still to be stamped with
+its first event is read rather than trusted.
+
 ## The journal's documents
 
 A transaction records each document it writes. `sources.json` is recorded as the entries that changed since
