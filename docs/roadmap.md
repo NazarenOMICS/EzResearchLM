@@ -1474,3 +1474,22 @@ El mismo cruce de idioma afecta a la lectura local, porque `ez pdf` sin `--pages
 comparando palabras, así que `ez pdf … --terms "…"` suma los mismos términos a ese orden y los repite en
 `retrieval.terms_supplied`; cuando no vinieron, el `next_action` los ofrece. El veredicto no cambia: el
 orden sigue sin evaluar respuesta y la ausencia sigue sin quedar establecida.
+
+## 2026-12-24 — Los términos del corpus se puntúan como una pregunta aparte
+
+Medido contra la versión 3 del banco, con las 32 preguntas puntuables y las 5 dudosas aparte, `--terms` como
+estaba **empeoraba**: 0,750 de acierto contra 0,812 de la línea base en castellano. Solo arreglaba una pregunta
+(una `thin` que pasa a `covered`) y rompía tres: una `thin` que pasa a `covered` sin estarlo y dos de otro tema
+que pasan de `absent` a `thin`. Los tres errores que más daño hacen, `absent` dadas por `covered`, eran los
+mismos con y sin términos, así que no los toca ninguna de las dos lecturas.
+
+El control negativo lo explica: con cuatro términos de otro tema pasados a todas las preguntas nada se infló
+hacia arriba, pero las 22 `covered` pasaron a `absent`, porque el veredicto se medía **solo** sobre los
+términos y había dejado de depender de lo preguntado. `distinctive()` toma las palabras más largas de lo
+preguntado, así que un término inyectado desplazaba al sujeto de la pregunta.
+
+Arreglo: los términos siguen entrando a la búsqueda, pero se puntúan como una pregunta de su cuenta y decide la
+lectura que llega más lejos, que es como ya decidían entre sí las afirmaciones y los PDFs. `coverage`, `focus` y
+`missing_words` vuelven a ser de la pregunta, y la otra lectura se informa aparte en `term_coverage` y
+`term_pdf_coverage`. Falta volver a puntuar las tres condiciones contra el banco v3 con este arreglo: si no pasa
+de 0,812 no se queda, porque una opción que no mejora es una forma más de equivocarse.

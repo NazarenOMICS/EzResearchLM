@@ -165,10 +165,13 @@ Nunca respondas con tu memoria como si fuera evidencia:
    2 bis. Si `low_lexical_overlap` es verdadero, los artículos están probablemente en otro idioma que la
       pregunta, y eso solo lo arregla quien sabe la traducción, que sos vos. Repetí la misma llamada con
       `--terms "<los términos de la pregunta en el idioma de los artículos, separados por comas>"`: entran a
-      la búsqueda y la cobertura se mide sobre ellos, porque estás diciendo que son la pregunta como la
-      escribe el corpus. No inventes términos que no sean traducción de lo preguntado; la respuesta repite
-      los que diste en `terms_supplied`. Está medido: de 30 páginas que justificaban un veredicto del banco de
-      preguntas, solo 4 aparecían buscando en el idioma de la pregunta y 26 hicieron falta en el del corpus.
+      la búsqueda y se puntúan como una pregunta aparte, y decide la lectura que llega más lejos, igual que
+      ya decidían entre sí las afirmaciones y los PDFs. `coverage`, `focus` y `missing_words` siguen siendo de
+      la pregunta; la otra lectura va en `term_coverage` y `term_pdf_coverage`. No inventes términos que no
+      sean traducción de lo preguntado; la respuesta repite los que diste en `terms_supplied`. Está medido: de
+      30 páginas que justificaban un veredicto del banco de preguntas, solo 4 aparecían buscando en el idioma
+      de la pregunta y 26 hicieron falta en el del corpus. También está medido que medir el veredicto **solo**
+      sobre los términos puntúa peor, así que un término de más ya no borra lo que preguntaste.
    3. `focus` dice cuánto de la pregunta sostiene *una sola* afirmación o pasaje (`claim_focus` y
       `pdf_focus` por separado), mientras que `coverage` suma lo que tocan todos juntos. Un foco
       bajo con cobertura alta significa que el corpus tiene las piezas repartidas y no la

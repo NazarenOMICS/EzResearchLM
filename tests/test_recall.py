@@ -293,8 +293,18 @@ class TermsInTheCorpusLanguageTests(unittest.TestCase):
                                  terms=['ethambutol', 'arabinosyltransferase'])
         self.assertTrue(with_terms['pdf_passages'])
         self.assertEqual(with_terms['terms_supplied'], ['ethambutol', 'arabinosyltransferase'])
-        self.assertEqual(with_terms['coverage_over'], 'terms_supplied')
-        self.assertGreater(with_terms['pdf_coverage'], spanish['pdf_coverage'])
+        self.assertEqual(with_terms['coverage_over'], 'question_or_terms')
+        self.assertGreater(with_terms['term_pdf_coverage'], spanish['pdf_coverage'])
+
+    def test_terms_of_another_subject_do_not_erase_what_the_question_asked(self):
+        """Measured: with coverage over the terms alone, four terms of another subject turned every covered
+        question of the bank into absent, because the verdict stopped depending on the question."""
+        question = 'Does ethambutol inhibit the arabinosyltransferase?'
+        asked = self.recall(question)
+        strayed = self.recall(question, terms=['photosynthesis', 'chlorophyll'])
+        self.assertTrue(strayed['pdf_passages'])
+        self.assertEqual(strayed['pdf_coverage'], asked['pdf_coverage'])
+        self.assertEqual(strayed['corpus_fit'], asked['corpus_fit'])
 
     def test_empty_terms_change_nothing(self):
         plain = self.recall('¿El etambutol inhibe la arabinosiltransferasa?')
