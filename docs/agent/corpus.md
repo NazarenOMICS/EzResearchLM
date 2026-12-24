@@ -137,7 +137,9 @@ es lo que conviene para una muestra.
 NotebookLM, como un minuto cada una, y después coteja cada pasaje citado contra la página del PDF que
 nombra. `passages_checked` son los pasajes que se encontraron en la página que citan, sea literalmente (`literal`) o
 con el formato nivelado (`format`: espacios, saltos de línea, palabras cortadas por un guion, comillas
-tipográficas y guiones largos). Los números, los signos, las mayúsculas y la puntuación **no** se nivelan: un
+tipográficas y guiones largos), o empezando ahí y siguiendo en la página de al lado (`spans_pages`, que dice
+en `continues_on` dónde termina). Un pasaje que está entero en la página siguiente no cuenta: ese es
+`another_page`. Los números, los signos, las mayúsculas y la puntuación **no** se nivelan: un
 `-2` que dice `2` no es el mismo pasaje. `passages_unchecked` son los que no están comprobados ahí, con su
 nivel y su motivo: `another_page` dice en qué otra página del mismo PDF aparece, y `words_only` que en esa
 página están casi todas sus palabras pero no el pasaje tal cual, que es lo que pasa con columnas, tablas y

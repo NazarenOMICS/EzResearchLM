@@ -359,6 +359,16 @@ class LocateGradesWithoutLooseningTheGateTests(unittest.TestCase):
         self.assertIn(local_pdf.locate('methods. nothing of the result is repeated here', self.PAGES, 2)['level'],
                       ('words_only', None))
 
+    def test_a_passage_that_begins_on_its_page_and_runs_into_the_next_is_cited_right(self):
+        pages = {1: 'Results. The synthetic blue counter changed from -2 to',
+                 2: '+3 units in this fixture, as its only table shows.', 3: 'Other text entirely.'}
+        spanning = local_pdf.locate('The synthetic blue counter changed from -2 to +3 units in this fixture',
+                                    pages, 1)
+        self.assertEqual((spanning['level'], spanning['page'], spanning['continues_on']), ('spans_pages', 1, 2))
+        # What sits wholly on the next page is not on the page that cited it.
+        self.assertEqual(local_pdf.locate('+3 units in this fixture, as its only table shows.', pages, 1)['level'],
+                         'another_page')
+
     def test_a_changed_digit_or_sign_is_never_levelled_into_a_match(self):
         for changed in ('The synthetic blue counter changed from 2 to +3 units',
                         'The synthetic blue counter changed from -2 to -3 units'):

@@ -244,7 +244,7 @@ def extract(runs_root, project, selector, limit=None):
         found = [dict(row, **local_pdf.locate(row['quote'], pages, row['cited_page'], offset)) for row in found]
     for row in found:
         row = {key: value for key, value in row.items() if key != 'quote'}
-        if row['level'] in ('literal', 'format'):
+        if row['level'] in ('literal', 'format', 'spans_pages'):
             checked.append(row)
         else:
             why = {'another_page': 'El pasaje está en otra página del mismo PDF, no en la citada.',
@@ -256,9 +256,11 @@ def extract(runs_root, project, selector, limit=None):
             'passages_checked': checked, 'passages_unchecked': unchecked, 'applied': True,
             'semantic_assessment': False, 'page_offset': offset,
             'levels': {level: sum(row.get('level') == level for row in found)
-                       for level in ('literal', 'format', 'another_page', 'words_only', None)},
+                       for level in ('literal', 'format', 'spans_pages', 'another_page', 'words_only',
+                                     None)},
             'must_do': ('Di lo que esta fuente aportó solo con sus marcadores y su cita. Un pasaje en '
-                        'passages_checked se encontró en la página que cita, literal o con el formato nivelado '
+                        'passages_checked se encontró en la página que cita, literal, con el formato nivelado o '
+                        'empezando ahí y siguiendo en la página de al lado '
                         '(espacios, cortes de palabra y comillas; los números y los signos no se tocan). Uno en '
                         'passages_unchecked no está comprobado ahí, aunque diga en qué otra página aparecen sus '
                         'palabras: si lo usas, dilo así y lee esa página con ez pdf --source. Encontrar el pasaje '

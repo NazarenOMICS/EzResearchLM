@@ -1590,3 +1590,8 @@ las mayúsculas y la puntuación siguen contando), `another_page` con su página
 o nada. Solo `literal` y `format` cuentan como comprobado. `page_offset` detecta el desfase constante y el
 cotejo se rehace con él. El piloto normalizaba además mayúsculas y puntuación, que aquí no se aceptan, así que
 la proporción que resiste con esto hay que volver a medirla sobre las mismas seis fuentes.
+
+De las 340 que no coincidían, 29 eran un pasaje que empieza en la página que cita y sigue en la de al lado, que
+es una cita correcta: ahora `locate` las reconoce como `spans_pages`, con `continues_on`, y solo cuando la
+coincidencia empieza antes de que termine la página citada, para que un pasaje que está entero en la siguiente
+no se cuele como si estuviera en la citada.
