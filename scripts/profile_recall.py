@@ -27,12 +27,29 @@ STARTED = time.perf_counter()
 
 
 def records_counting(vault, counts, runs_root, project, runs):
-    """`records`, with the PDF checks it makes counted: calls, distinct files and bytes hashed."""
+    """`records`, with its three parts timed apart: reading each delivery, checking the cited PDFs, and
+    building each claim's row. The counter's own stat and clock inflate the stage, so a clean total needs a
+    pass without it; what it is for is saying which of the three is growing (2026-12-24)."""
     from pathlib import Path
     from unittest.mock import patch
-    from ez import library
-    seen, bytes_hashed, spent = [], 0, 0.0
+    from ez import library, presenter
+    seen, bytes_hashed, spent, read, built = [], 0, 0.0, 0.0, 0.0
     real = library.verify_pdf
+    real_answer, real_citation = vault.valid_answer, presenter.claim_citation
+
+    def timed_answer(folder):
+        nonlocal read
+        start = time.perf_counter()
+        value = real_answer(folder)
+        read += time.perf_counter() - start
+        return value
+
+    def timed_citation(claim):
+        nonlocal built
+        start = time.perf_counter()
+        value = real_citation(claim)
+        built += time.perf_counter() - start
+        return value
 
     def counted(source, root=None):
         nonlocal bytes_hashed, spent
@@ -45,8 +62,11 @@ def records_counting(vault, counts, runs_root, project, runs):
             bytes_hashed += Path(path).stat().st_size
         return value
 
-    with patch.object(library, 'verify_pdf', counted):
+    with patch.object(library, 'verify_pdf', counted), patch.object(vault, 'valid_answer', timed_answer), \
+            patch.object(presenter, 'claim_citation', timed_citation):
         rows = vault.records(runs_root, project, [], runs)
+    counts['segundos_leyendo_entregas'] = round(read, 3)
+    counts['segundos_armando_citas'] = round(built, 3)
     counts['comprobaciones_de_pdf'] = len(seen)
     counts['archivos_comprobados'] = len(set(seen))
     counts['megabytes_hasheados'] = round(bytes_hashed / 1e6, 1)

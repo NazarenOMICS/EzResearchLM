@@ -1711,3 +1711,23 @@ son 0,009 s en Linux), así que la ganancia hay que verla en Naza-PC.
 
 Lo que queda de ese costo es el `stat` que hace `digest` en cada cita, que es el que detecta un archivo
 reemplazado y no se toca sin decisión de la persona.
+
+## 2026-12-24 — Lo que el arreglo bajó, la pendiente real, y lo que eso dice del objetivo
+
+Medido sobre el corpus real con las 707 afirmaciones, sin el contador encima: la consulta en caliente pasó de
+**3,43 a 2,87 s** y la etapa de afirmaciones de **1,57 a 1,14 s**. Las comprobaciones siguen siendo 1.777 sobre
+30 archivos, pero ahora cuestan 0,49 s en vez de 0,85.
+
+La pendiente, medida sacando corridas de extracción de una copia (177, 355, 511 y 707 afirmaciones, sin
+agregar nada a ninguna base): es lineal y da 1,03 ms por afirmación con r² 0,995, o 0,49 ms por cita con
+r² 0,993. Las dos lecturas ajustan igual de bien porque la extracción deja siempre unas 2,1 citas por
+afirmación, así que estos datos **no separan** si el costo es por afirmación o por cita; para separarlo haría
+falta una base con otra proporción, que no se arma sacando corridas. El total crece 1,43 ms por afirmación, o
+sea que la etapa de afirmaciones no es lo único que crece.
+
+Lo que eso dice del objetivo: con las 30 fuentes extraídas serían unas 2.800 afirmaciones, la etapa rondaría
+3,3 s y el total en caliente unos 5,9 s. **La meta de menos de 2 segundos no se alcanza con arreglos de este
+tipo**: hace falta no rehacer el trabajo en cada consulta, y eso es una decisión de diseño con consecuencias
+sobre el control de integridad, no una optimización. Antes de proponerla, `profile_recall.py` ahora separa las
+tres partes de la etapa (leer cada entrega, comprobar los PDF citados, armar la fila de cada afirmación), para
+no cachear a ciegas lo que no es.

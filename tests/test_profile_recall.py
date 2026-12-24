@@ -61,3 +61,6 @@ class ThePdfChecksOfTheClaimsStageAreCountedTests(unittest.TestCase):
         self.assertEqual((counts['comprobaciones_de_pdf'], counts['archivos_comprobados']), (3, 2))
         self.assertEqual(counts['megabytes_hasheados'], 0.0)
         self.assertGreaterEqual(counts['segundos_en_comprobar'], 0)
+        # The three parts of the stage are timed apart, so a report can say which one grows.
+        self.assertEqual(counts['segundos_leyendo_entregas'], 0.0)
+        self.assertEqual(counts['segundos_armando_citas'], 0.0)
