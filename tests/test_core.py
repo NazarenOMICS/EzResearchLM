@@ -398,3 +398,36 @@ class AStateIsVerifiedOncePerProcessTests(unittest.TestCase):
             with lock(store.root):
                 store.update({'run_id': 'ez-run', 'phase': 'p2'})
             self.assertEqual(Store(store.root).state()['phase'], 'p2')
+
+
+class TheStateMemoHoldsAWholeProjectTests(unittest.TestCase):
+    """A query reads every run of the project twice. With 32 states kept and 35 runs read in the same order,
+    the oldest was dropped just before it was needed again and every run was verified twice anyway
+    (2026-12-24)."""
+
+    def test_more_runs_than_a_project_can_hold_stay_remembered(self):
+        from ez.state import STATES_KEPT, _STATES
+        self.assertGreaterEqual(STATES_KEPT, 100)
+        with tempfile.TemporaryDirectory() as temp:
+            roots = []
+            for number in range(40):
+                root = Path(temp) / f'ez-{number:04d}'
+                root.mkdir()
+                with lock(root):
+                    Store(root).commit({'run_id': f'ez-{number:04d}', 'phase': 'p1'}, {'sources.json': []})
+                roots.append(root)
+            _STATES.clear()
+            for root in roots:
+                Store(root).state()
+            reads = []
+            original = Path.read_bytes
+
+            def counted(self, *rest):
+                if self.name == 'events.jsonl':
+                    reads.append(str(self))
+                return original(self, *rest)
+
+            with unittest.mock.patch.object(Path, 'read_bytes', counted):
+                for root in roots:
+                    self.assertEqual(Store(root).state()['phase'], 'p1')
+            self.assertEqual(reads, [])

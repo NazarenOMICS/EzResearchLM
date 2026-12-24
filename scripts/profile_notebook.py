@@ -44,7 +44,9 @@ def profile(folder):
         at = moment(event['at'])
         if event['kind'] == 'external_result':
             payload = event['payload']
-            name = f"{Path(payload.get('operation') or '?').stem} {payload.get('command') or ''}".strip()
+            # `action` tells `source add` from `source list`; an older journal only wrote «source».
+            what = payload.get('action') or payload.get('command') or ''
+            name = f"{Path(payload.get('operation') or '?').stem} {what}".strip()
             held = payload.get('seconds')
             if held is None:
                 held, which = max((at - previous).total_seconds(), 0.0), 'estimated'

@@ -52,6 +52,21 @@ def scoped_sources(question, remote_ids):
     return wanted
 
 
+def call_action(argv):
+    """What a call did, as the journal records it: the two command words after the executable.
+
+    `source add`, `source list` and `source fulltext` were all written down as «source», and telling an upload
+    from a listing had to be guessed from the run's shape (2026-12-24). Only words that are not flags are kept,
+    and only two, so no identifier, path or question text reaches the journal through here.
+    """
+    words = [str(word) for word in argv[1:] if not str(word).startswith('-')]
+    return ' '.join(words[:2]) if len(words) > 1 and words[0] in GROUPED_COMMANDS else (words[0] if words else None)
+
+
+# Commands whose first word only names a group; the second says what was done.
+GROUPED_COMMANDS = ('source', 'notebook')
+
+
 def notebook_reuse_enabled():
     return os.environ.get('EZ_NOTEBOOK_REUSE', '1').strip().lower() not in ('0', 'false', 'no')
 
@@ -134,6 +149,7 @@ class Engine:
         # How long the call took, so that the time spent waiting for NotebookLM can be told from the time spent
         # in EZ without guessing it from the gap between two events (2026-12-24).
         self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
+                                              'action': call_action(argv),
                                               'exit_code': result.returncode, 'reason': result.reason,
                                               'seconds': round(time.monotonic() - started, 3)})
         return result
@@ -154,6 +170,7 @@ class Engine:
         results = [result for result, _ in timings]
         for argv, (result, elapsed) in zip(commands, timings):
             self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
+                                                  'action': call_action(argv),
                                                   'exit_code': result.returncode, 'reason': result.reason,
                                                   'seconds': elapsed})
         return results

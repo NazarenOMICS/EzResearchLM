@@ -1880,3 +1880,26 @@ anterior, que incluye lo que EZ hizo en el medio: la respuesta lo dice por corri
 Los tokens no están ahí y no son de EZ: lo que paga la cuenta es el contexto que el agente anfitrión reenvía en
 cada llamada, y eso solo lo registra el arnés. El perfilador devuelve las llamadas por operación para poder leer
 los dos registros al lado.
+
+## 2026-12-24 — Lo que mostró la medición de NotebookLM, y dos arreglos que salieron de ella
+
+Medido sobre las 11 corridas y los registros del agente del 8 y el 13 de diciembre, sin correr el arnés (los
+tiempos de esos journals son estimados, porque todavía no guardaban cuánto tardó cada llamada). El tiempo se va
+en preguntar de a una: en las cinco investigaciones, 12.816 s de reloj, de los que 4.216 (33 %) son NotebookLM,
+1.952 (15 %) las otras llamadas y 6.648 (52 %) quedan fuera de las llamadas. En las seis extracciones, que no
+buscan ni descargan nada, NotebookLM es el 85 % de los 1.233 s. Por pregunta, una investigación espera 72 s de
+mediana y EZ agrega 3; una extracción, 32 y 1. Por artículo cargado, unos 10 s de subida y 13,5 con lo que hace
+EZ.
+
+Los tokens, en cambio, no se van ahí: mientras NotebookLM carga y contesta, el agente gasta el 6 % de los
+117,9 M releídos. Se van desde la entrega hasta cerrar la verificación (33,7 M en 64 llamadas, buena parte
+releyendo el informe), en los PDF abiertos enteros para confirmar identidad (unos 42,5 M, arreglado el 16 de
+diciembre y todavía sin medir el ahorro) y en las esperas (67 llamadas y 32,2 M, porque cada `ez wait` o
+`ez continue` recarga el contexto entero). Los grupos se superponen y no se suman.
+
+Dos arreglos inmediatos. El primero es un defecto de `69bc4cb` que encontró la prueba: la memoria de estados
+guardaba 32 y un proyecto con las 30 fuentes extraídas tiene 35 corridas, así que la más vieja se descartaba
+justo antes de necesitarse otra vez y se verificaban las 35 dos veces igual; ahora son 512, que es cota de
+memoria y no de corrección. El segundo: el journal anotaba «source» para subir, listar y leer el texto de una
+fuente, y había que deducir cuál era; ahora anota también `action`, las dos palabras de comando que no son
+banderas, sin identificadores ni rutas ni texto de la pregunta.

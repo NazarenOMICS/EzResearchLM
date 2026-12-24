@@ -96,7 +96,11 @@ JOURNALS_KEPT = 4
 # replaced or altered journal is caught as before. The snapshot's own size and time are part of the key, so a
 # snapshot that was replaced, or one still to be stamped with its first event, is read again.
 _STATES = OrderedDict()
-STATES_KEPT = 32
+# One state is a few kilobytes, and a query reads every run of the project twice: with 32 kept and 35 runs read
+# in the same order each time, the oldest was dropped just before it was needed again and all 35 were verified
+# twice anyway (probed on 35 runs, 2026-12-24). The bound is for memory, not for correctness, so it is set well
+# past the runs a project can hold.
+STATES_KEPT = 512
 
 
 def file_stamp(path):
