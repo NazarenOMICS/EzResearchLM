@@ -54,10 +54,10 @@ def survey(runs_root, project, limit=20):
     from .presenter import short_citation
     from .context import history
     from .vault import EXTRACTION_PREFIX, records, words
-    runs = history(runs_root, project, limit=500)
+    issues = []
+    runs = history(runs_root, project, limit=500, issues=issues)
     if not runs:
         raise ContractError(f'El proyecto «{project}» todavía no tiene corridas. Empieza con ez research.')
-    issues = []
     rows = [dict(row, bag=set(words(' '.join([row['text'], row.get('context') or '']))))
             for row in records(runs_root, project, issues, runs)]
     sources = project_sources(runs_root, project, runs=runs)

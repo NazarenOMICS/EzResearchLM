@@ -104,7 +104,7 @@ def records(runs_root, project, integrity_issues=None, runs=None, verify=True):
     from .presenter import claim_citation
     from .contracts import ContractError
     found = []
-    for row in history(Path(runs_root), project, limit=500) if runs is None else runs:
+    for row in history(Path(runs_root), project, limit=500, issues=integrity_issues) if runs is None else runs:
         folder = Path(row['path'])
         answer, state = valid_answer(folder)
         if not answer:
@@ -398,7 +398,9 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
     from .workspace import topic_words
     from .context import history
     integrity_issues = []
-    runs = history(Path(runs_root), project, limit=500)  # once: records and the PDF list read the same runs
+    # A run left out because its journal does not verify is reported here, not dropped in silence: without it
+    # a recall over an altered journal looked exactly like a project that never had that run (2026-12-24).
+    runs = history(Path(runs_root), project, limit=500, issues=integrity_issues)
     rows = records(runs_root, project, integrity_issues, runs, verify=False)
     documents = [words(' '.join([r['text'], r['context'] or ''] + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
