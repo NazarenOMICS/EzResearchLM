@@ -1745,3 +1745,19 @@ esa respuesta sirvió. El barrido completo sigue existiendo en `ez knowledge`, q
 comprueba cada afirmación. Dos partes que no se comprueban porque de ellas no se sirve texto: el vocabulario
 con que se decide `corpus_fit` y la lista de obras conocidas con que se resuelve un trabajo nombrado, que salen
 de los metadatos de las fuentes y no de los bytes del PDF.
+
+## 2026-12-24 — Lo que ganó comprobar solo lo servido, y un incidente con los enlaces duros
+
+Medido sobre el corpus real con las 707 afirmaciones: la etapa de afirmaciones bajó de 1,14 a **0,69 s** y la
+consulta en caliente a unos 2,5 s. La pendiente pasó de 1,43 a **0,9 ms por afirmación**, que extrapolado a las
+30 fuentes extraídas (~2.800 afirmaciones) son unos 4,4 s en caliente: mejor, y todavía lejos de los 2 s. El
+veredicto no se movió (0,812, los mismos cinco graves, ninguna pregunta cambiada), y el control quedó probado
+sobre una copia: con un PDF reemplazado, la afirmación que lo citaba deja de servirse, las 104 afirmaciones que
+citan ese archivo quedan en `integrity_issues` y las ocho servidas pasan a ser de otras corridas.
+
+El incidente, que vale como regla: copiar la carpeta de datos **no** aísla los PDF, porque EZ enlaza los mismos
+bytes en cada corrida que reusa una fuente y una corrida nueva dentro de la copia enlaza los de la instalación.
+Reemplazar un PDF en la copia cambió tres nombres de la instalación durante unos dos minutos; los bytes se
+restauraron y los 22 nombres vuelven a dar su hash, con la fecha de modificación como única diferencia. Está
+anotado en `docs/development.md`: una medición que necesita hacer fallar un hash borra el nombre y escribe un
+archivo nuevo, nunca escribe encima.

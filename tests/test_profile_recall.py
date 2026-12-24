@@ -49,10 +49,11 @@ class ThePdfChecksOfTheClaimsStageAreCountedTests(unittest.TestCase):
         two = dict(one, source_id='s2', content_sha256='cd' * 32)
         claims = [{'references': [{'source': one}, {'source': one}]}, {'references': [{'source': two}]}]
 
-        def records(runs_root, project, issues=None, runs=None):
-            for claim in claims:
-                vault.check_claim_pdfs(claim, runs_root)
-            return [{'text': 'una afirmación', 'context': None, 'passages': []} for _ in claims]
+        def records(runs_root, project, issues=None, runs=None, verify=True):
+            # As recall reads them: not checked here, and each row carries what it takes to check it later.
+            self.assertFalse(verify)
+            return [{'text': 'una afirmación', 'context': None, 'passages': [],
+                     'cited_pdfs': vault.cited_pdfs(claim)} for claim in claims]
 
         counts = {}
         with patch.object(library, 'verify_pdf', lambda *a, **k: None), patch.object(vault, 'records', records):

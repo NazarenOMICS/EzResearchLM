@@ -26,6 +26,9 @@ if importlib.util.find_spec('ez') is None:
 STARTED = time.perf_counter()
 
 
+LIMIT = 8  # claims a recall serves, which are the only ones whose PDFs it checks
+
+
 def records_counting(vault, counts, runs_root, project, runs):
     """`records`, with its three parts timed apart: reading each delivery, checking the cited PDFs, and
     building each claim's row. The counter's own stat and clock inflate the stage, so a clean total needs a
@@ -64,7 +67,10 @@ def records_counting(vault, counts, runs_root, project, runs):
 
     with patch.object(library, 'verify_pdf', counted), patch.object(vault, 'valid_answer', timed_answer), \
             patch.object(presenter, 'claim_citation', timed_citation):
-        rows = vault.records(runs_root, project, [], runs)
+        # As `recall` reads them: the PDFs are not checked here, only those of the claims it goes on to serve.
+        rows = vault.records(runs_root, project, [], runs, verify=False)
+        for row in rows[:LIMIT]:
+            vault.verified(row, runs_root)
     counts['segundos_leyendo_entregas'] = round(read, 3)
     counts['segundos_armando_citas'] = round(built, 3)
     counts['comprobaciones_de_pdf'] = len(seen)

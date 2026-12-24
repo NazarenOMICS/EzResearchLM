@@ -41,6 +41,18 @@ Before committing edits to long-lived Markdown or index files:
 3. Review `git diff --stat` and the full `git diff` before staging. Unexpected large deletions
    or mid-word endings are blockers.
 
+## Measurements that change a PDF
+
+A copy of the data folder is not an isolated copy of the PDFs. `link_or_copy` puts the same bytes in every
+run that reuses a source, so one file can carry 20 names, and a run that EZ creates inside the copy links
+back to the PDFs of the installation. Writing over such a file changes the installation's evidence: it
+happened on 2026-12-24, when a measurement replaced one PDF in a copy and three names under
+`~/.ezresearch/runs` changed with it for about two minutes.
+
+So a measurement that has to make a PDF fail its hash **deletes the name and writes a new file in its
+place**, never writes over it, and keeps its backup as a separate file, not as another link. `Path.stat()`
+reports `st_nlink`: more than one means the bytes are shared.
+
 ## Repository layout
 
 | Resource | Path |
