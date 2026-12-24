@@ -65,3 +65,7 @@ class ThePdfChecksOfTheClaimsStageAreCountedTests(unittest.TestCase):
         # The three parts of the stage are timed apart, so a report can say which one grows.
         self.assertEqual(counts['segundos_leyendo_entregas'], 0.0)
         self.assertEqual(counts['segundos_armando_citas'], 0.0)
+        # Of what reading a delivery costs, the state and answer.json are timed apart: only the second could
+        # be cached without touching the journal's verification.
+        self.assertEqual((counts['segundos_en_answer_json'], counts['megabytes_de_answer_json']), (0.0, 0.0))
+        self.assertGreaterEqual(counts['segundos_en_el_estado'], 0)

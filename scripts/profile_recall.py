@@ -29,6 +29,33 @@ STARTED = time.perf_counter()
 LIMIT = 8  # claims a recall serves, which are the only ones whose PDFs it checks
 
 
+def delivery_split(counts, runs_root, project, runs):
+    """Of what reading each delivery costs, how much is the run's state and how much its answer.json.
+
+    `valid_answer` reads the state (the journal's snapshot, verified) and then answer.json. Only the second
+    could be cached without touching the verification, so what a cache would save has to be measured before
+    anyone writes one: the passage index was cached once on the same hunch and lost in the cold pass.
+    """
+    from pathlib import Path
+    from ez.state import Store, read_json
+    state_seconds, answer_seconds, bytes_read = 0.0, 0.0, 0
+    for row in runs:
+        folder = Path(row['path'])
+        start = time.perf_counter()
+        state = Store(folder).state()
+        state_seconds += time.perf_counter() - start
+        answer = folder / 'answer.json'
+        if not answer.exists() or (state or {}).get('answer', {}).get('status') not in ('complete', 'partial'):
+            continue
+        start = time.perf_counter()
+        read_json(answer)
+        answer_seconds += time.perf_counter() - start
+        bytes_read += answer.stat().st_size
+    counts['segundos_en_el_estado'] = round(state_seconds, 3)
+    counts['segundos_en_answer_json'] = round(answer_seconds, 3)
+    counts['megabytes_de_answer_json'] = round(bytes_read / 1e6, 2)
+
+
 def records_counting(vault, counts, runs_root, project, runs):
     """`records`, with its three parts timed apart: reading each delivery, checking the cited PDFs, and
     building each claim's row. The counter's own stat and clock inflate the stage, so a clean total needs a
@@ -71,6 +98,7 @@ def records_counting(vault, counts, runs_root, project, runs):
         rows = vault.records(runs_root, project, [], runs, verify=False)
         for row in rows[:LIMIT]:
             vault.verified(row, runs_root)
+    delivery_split(counts, runs_root, project, runs)
     counts['segundos_leyendo_entregas'] = round(read, 3)
     counts['segundos_armando_citas'] = round(built, 3)
     counts['comprobaciones_de_pdf'] = len(seen)
