@@ -68,6 +68,10 @@
       "description": "Mapa de la base local: qué sabe el proyecto y dónde tiene huecos"
     },
     {
+      "name": "ez_curate",
+      "description": "Plan de extracción por fuente, sin preguntarle nada a NotebookLM"
+    },
+    {
       "name": "ez_context",
       "description": "Preferencias del proyecto"
     },

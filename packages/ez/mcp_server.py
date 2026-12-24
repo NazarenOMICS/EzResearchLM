@@ -183,6 +183,12 @@ def ez_knowledge(project: str, limit: int = 20):
     return ez('knowledge', '--project', project, '--limit', limit, seconds=300)
 
 
+def ez_curate(project: str, source: str | None = None):
+    """Plan de extracción por fuente: qué se le preguntaría a NotebookLM una vez por fuente, sin preguntar nada.
+    No ejecuta la extracción, que todavía no está construida y necesita el visto bueno de la persona."""
+    return ez('curate', '--project', project, *(['--source', source] if source else []), '--plan', seconds=300)
+
+
 def ez_context(project: str = 'general', settings: dict | None = None):
     """Lee o guarda preferencias del proyecto (idioma, disciplina, objetivo, inclusiones, exclusiones, período)."""
     arguments = ['context', '--project', project]
@@ -348,7 +354,7 @@ def ez_doctor(run: str):
     return ez('doctor', str(run_folder(run)), seconds=120)
 
 
-TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_pdf, ez_pdf_claim, ez_pdf_claims, ez_knowledge, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
+TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_pdf, ez_pdf_claim, ez_pdf_claims, ez_knowledge, ez_curate, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
          ez_rescue, ez_draft, ez_verify, ez_export, ez_open_folder, ez_doctor)
 
 

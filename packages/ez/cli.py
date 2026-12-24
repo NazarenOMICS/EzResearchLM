@@ -1080,6 +1080,8 @@ def main(argv=None):
     group = p.add_mutually_exclusive_group(); group.add_argument('--check', type=Path); group.add_argument('--check-text')
     p = sub.add_parser('knowledge', help='Mapa de lo que la base local del proyecto ya sabe y dónde tiene huecos.')
     p.add_argument('--project', required=True); p.add_argument('--limit', type=int, default=20)
+    p = sub.add_parser('curate', help='Plan de extracción por fuente: qué se le preguntaría a NotebookLM, sin preguntarlo.')
+    p.add_argument('--project', required=True); p.add_argument('--source'); p.add_argument('--plan', action='store_true')
     p = sub.add_parser('recall', help='Recuperar afirmaciones entregadas y pasajes; la coincidencia no prueba suficiencia.')
     p.add_argument('question', nargs='+', help='Pregunta completa; no se consume una palabra como proyecto.'); p.add_argument('--project', help='Proyecto explícito; se elige automáticamente sólo si hay uno.')
     p.add_argument('--limit', type=int, default=8, help='Afirmaciones a devolver (8 por defecto).')
@@ -1175,6 +1177,13 @@ def main(argv=None):
                 result = local_pdf.proposals(root, args.project, args.claim, text)
             emit(result, args.json)
             return 4 if result.get('valid') is False else 0
+        if args.command == 'curate':
+            from .knowledge import extraction_plan
+            if not args.plan:
+                raise ContractError('Por ahora ez curate solo arma el plan: usa --plan. Ejecutar la extracción no '
+                                    'está construido y necesita el visto bueno de la persona.')
+            emit(extraction_plan(root, args.project, args.source), args.json)
+            return 0
         if args.command == 'knowledge':
             from .knowledge import survey
             emit(survey(root, args.project, args.limit), args.json)

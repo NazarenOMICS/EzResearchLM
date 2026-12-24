@@ -1427,3 +1427,20 @@ PDFs del propio proyecto. Lo que no nombra nada va a `sin_respaldo` por su ident
 `local-…` no se comprueban ahí, porque viven en el registro de propuestas del proyecto, y eso queda dicho
 en la salida. Si la comprobación falla por cualquier motivo, se guarda el error y no se pierde el
 transcript, que ya costó dinero.
+
+## El plan de la extracción, antes de gastar un minuto (2026-12-24)
+
+Preparación del paso 6 del objetivo, que es la extracción sistemática con NotebookLM. `ez curate --project
+<p> --plan` dice qué se le preguntaría a cada fuente, y no pregunta nada. Sin `--plan` se rechaza, con el
+motivo: ejecutar la extracción no está construido y necesita el visto bueno de la persona.
+
+Las preguntas son seis por fuente, y son a propósito sobre lo que el trabajo dice de sí mismo: objetivo,
+material y condiciones, resultado principal con sus números tal como los informa, métodos y controles,
+límites que el propio trabajo declara, y una sexta sobre el tema del proyecto, que sale del `goal` del
+contexto, porque las preguntas fijas no cubren lo particular de cada tesis. Se planifican solo las fuentes
+con `extracted: false`, que son las que están cargadas sin que nadie les haya preguntado nada.
+
+La estimación dice cuántas preguntas serían, cuántos minutos de reloj a razón de uno por pregunta, y que
+el costo en tokens de la cuenta es ninguno, porque NotebookLM corre en el navegador. El `must_do` deja
+dicho el portón: lo que las respuestas dejen entra a la base como conocimiento solo si su pasaje se
+encuentra literalmente en la página que dice, y lo demás queda sin verificar y no se puede citar.

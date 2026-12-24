@@ -142,3 +142,52 @@ class AskConsultsTheLocalBaseFirstTests(unittest.TestCase):
     def test_notebook_asks_notebooklm_without_consulting_the_base_first(self):
         with self.assertRaisesRegex(AssertionError, 'no debe consultar NotebookLM'):
             self.ask(self.COVERED, '--notebook', local=False)
+
+
+class ExtractionPlanTests(unittest.TestCase):
+    """The plan exists so the questions can be read and corrected before any extraction spends a minute."""
+    def plan(self, sources, claims, selector=None, context=None):
+        runs = [{'run_id': 'r1', 'path': 'x', 'question': 'Una pregunta', 'updated_at': '2026-12-01T00:00:00Z',
+                 'follow_up': False}]
+        from ez.knowledge import extraction_plan
+        with patch('ez.context.history', return_value=runs), \
+                patch('ez.vault.records', return_value=claims), \
+                patch('ez.library.project_sources', return_value=sources), \
+                patch('ez.cli.context_path', return_value=Path('no-existe.json')) as path:
+            if context is not None:
+                path.return_value = Path('existe.json')
+                with patch('pathlib.Path.exists', return_value=True), \
+                        patch('ez.state.read_json', return_value=context):
+                    return extraction_plan(Path('runs'), 'p', selector)
+            return extraction_plan(Path('runs'), 'p', selector)
+
+    def test_only_the_sources_without_knowledge_are_planned_and_nothing_is_asked(self):
+        value = self.plan([source('s1'), source('s2'), source('s3')], [claim('c1', 'Algo medido.')])
+        self.assertEqual([row['source_id'] for row in value['sources_to_extract']], ['s2', 's3'])
+        self.assertFalse(value['applied'])
+        self.assertEqual(value['estimate']['notebook_questions'], 12)
+        self.assertEqual(value['estimate']['sources'], 2)
+        self.assertIn('no consume tokens', value['estimate']['tokens'])
+        self.assertIn('no preguntó nada', value['must_do'])
+        self.assertIn('pasaje se encuentra literalmente', value['must_do'])
+
+    def test_the_last_question_carries_the_project_subject(self):
+        value = self.plan([source('s2')], [])
+        self.assertEqual([q['id'] for q in value['questions']],
+                         ['objetivo', 'material', 'resultado', 'metodo', 'limites', 'tema'])
+        self.assertIn('sobre p', value['questions'][-1]['text'])
+        with_goal = self.plan([source('s2')], [], context={'goal': 'la resistencia a etambutol'})
+        self.assertIn('sobre la resistencia a etambutol', with_goal['questions'][-1]['text'])
+        self.assertEqual(with_goal['subject'], 'la resistencia a etambutol')
+
+    def test_one_source_can_be_planned_on_its_own(self):
+        value = self.plan([source('s2'), source('s3')], [], selector='s3')
+        self.assertEqual([row['source_id'] for row in value['sources_to_extract']], ['s3'])
+
+    def test_the_command_refuses_to_run_without_plan_because_running_it_is_not_built(self):
+        output = StringIO()
+        with patch('ez.cli.load_environment'), patch('ez.cli.load_user_config'), redirect_stdout(output):
+            code = cli.main(['--root', 'runs', 'curate', '--project', 'p', '--json'])
+        self.assertEqual(code, 4)
+        self.assertIn('usa --plan', output.getvalue())
+        self.assertIn('visto bueno', output.getvalue())
