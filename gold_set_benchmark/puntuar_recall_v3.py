@@ -66,12 +66,22 @@ def score(observations):
                                  for seen in LABELS} for expected in LABELS}}
 
 
-def observe(runs_root, project, rows):
-    from ez.vault import recall
+def observe(runs_root, project, rows, without_extraction=False):
+    """Score each question of the bank, optionally without the claims an extraction left.
+
+    The same base scored both ways is what says whether extraction hurts the verdict: with the extracted
+    claims dropped beforehand the bank cannot get worse, so dropping them is not a result (2026-12-24).
+    """
+    from contextlib import nullcontext
+    from unittest.mock import patch
+    from ez import vault
+    from ez.vault import recall, records
     from puntuar_recall import observed
+    only_asked = lambda *args, **kwargs: [row for row in records(*args, **kwargs) if not row.get('from_extraction')]
     seen = []
     for row in rows:
-        answer = recall(runs_root, project, row['pregunta'])
+        with patch.object(vault, 'records', only_asked) if without_extraction else nullcontext():
+            answer = recall(runs_root, project, row['pregunta'])
         verdict, origin = observed(answer)
         seen.append({'id': row['id'], 'esperado': row['veredicto_nuevo'], 'observado': verdict, 'de': origin,
                      'coverage': answer.get('coverage'), 'focus': answer.get('focus'),
@@ -107,11 +117,15 @@ def main(argv=None):
     parser.add_argument('--runs-root', type=Path, required=True, help='Carpeta runs de la copia de datos, nunca la instalación.')
     parser.add_argument('--project', required=True)
     parser.add_argument('--pages', action='store_true', help='Medir también la lectura local página por página.')
+    parser.add_argument('--sin-extraidas', action='store_true',
+                        help='Puntuar sin las afirmaciones que dejó una extracción, para comparar con y sin ellas.')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
     rows = bank()
     report = {'banco': 'preguntas_recall_v3.csv', 'preguntas': len(rows),
               'recall': score(observe(args.runs_root, args.project, rows))}
+    if args.sin_extraidas:
+        report['recall_sin_extraidas'] = score(observe(args.runs_root, args.project, rows, without_extraction=True))
     if args.pages:
         report['lectura_local'] = pages_found(args.runs_root, args.project, rows)
     if args.json:
@@ -121,6 +135,10 @@ def main(argv=None):
     print(f'Acierto {summary["acierto"]} sobre {summary["n"]} preguntas, con {len(summary["dudosas"])} dudosas aparte.')
     print('  Dadas por covered sin estarlo: ' + (', '.join(summary['absent_o_thin_como_covered']) or 'ninguna'))
     print('  Dadas por absent estando cubiertas: ' + (', '.join(summary['covered_como_absent']) or 'ninguna'))
+    if 'recall_sin_extraidas' in report:
+        apart = report['recall_sin_extraidas']
+        print(f'Sin las afirmaciones de la extracción: acierto {apart["acierto"]}, '
+              + (', '.join(apart['absent_o_thin_como_covered']) or 'ninguna') + ' dadas por covered sin estarlo.')
     if 'lectura_local' in report:
         local = report['lectura_local']
         print(f'Lectura local: la página anotada aparece en {len(local["con_terminos"])} preguntas con términos y '

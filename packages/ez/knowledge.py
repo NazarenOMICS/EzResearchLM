@@ -215,7 +215,7 @@ def extract(runs_root, project, selector, limit=None):
         context = read_json(path) if path.exists() else {'language': 'es', 'project': project}
         contract = draft(asked, dict(context, project=project, follow_up=True))
         contract['plan'].update(
-            status='ready', delivery='direct', discovery_mode='reuse_only', queries=[],
+            status='ready', delivery='direct', discovery_mode='reuse_only', queries=[], extraction=True,
             notebook_questions=[{'id': q['id'], 'scope_ids': ['sq1'],
                                  # The prose does not hold: the question is asked over this source alone.
                                  **({'sources': [source['notebook_source_id']]}

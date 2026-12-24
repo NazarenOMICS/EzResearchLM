@@ -148,6 +148,11 @@ leyendas de figura, donde NotebookLM lee en otro orden que la extracción local.
 falsos, pero sí significa que no se cotejaron: si usas uno, dilo así y lee la página con `ez pdf --source`.
 Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
 
+Cada afirmación que dejó una extracción queda marcada con `from_extraction`, y `ez recall` informa cuántas
+son en `claims_from_extraction`. Hoy cuentan para el veredicto de cobertura como cualquier otra, a propósito:
+sacarlas antes de medir haría que el banco no pueda empeorar, y entonces la medición no diría nada. El
+puntuador del banco v3 toma `--sin-extraidas` para puntuar la misma base de las dos maneras y comparar.
+
 Aparte van también las que traen un número que no está ni en el pasaje ni en su página:
 `claims_with_numbers_off_the_page`, con los números. Las tres afirmaciones que un lector juzgó sin respaldo en
 la muestra del piloto eran de ese tipo, y las tres citaban la leyenda de una figura suplementaria, que el texto

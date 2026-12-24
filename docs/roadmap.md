@@ -1638,3 +1638,12 @@ Tres controles sobre lo extraído, que es lo que decide si esto se extiende a la
    muestra de 30 juzgada contra la base: 23 nuevas, 3 que amplían, 1 que repite y 3 que hablan del corpus y no
    de un hecho. El costo es tiempo: `ez recall` pasa de 2,17 a 3,15 s en caliente con 695 afirmaciones en vez
    de 177, y lo que crece es la etapa de afirmaciones, mientras el troceado se mantiene fijo cerca de 0,9 s.
+
+## 2026-12-24 — Lo que dejó una extracción queda marcado, y se puede puntuar sin ello
+
+Cada afirmación que una extracción dejó lleva `from_extraction`, y `ez recall` cuenta cuántas hay en
+`claims_from_extraction`; la marca sale del contrato de la corrida, que ahora declara `plan.extraction`. El
+veredicto de cobertura las sigue contando como a cualquier otra afirmación, y eso es deliberado: si se las
+saca antes de volver a medir, el banco no puede empeorar y la medición deja de decir nada sobre si el problema
+era la extracción o su cantidad. Lo que sí está es la comparación: `puntuar_recall_v3.py --sin-extraidas`
+puntúa la misma base de las dos maneras, y esa diferencia es la que decide si conviene separarlas.

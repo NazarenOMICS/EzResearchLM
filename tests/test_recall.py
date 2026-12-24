@@ -585,3 +585,38 @@ class PageTokenisationTests(unittest.TestCase):
         for chunk in chunks:
             self.assertEqual(chunk['words'], words(chunk['text']))
 
+
+
+class AClaimAnExtractionLeftIsMarkedAsSuchTests(unittest.TestCase):
+    """A claim NotebookLM left when a source was extracted is knowledge of the base, but nobody asked for it:
+    it carries from_extraction so a measurement can score the base with it and without it."""
+
+    def test_recall_counts_the_claims_that_came_from_an_extraction(self):
+        import sys, tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+        from profile_growth import build
+        from ez.state import Store, atomic_json, lock
+        from ez.vault import recall, records
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'runs'
+            build(root, runs=2, sources_per_run=1, pages=2, claims_per_run=2)
+            delivered = [folder for folder in sorted(root.iterdir()) if (folder / 'answer.json').exists()]
+            self.assertEqual(len(delivered), 2)
+            # The delivery is bound to its contract by hash, so the mark goes in with the hashes rebuilt.
+            from ez.contracts import digest
+            folder = delivered[0]
+            contract = read_json(folder / 'research-contract.json')
+            contract['plan'] = dict(contract.get('plan') or {}, extraction=True)
+            store = Store(folder)
+            state = store.state()
+            state['contract_hash'] = digest(contract)
+            report = dict(read_json(folder / 'answer.json'), contract_hash=state['contract_hash'])
+            state['answer_hash'] = digest(report)
+            with lock(folder):
+                store.commit(state, {'research-contract.json': contract, 'answer.json': report})
+            rows = records(root, 'synthetic')
+            self.assertEqual(sum(row['from_extraction'] for row in rows), 2)
+            self.assertEqual(len(rows), 4)
+            answer = recall(root, 'synthetic', 'blue counter of this fixture')
+            self.assertEqual((answer['claims_in_project'], answer['claims_from_extraction']), (4, 2))
+            self.assertTrue(any(hit['from_extraction'] for hit in answer['hits']))

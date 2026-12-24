@@ -73,6 +73,10 @@ def records(runs_root, project, integrity_issues=None, runs=None):
         answer, state = valid_answer(folder)
         if not answer:
             continue
+        # A claim that NotebookLM left when the source was extracted is knowledge of the base, but nobody asked
+        # for it: it is marked so a measurement can score the base with it and without it (2026-12-24).
+        contract = folder / 'research-contract.json'
+        from_extraction = bool(read_json(contract).get('plan', {}).get('extraction')) if contract.exists() else False
         for claim in answer.get('claims', []):
             try:
                 check_claim_pdfs(claim, runs_root)
@@ -81,6 +85,7 @@ def records(runs_root, project, integrity_issues=None, runs=None):
                     integrity_issues.append({'run_id': state['run_id'], 'claim_id': claim['id'], 'problem': str(exc)})
                 continue
             found.append({'key': f'{state["run_id"]}/{claim["id"]}', 'run_id': state['run_id'], 'claim_id': claim['id'],
+                          'from_extraction': from_extraction,
                           'marker': marker(state['run_id'], claim['id']), 'citation': claim_citation(claim),
                           'text': claim['text'], 'context': claim.get('context'), 'question': row['question'],
                           'delivery': answer.get('delivery', 'verified'), 'date': row['updated_at'][:10], 'path': str(folder),
@@ -424,7 +429,9 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         # Filling the limit with the best of what there is reads as an answer by abundance: 8 claims came back
         # for a subject the corpus never mentions (2026-12-08).
         hits = hits[:ABSENT_HITS]
-    return {'claims_in_project': len(rows), 'hits': hits, 'coverage': coverage, 'evidence': evidence,
+    return {'claims_in_project': len(rows),
+            'claims_from_extraction': sum(bool(r.get('from_extraction')) for r in rows),
+            'hits': hits, 'coverage': coverage, 'evidence': evidence,
             'corpus_fit': fit, 'off_corpus_words': off_corpus,
             'missing_words': sorted(asked - touched - pdf_touched), 'pdf_passages': passages, 'pdf_coverage': pdf_coverage,
             'reference_passages': sum(p['in_references'] for p in passages),

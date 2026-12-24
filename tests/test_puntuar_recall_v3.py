@@ -43,3 +43,32 @@ class ScoreTests(unittest.TestCase):
 
     def test_a_bank_with_nothing_to_score_does_not_divide_by_zero(self):
         self.assertEqual(score([{'id': 'E', 'esperado': 'dudosa', 'observado': 'thin'}])['acierto'], 0.0)
+
+
+class ScoringWithoutTheExtractedClaimsTests(unittest.TestCase):
+    """The same base scored with and without what an extraction left is what says whether extraction hurts the
+    verdict: dropped beforehand, the bank cannot get worse, so dropping them is not a result."""
+
+    def test_the_claims_an_extraction_left_are_left_out_only_when_asked(self):
+        from unittest.mock import patch
+        from gold_set_benchmark.puntuar_recall_v3 import observe
+        rows = [{'id': 'R01', 'pregunta': 'crecimiento en medio CGXII', 'veredicto_nuevo': 'covered'}]
+        seen = {}
+
+        def fake_records(runs_root, project, *args, **kwargs):
+            return [{'key': 'r/c1', 'run_id': 'r', 'claim_id': 'c1', 'from_extraction': True, 'text': 'x',
+                     'context': None, 'passages': [], 'citation': 'Kim, 2020', 'marker': '[EZ:r/c1]'},
+                    {'key': 'r/c2', 'run_id': 'r', 'claim_id': 'c2', 'from_extraction': False, 'text': 'y',
+                     'context': None, 'passages': [], 'citation': 'Lee, 2021', 'marker': '[EZ:r/c2]'}]
+
+        def fake_recall(runs_root, project, question):
+            from ez import vault
+            seen['claims'] = [row['claim_id'] for row in vault.records(runs_root, project)]
+            return {'corpus_fit': 'absent', 'hits': [], 'pdf_passages': [], 'coverage': 0.0, 'focus': 0.0,
+                    'low_lexical_overlap': False}
+
+        with patch('ez.vault.records', fake_records), patch('ez.vault.recall', fake_recall):
+            observe('runs', 'p', rows)
+            self.assertEqual(seen['claims'], ['c1', 'c2'])
+            observe('runs', 'p', rows, without_extraction=True)
+            self.assertEqual(seen['claims'], ['c2'])
