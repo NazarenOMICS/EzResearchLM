@@ -1629,7 +1629,8 @@ Tres controles sobre lo extraído, que es lo que decide si esto se extiende a la
    números que no están ni en el pasaje ni en la página, y las tres citan una leyenda de figura suplementaria.
    De las 15 «en parte», 6 afirman que el artículo **no** trae algo, que es más de lo que una página puede
    probar: por eso ahora `ez curate --run` las aparta en `claims_asserting_absence` y no las cuenta como
-   comprobadas, aunque traigan pasaje literal.
+   comprobadas, aunque traigan pasaje literal, y aparta en `claims_with_numbers_off_the_page` las que
+   traen un número que no está ni en el pasaje ni en su página, que es lo que eran las tres sin respaldo.
 2. **El banco con la base agrandada.** Con las 518 cargadas, el acierto del banco v3 baja de 0,812 a 0,781 por
    una sola pregunta, y los cinco errores graves siguen siendo los mismos cinco: la extracción no empeora lo
    que más daño hace, pero tampoco mejora nada.

@@ -4,6 +4,7 @@ A map, never evidence: every row carries the marker of the claim it points at, a
 To answer a person, the claim is retrieved with ez recall or ez status --answer, which check its PDFs.
 """
 from pathlib import Path
+import re
 
 from .contracts import ContractError
 
@@ -173,6 +174,11 @@ def extraction_plan(runs_root, project, selector=None, thin=None):
                                'ez context --project <proyecto> --set goal "<el tema en sus palabras>" si quieres esa pregunta.'))}
 
 
+def numbers(text):
+    """Every number of a text, as digits, with the decimal mark levelled so 36,7 and 36.7 are the same number."""
+    return {match.group(0).replace(',', '.') for match in re.finditer(r'\d+(?:[.,]\d+)?', text or '')}
+
+
 def extract(runs_root, project, selector, limit=None):
     """Ask NotebookLM the extraction questions of ONE source, and check each passage against its own PDF.
 
@@ -229,7 +235,7 @@ def extract(runs_root, project, selector, limit=None):
     except ContractError as exc:
         raise ContractError(f'No se pudo leer el PDF de esta fuente para cotejar: {exc}')
     from .cli import MISSING_PHRASES
-    found, checked, unchecked, denials = [], [], [], []
+    found, checked, unchecked, denials, off_page = [], [], [], [], []
     for claim in answer.get('claims', []):
         # A page cannot prove that a work does not say something: of 15 claims judged «respalda en parte» in the
         # pilot's sample, 6 asserted that the article lacks a limitation, an experiment or a file (2026-12-24).
@@ -239,6 +245,15 @@ def extract(runs_root, project, selector, limit=None):
         for reference in claim.get('references', []):
             page, quote = reference.get('page'), reference.get('cited_text') or ''
             row = {'claim_id': claim.get('id'), 'cited_page': page, 'source_id': reference.get('source_id')}
+            off = numbers(claim.get('text')) - numbers(quote) - numbers(pages.get(page) or '')
+            if off and not denied:
+                # The three claims of the pilot's sample that a reader judged unsupported were numbers that are
+                # on neither the passage nor its page, cited from a supplementary figure legend (2026-12-24).
+                off_page.append({'claim_id': claim.get('id'), 'numbers': sorted(off), 'cited_page': page})
+                unchecked.append(dict(row, level='numbers_off_the_page',
+                                      why='La afirmación trae números que no están ni en el pasaje ni en esa '
+                                          'página: ' + ', '.join(sorted(off)) + '.'))
+                continue
             if denied:
                 unchecked.append(dict(row, level='asserts_absence',
                                       why='La afirmación dice que el trabajo NO trae algo, y una página no prueba '
@@ -264,6 +279,7 @@ def extract(runs_root, project, selector, limit=None):
             'questions_asked': [q['id'] for q in questions], 'claims': len(answer.get('claims', [])),
             'passages_checked': checked, 'passages_unchecked': unchecked, 'applied': True,
             'semantic_assessment': False, 'claims_asserting_absence': denials,
+            'claims_with_numbers_off_the_page': off_page,
             'levels': {level: sum(row.get('level') == level for row in found)
                        for level in ('literal', 'format', 'spacing', 'spans_pages', 'another_page', 'words_only',
                                      None)},
@@ -275,7 +291,10 @@ def extract(runs_root, project, selector, limit=None):
                         'palabras: si lo usas, dilo así y lee esa página con ez pdf --source. Encontrar el pasaje '
                         'no dice que responda la pregunta: eso lo juzgas tú al leerlo. Las de '
                         'claims_asserting_absence dicen que el trabajo no trae algo: eso no se puede comprobar en '
-                        'una página y no se dice como si estuviera comprobado.'),
+                        'una página y no se dice como si estuviera comprobado. Las de '
+                        'claims_with_numbers_off_the_page traen un número que no está ni en el pasaje ni en su '
+                        'página: no repitas ese número sin leer la página, y si viene de una figura o de material '
+                        'suplementario puede no estar en el texto extraído.'),
             'next_action': (f'Se comprobaron {len(checked)} pasajes de {len(checked) + len(unchecked)} en el PDF de '
                             'esta fuente'
                             + '. Sigue con la próxima fuente del plan (ez curate --plan) de a una, y detente si '

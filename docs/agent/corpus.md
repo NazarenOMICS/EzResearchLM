@@ -148,6 +148,11 @@ leyendas de figura, donde NotebookLM lee en otro orden que la extracción local.
 falsos, pero sí significa que no se cotejaron: si usas uno, dilo así y lee la página con `ez pdf --source`.
 Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
 
+Aparte van también las que traen un número que no está ni en el pasaje ni en su página:
+`claims_with_numbers_off_the_page`, con los números. Las tres afirmaciones que un lector juzgó sin respaldo en
+la muestra del piloto eran de ese tipo, y las tres citaban la leyenda de una figura suplementaria, que el texto
+extraído del PDF no trae.
+
 Aparte van las afirmaciones que dicen que el trabajo **no** trae algo: `claims_asserting_absence`. Una página
 no prueba una ausencia, así que esas no se cotejan ni se cuentan como comprobadas, por más que traigan un
 pasaje literal. En la muestra del piloto, 6 de las 15 afirmaciones que un lector juzgó «respalda en parte» eran

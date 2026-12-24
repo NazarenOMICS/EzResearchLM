@@ -363,3 +363,31 @@ class AClaimThatDeniesSomethingIsNeverCheckedAgainstAPageTests(unittest.TestCase
         answer = self.extract(self.claim(QUOTE))
         self.assertEqual(answer['claims_asserting_absence'], [])
         self.assertEqual([row['claim_id'] for row in answer['passages_checked']], ['c1'])
+
+
+class ANumberThatIsNotOnThePageIsNeverToldAsCheckedTests(unittest.TestCase):
+    """The three claims a reader judged unsupported in the pilot's sample were numbers that are on neither the
+    passage nor its page: all three cited the legend of a supplementary figure."""
+    setUp = ExtractionChecksEachPassageAgainstItsOwnPdfTests.setUp
+    extract = ExtractionChecksEachPassageAgainstItsOwnPdfTests.extract
+    claim = ExtractionChecksEachPassageAgainstItsOwnPdfTests.claim
+
+    def test_a_number_absent_from_the_passage_and_its_page_is_reported_with_the_number(self):
+        claims = self.claim(QUOTE)
+        claims[0]['text'] = 'La constante medida fue de 36,7 ± 7,1 µM en esta fuente sintética.'
+        answer = self.extract(claims)
+        self.assertEqual(answer['passages_checked'], [])
+        off = answer['claims_with_numbers_off_the_page'][0]
+        self.assertEqual((off['claim_id'], off['cited_page']), ('c1', 2))
+        self.assertEqual(off['numbers'], ['36.7', '7.1'])
+        self.assertEqual(answer['passages_unchecked'][0]['level'], 'numbers_off_the_page')
+        self.assertIn('ni en esa página', answer['passages_unchecked'][0]['why'])
+
+    def test_a_number_the_passage_carries_passes_whatever_its_decimal_mark(self):
+        from ez.knowledge import numbers
+        self.assertEqual(numbers('36,7 y 36.7 y 7'), {'36.7', '7'})
+        claims = self.claim(QUOTE)
+        claims[0]['text'] = 'El contador pasó de -2 a +3 unidades.'
+        answer = self.extract(claims)
+        self.assertEqual(answer['claims_with_numbers_off_the_page'], [])
+        self.assertEqual([row['claim_id'] for row in answer['passages_checked']], ['c1'])
