@@ -148,9 +148,11 @@ def ez_recall(question: str, project: str | None = None, full: bool = False):
     return ez('recall', question, *(['--project', project] if project else []), *(['--full'] if full else []), seconds=120)
 
 
-def ez_ask(question: str, project: str = 'general'):
-    """Pregunta de seguimiento respondida por NotebookLM solo con los PDFs ya verificados del proyecto (uno o dos minutos)."""
-    return ez('ask', question, '--project', project, seconds=900)
+def ez_ask(question: str, project: str = 'general', notebook: bool = False):
+    """Seguimiento sobre los PDFs del proyecto. Primero responde la base local en segundos, si el corpus cubre la
+    pregunta; un veredicto cubierto no es una respuesta, así que nombra el marcador que responde o pide notebook=true,
+    que consulta NotebookLM (uno o dos minutos) sin pasar antes por la base."""
+    return ez('ask', question, '--project', project, *(['--notebook'] if notebook else []), seconds=900)
 
 
 def ez_pdf(question: str, project: str, source: str | None = None, pages: str | None = None,

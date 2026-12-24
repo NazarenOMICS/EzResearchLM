@@ -100,3 +100,45 @@ class KnowledgeSurveyTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AskConsultsTheLocalBaseFirstTests(unittest.TestCase):
+    """Every follow-up opened a run and spent a minute of NotebookLM, even with the answer already in the base."""
+    COVERED = {'kind': 'recall', 'corpus_fit': 'covered', 'hits': [], 'pdf_passages': [
+        {'marker': '[EZ:pdf-' + 'ab' * 6 + '-p1]', 'page': 1, 'in_references': False, 'text': 'un pasaje literal',
+         'source': {'source_id': 's1', 'citation': 'Kim y Lee, 2020', 'title': 'Un artículo'}}],
+        'evidence': 'partial', 'coverage': 0.9, 'claims_in_project': 3}
+
+    def ask(self, result, *extra, local=True):
+        # A NotebookLM query starts as a background job, or as ask_command itself where the environment
+        # forces the foreground (scripts/validate.py does): both are sentinels of the same thing.
+        output = StringIO()
+        with patch('ez.vault.recall', **({'return_value': result} if local else
+                                         {'side_effect': AssertionError('--notebook no consulta la base')})) as recall, \
+                patch('ez.cli.in_background', side_effect=AssertionError('no debe consultar NotebookLM')), \
+                patch('ez.cli.ask_command', side_effect=AssertionError('no debe consultar NotebookLM')), \
+                patch('ez.cli.load_environment'), patch('ez.cli.load_user_config'), redirect_stdout(output):
+            code = cli.main(['--root', 'runs', 'ask', 'una pregunta', '--project', 'p', *extra, '--json'])
+        return code, output.getvalue(), recall
+
+    def test_a_covered_question_is_answered_from_the_base_without_a_notebook_query(self):
+        code, text, recall = self.ask(self.COVERED)
+        value = json.loads(text)
+        self.assertEqual((code, value['kind'], value['project']), (0, 'ask_local', 'p'))
+        self.assertEqual(recall.call_args[0][1:3], ('p', 'una pregunta'))
+        self.assertIn('sin consultar NotebookLM', value['must_do'])
+        self.assertIn('--notebook', value['must_do'])
+        self.assertEqual(value['pdf_passages'][0]['marker'], '[EZ:pdf-' + 'ab' * 6 + '-p1]')
+        # The answer is compacted like a recall, so the passages do not carry the whole source record.
+        self.assertNotIn('source', value['pdf_passages'][0])
+
+    def test_a_question_the_base_does_not_cover_goes_on_to_notebooklm(self):
+        for result in ({**self.COVERED, 'corpus_fit': 'thin'}, {**self.COVERED, 'corpus_fit': 'absent'},
+                       {**self.COVERED, 'pdf_passages': []}):
+            with self.subTest(fit=result['corpus_fit'], passages=len(result['pdf_passages'])):
+                with self.assertRaisesRegex(AssertionError, 'no debe consultar NotebookLM'):
+                    self.ask(result)
+
+    def test_notebook_asks_notebooklm_without_consulting_the_base_first(self):
+        with self.assertRaisesRegex(AssertionError, 'no debe consultar NotebookLM'):
+            self.ask(self.COVERED, '--notebook', local=False)

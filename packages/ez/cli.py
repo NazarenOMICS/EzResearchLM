@@ -145,7 +145,7 @@ def compact(value, complete_claims=False, claim_access=False):
                            'Un pasaje completo por afirmación, con su fuente y PDF; los restantes: este mismo comando con --full.'
                            if kept else 'Pasajes y fuentes completos, y el detalle de cada verificación con sus pasajes y su '
                            'razonamiento entero: report_path, o este mismo comando con --full.')
-    if value.get('kind') == 'recall':
+    if value.get('kind') in ('recall', 'ask_local'):
         # Each passage carried its whole source record: a recall weighed 31 to 39 KB, more than any other answer, and again
         # 14 to 18 KB after the audit fixes (2026-10-12). A passage names its work by id and citation; --full has the rest.
         clip = lambda text, size: text if len(text) <= size else text[:size].rsplit(' ', 1)[0] + ' …'
@@ -781,6 +781,28 @@ def recall_command(root, args):
     return 0
 
 
+def ask_locally(root, args):
+    """The project's own base, before a minute of NotebookLM: a covered question is answered from it.
+
+    Every follow-up opened a run and asked NotebookLM again, even where the base already held the answer,
+    and the operator paid a second call to find that out. A covered verdict is not an answer, which is why
+    the must_do stands; and --notebook asks NotebookLM anyway, in one call, when it is not enough.
+    """
+    from .vault import recall
+    result = recall(root, args.project, args.question)
+    if result.get('corpus_fit') != 'covered' or not (result['hits'] or result['pdf_passages']):
+        return None
+    emit(dict(result, kind='ask_local', project=args.project,
+              must_do=('Esto es lo que ya tiene la base del proyecto, sin consultar NotebookLM. Nombra el marcador de '
+                       'la afirmación o del pasaje que responde literalmente la pregunta; si ninguno la responde, dilo '
+                       f'y vuelve a preguntar con ez ask "{args.question}" --project {args.project} --notebook, que sí '
+                       'consulta NotebookLM. No presentes el veredicto como respuesta y no afirmes ausencia.'),
+              next_action=('Responde con estos marcadores si responden la pregunta. Si no, una sola llamada más con '
+                           '--notebook le pregunta a NotebookLM con los mismos PDFs, en uno o dos minutos.')),
+         args.json)
+    return 0
+
+
 def ask_command(root, args):
     """A follow-up question answered by NotebookLM from the project's verified PDFs: no search, no download."""
     from .library import project_sources
@@ -1046,6 +1068,7 @@ def main(argv=None):
     p = sub.add_parser('draft', help='Ver material entregado y su estado de verificación o comprobar marcadores.'); p.add_argument('run'); p.add_argument('--check', type=Path, metavar='BORRADOR')
     p = sub.add_parser('ask', help='Pregunta de seguimiento respondida solo con los PDFs ya verificados del proyecto.')
     p.add_argument('question'); p.add_argument('--project', default='general')
+    p.add_argument('--notebook', action='store_true', help='Preguntar a NotebookLM sin consultar antes la base local.')
     p = sub.add_parser('pdf', help='Leer páginas de un único PDF existente del proyecto, sin NotebookLM.')
     p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--source')
     p.add_argument('--pages'); p.add_argument('--offset', type=int, default=0); p.add_argument('--max-chars', type=int, default=8000)
@@ -1080,6 +1103,11 @@ def main(argv=None):
     root = (args.root or data_root()).expanduser().resolve()
     load_user_config(root)
     import os
+    if args.command == 'ask' and not args.notebook and not os.environ.get('EZRESEARCH_WORKER'):
+        # Before the background job and its minute: the base of the project itself, in seconds.
+        answered = ask_locally(root, args)
+        if answered is not None:
+            return answered
     if args.command in BACKGROUND_COMMANDS and not os.environ.get('EZRESEARCH_WORKER') \
             and not os.environ.get('EZRESEARCH_FOREGROUND') and not getattr(args, 'check', False):
         return in_background(root, list(sys.argv[1:] if argv is None else argv), args)

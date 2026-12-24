@@ -184,8 +184,13 @@ Nunca respondas con tu memoria como si fuera evidencia:
    selección inequívoca, elige entre los candidatos sin mezclar PDFs. Puedes ampliar páginas
    y conservar una propuesta con `ez pdf-claim`; lee «Pregunta puntual sobre un PDF existente»
    en `docs/agent/entrega.md`. No declares ausencia porque no hubo coincidencias.
-   Si esa lectura o `ez recall` no alcanzan, corre `ez ask "<pregunta>" --project <proyecto>`: NotebookLM
-   responde con los PDFs del proyecto, sin buscar ni descargar, en uno o dos minutos. Si se
+   Si esa lectura o `ez recall` no alcanzan, corre `ez ask "<pregunta>" --project <proyecto>`. Ese
+   comando consulta primero la base del propio proyecto: si el corpus cubre la pregunta responde en
+   segundos con `kind: ask_local`, sin gastar un minuto de NotebookLM, y su `must_do` pide nombrar el
+   marcador que responde o decir que ninguno responde. Un veredicto cubierto no es una respuesta. Si
+   ninguno responde, una sola llamada más con `--notebook` le pregunta a NotebookLM con los mismos PDFs,
+   sin volver a pasar por la base. Cuando el corpus no cubre la pregunta, `ez ask` va directo a
+   NotebookLM, que responde con los PDFs del proyecto, sin buscar ni descargar, en uno o dos minutos. Si se
    corta, repite exactamente la misma pregunta: EZ la retoma. `evidence` dice si alcanzó:
    1. `sufficient`: responde con eso; no busques artículos nuevos.
    2. `partial` o `insufficient`: di qué responde el corpus y qué no, sin completar con memoria

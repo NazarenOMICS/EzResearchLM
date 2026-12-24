@@ -1386,3 +1386,22 @@ pasaje, que es la condición para poder commitearlas. La hoja lista, por pregunt
 términos que el corpus no tiene, las páginas propuestas, y dos columnas en blanco para el veredicto nuevo
 y la página que lo justifica. Correrlo necesita el corpus real, así que se corre en Naza-PC desde el clon
 del arnés.
+
+## La base del proyecto, antes del minuto de NotebookLM (2026-12-24)
+
+Cada pregunta de seguimiento abría una corrida nueva y consultaba NotebookLM otra vez, aunque la base del
+proyecto ya tuviera la respuesta, y averiguarlo le costaba al operador una llamada aparte: primero
+`ez recall`, después `ez ask`. En la primera corrida del arnés el operador hizo tres `recall` y en la
+segunda dos, y todas fueron a parar a lo mismo.
+
+Ahora `ez ask` consulta primero la base. Si `corpus_fit` es `covered` y hay coincidencias, responde en
+segundos con `kind: ask_local` y no consulta NotebookLM: una sola llamada entrega lo que antes eran dos y
+un minuto de espera. El `must_do` sostiene lo que ya sabemos, que un veredicto cubierto no es una
+respuesta: hay que nombrar el marcador de la afirmación o del pasaje que responde literalmente, o decir
+que ninguno responde y volver a preguntar con `--notebook`, que consulta NotebookLM sin pasar antes por la
+base. Cuando el corpus no cubre la pregunta, `ez ask` va directo a NotebookLM como siempre.
+
+La respuesta se compacta como la de `recall`, con el mismo presupuesto de pasajes, así que lo que muestra
+se puede citar sin pedir `--full`. El riesgo conocido es el techo de 0,76: una pregunta vecina puede dar
+`covered` sin que nada la responda, y entonces el operador se queda en local cuando NotebookLM podría
+haber dicho que no. Lo tapa el mismo remedio por procedimiento, y `--notebook` está a una llamada.
