@@ -89,11 +89,29 @@ DELTA_KEYS = {'sources.json': 'source_id'}
 _JOURNALS = OrderedDict()
 JOURNALS_KEPT = 4
 
+# States verified in this process: journal path -> (its size and mtime, the state). Every `recall` verified each
+# journal twice, once to list the runs and once to read the delivery, and with 223 MB of journals that was about
+# 0,4 s of a 4,0 s query (Naza-PC, 2026-12-24). The key is the one the history cache already trusts, and a
+# journal that changes changes its size or its time: the hash is still computed whenever either does, so a
+# replaced or altered journal is caught as before. The snapshot's own size and time are part of the key, so a
+# snapshot that was replaced, or one still to be stamped with its first event, is read again.
+_STATES = OrderedDict()
+STATES_KEPT = 32
+
+
+def file_stamp(path):
+    try:
+        info = path.stat()
+        return info.st_size, info.st_mtime_ns
+    except OSError:
+        return None
+
 
 class Store:
     def __init__(self, root):
         self.root = Path(root)
         self.journal = self.root / 'events.jsonl'
+        self.stamped = False  # whether the snapshot read last carries the hash of the journal's first event
 
     def events(self):
         """Every committed event, its hash chain verified.
@@ -167,8 +185,18 @@ class Store:
         tail, and anything else falls back to the whole chain. A changed byte invalidates the hash, so a
         tampered journal still fails.
         """
+        key = str(self.journal.resolve())
+        held = _STATES.get(key)
+        mark = (file_stamp(self.journal), file_stamp(self.root / SNAPSHOT))
+        if held and mark[0] is not None and held[0] == mark:
+            _STATES.move_to_end(key)
+            return deepcopy(held[1])
         snapshot = self.snapshot()
         if snapshot is not None:
+            # Only a snapshot that already carries its first event is remembered: one written before that was
+            # recorded is stamped on the next read, and skipping the read would leave the cut-short hole open.
+            if self.stamped:
+                self.remember(key, mark, snapshot)
             return snapshot
         state = None
         for event in reversed(self.events()):
@@ -179,7 +207,17 @@ class Store:
                 state = deepcopy(event['payload'])
                 break
         self.save_snapshot(state)
+        self.remember(key, (file_stamp(self.journal), file_stamp(self.root / SNAPSHOT)), state)
         return state
+
+    @staticmethod
+    def remember(key, mark, state):
+        if mark[0] is None or state is None:
+            return
+        _STATES[key] = (mark, deepcopy(state))
+        _STATES.move_to_end(key)
+        while len(_STATES) > STATES_KEPT:
+            _STATES.popitem(last=False)
 
     def snapshot(self):
         """The saved state, if the journal's bytes are still the ones it was verified from.
@@ -220,7 +258,8 @@ class Store:
                     state = event['payload']['state']
                 elif event['kind'] == 'state':
                     state = event['payload']
-        if 'first_event_hash' not in saved:
+        self.stamped = 'first_event_hash' in saved
+        if not self.stamped:
             self.stamp_first_event(saved, raw)
         return deepcopy(state) if state is not None else None
 

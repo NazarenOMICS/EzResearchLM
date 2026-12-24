@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 from ez.contracts import ContractError, draft, validate, require_ready
 from ez.legacy import inspect_run
@@ -346,3 +347,54 @@ class AJournalStoresTheSourceEntriesThatChangedTests(unittest.TestCase):
         bytes_now = (self.root / 'events.jsonl').stat().st_size
         whole = sum(len(json.dumps(self.sources(titles), ensure_ascii=False)) for _ in range(11))
         self.assertLess(bytes_now, whole / 3)
+
+
+class AStateIsVerifiedOncePerProcessTests(unittest.TestCase):
+    """Every `recall` verified each journal twice, once to list the runs and once to read the delivery, and
+    with 223 MB of journals that was about 0,4 s of a 4,0 s query (Naza-PC, 2026-12-24). The hash is still
+    computed whenever the journal or its snapshot changes, so nothing is served on trust."""
+
+    def store(self, temp):
+        root = Path(temp) / 'run'
+        root.mkdir()
+        store = Store(root)
+        with lock(root):
+            store.commit({'run_id': 'ez-run', 'phase': 'p1'}, {'sources.json': [{'source_id': 's1'}]})
+        return store
+
+    def test_the_journal_is_read_once_when_nothing_changed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            reads = []
+            original = Path.read_bytes
+
+            def counted(self, *rest):
+                if self.name == 'events.jsonl':
+                    reads.append(str(self))
+                return original(self, *rest)
+
+            with unittest.mock.patch.object(Path, 'read_bytes', counted):
+                self.assertEqual(Store(store.root).state()['phase'], 'p1')
+                self.assertEqual(Store(store.root).state()['phase'], 'p1')
+            self.assertEqual(reads, [])
+
+    def test_an_altered_journal_is_still_refused_in_the_same_process(self):
+        from ez.contracts import ContractError
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            self.assertEqual(Store(store.root).state()['phase'], 'p1')
+            raw = store.journal.read_bytes().replace(b'"p1"', b'"p9"')
+            self.assertNotEqual(raw, store.journal.read_bytes())
+            store.journal.write_bytes(raw)
+            (store.root / 'state-snapshot.json').unlink()
+            with self.assertRaises(ContractError):
+                Store(store.root).state()
+
+    def test_a_journal_that_grew_is_read_again(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            self.assertEqual(Store(store.root).state()['phase'], 'p1')
+            with lock(store.root):
+                store.update({'run_id': 'ez-run', 'phase': 'p2'})
+            self.assertEqual(Store(store.root).state()['phase'], 'p2')
