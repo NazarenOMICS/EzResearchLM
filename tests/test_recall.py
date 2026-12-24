@@ -620,3 +620,25 @@ class AClaimAnExtractionLeftIsMarkedAsSuchTests(unittest.TestCase):
             answer = recall(root, 'synthetic', 'blue counter of this fixture')
             self.assertEqual((answer['claims_in_project'], answer['claims_from_extraction']), (4, 2))
             self.assertTrue(any(hit['from_extraction'] for hit in answer['hits']))
+
+
+class AnExtractionRunMadeBeforeTheFlagIsStillRecognisedTests(unittest.TestCase):
+    """The flag lives in the run's contract, so the 6 runs of the pilot carried none and 530 extracted claims
+    of the real corpus read as asked-for research. The question `ez curate --run` writes is read as well."""
+
+    def test_the_question_of_an_extraction_marks_its_claims_too(self):
+        import tempfile
+        from ez.vault import EXTRACTION_PREFIX, records
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+        from profile_growth import build
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'runs'
+            build(root, runs=1, sources_per_run=1, pages=2, claims_per_run=2)
+            folder = [f for f in sorted(root.iterdir()) if (f / 'answer.json').exists()][0]
+            self.assertEqual([row['from_extraction'] for row in records(root, 'synthetic')], [False, False])
+            # The same run, read with the question `ez curate --run` writes and no flag in its contract.
+            rows = records(root, 'synthetic', None,
+                           [{'path': str(folder), 'question': EXTRACTION_PREFIX + '(Kim, 2020)',
+                             'updated_at': '2026-12-24T00:00:00Z', 'follow_up': True}])
+            self.assertEqual([row['from_extraction'] for row in rows], [True, True])

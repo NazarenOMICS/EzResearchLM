@@ -47,6 +47,12 @@ def valid_answer(folder):
     return answer, state
 
 
+# What `ez curate --run` writes as the question of an extraction run. A run made before plan.extraction
+# existed carries no flag, and in the real corpus that left 530 extracted claims unmarked (2026-12-24), so the
+# question is read as well: it is written by the code, never by a person.
+EXTRACTION_PREFIX = 'Extracción por fuente: '
+
+
 def check_claim_pdfs(claim, runs_root=None):
     """Every PDF a claim cites is still the PDF it cites.
 
@@ -76,7 +82,8 @@ def records(runs_root, project, integrity_issues=None, runs=None):
         # A claim that NotebookLM left when the source was extracted is knowledge of the base, but nobody asked
         # for it: it is marked so a measurement can score the base with it and without it (2026-12-24).
         contract = folder / 'research-contract.json'
-        from_extraction = bool(read_json(contract).get('plan', {}).get('extraction')) if contract.exists() else False
+        from_extraction = (bool(read_json(contract).get('plan', {}).get('extraction')) if contract.exists()
+                           else False) or str(row.get('question') or '').startswith(EXTRACTION_PREFIX)
         for claim in answer.get('claims', []):
             try:
                 check_claim_pdfs(claim, runs_root)

@@ -1679,3 +1679,18 @@ multiplica: seis fuentes dejaron 1.131. Por eso `scripts/profile_recall.py` ahor
 aparte, con cuántas llamadas, cuántos archivos distintos, cuántos megabytes y cuántos segundos, antes de que
 nadie proponga cachearla. Medido sobre un proyecto sintético de 720 afirmaciones cortas la etapa entera son
 0,031 s, así que el volumen de afirmaciones por sí solo no explica nada: hay que medirlo sobre el corpus real.
+
+## 2026-12-24 — El banco no empeora con lo extraído, y la marca lee también las corridas viejas
+
+Medido sobre el corpus real con las 530 afirmaciones del segundo piloto cargadas, contra las 177 originales:
+el acierto del banco v3 es **0,812 en las dos condiciones** y los cinco errores graves son los mismos cinco
+(R12, R23, R24, R28, R36), sin ninguna cubierta dada por ausente. Cambian tres preguntas: R14 mejora de thin a
+covered, R34 empeora de absent a thin sin llegar a covered, y R10, que es dudosa y no puntúa, pasa de thin a
+covered. O sea que separar lo extraído del veredicto no hace falta: lo que la extracción cuesta es tiempo, no
+exactitud. En frío 4,49 s contra 3,11 y en caliente 3,43 contra 2,27, y la diferencia la explica casi entera
+la etapa de afirmaciones (1,57 s contra 0,73).
+
+La medición también mostró el hueco de la marca: `from_extraction` salía de `plan.extraction`, que es un campo
+nuevo, así que las seis corridas del piloto no lo traían y `claims_from_extraction` daba 0 de 707 sobre datos
+reales. Ahora la marca lee también la pregunta con que `ez curate --run` abre la corrida, que la escribe el
+código y no una persona.

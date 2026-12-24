@@ -53,7 +53,7 @@ def survey(runs_root, project, limit=20):
     from .library import project_sources
     from .presenter import short_citation
     from .context import history
-    from .vault import records, words
+    from .vault import EXTRACTION_PREFIX, records, words
     runs = history(runs_root, project, limit=500)
     if not runs:
         raise ContractError(f'El proyecto «{project}» todavía no tiene corridas. Empieza con ez research.')
@@ -206,6 +206,7 @@ def extract(runs_root, project, selector, limit=None):
     from .engine import Engine
     from .context import history
     from .state import lock, read_json
+    from .vault import EXTRACTION_PREFIX
     source, candidates = local_pdf.select(runs_root, project, selector)
     if source is None:
         raise ContractError('Elige una sola fuente para extraer: ' + (
@@ -213,7 +214,7 @@ def extract(runs_root, project, selector, limit=None):
     plan = extraction_plan(runs_root, project, source['source_id'])
     questions = plan['questions'][:limit] if limit else plan['questions']
     citation = local_pdf.about(source)['citation']
-    asked = f'Extracción por fuente: {citation}'
+    asked = EXTRACTION_PREFIX + citation
     # The same source left unanswered resumes in its own run instead of opening another, as ez ask does.
     pending = next((Path(row['path']) for row in history(Path(runs_root), project, limit=500)
                     if row['follow_up'] and row['question'] == asked
