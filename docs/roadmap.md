@@ -1365,3 +1365,24 @@ El mapa no es evidencia. Su texto va recortado a 200 caracteres con su marca de 
 el marcador de la afirmación, y el `must_do` dice que para responder hay que recuperar la afirmación con
 `ez recall` o `ez status --answer`, que son los caminos que comprueban sus PDFs. Un proyecto sin corridas
 se rechaza en lugar de devolver un mapa vacío. Está en CLI, en MCP y en el manifiesto de la extensión.
+
+## Material para re-etiquetar el banco, sin medir al ranking contra sí mismo (2026-12-24)
+
+El banco de 51 preguntas se etiquetó contra 18 fuentes y el corpus tiene 30, así que sus veredictos
+describen un corpus que ya no existe: por eso da 0,59, y no porque el código haya empeorado. Las reglas
+del benchmark no permiten corregirlo en el lugar, así que el re-etiquetado será una versión nueva,
+documentada en `CAMBIOS.md` con su motivo.
+
+`gold_set_benchmark/armar_etiquetado.py` prepara ese trabajo con dos cuidados que son la diferencia entre
+medir algo y no medir nada. Primero, es ciego al sistema que se mide: no llama a `ez recall` ni usa su
+ranking, sino que busca cada término de la pregunta en el texto de cada página y propone las páginas donde
+más términos coinciden. Si el banco se re-etiquetara con lo que el ranking recupera, mediría al ranking
+contra sí mismo. Segundo, no propone veredicto: deja la columna vacía, porque las cuatro fallas graves
+medidas son preguntas vecinas donde toda medida léxica dice `covered` y nada responde, así que la etiqueta
+sale de leer las páginas en el PDF.
+
+Escribe dos planillas y una hoja de trabajo con identificadores, páginas y conteos, y ningún texto de
+pasaje, que es la condición para poder commitearlas. La hoja lista, por pregunta, el veredicto viejo, los
+términos que el corpus no tiene, las páginas propuestas, y dos columnas en blanco para el veredicto nuevo
+y la página que lo justifica. Correrlo necesita el corpus real, así que se corre en Naza-PC desde el clon
+del arnés.
