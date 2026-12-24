@@ -36,6 +36,22 @@ QUESTION_SECONDS = 300
 READINESS_POLL_SECONDS = 10
 
 
+def scoped_sources(question, remote_ids):
+    """The sources one question is asked about: the ones it names, or every ready source.
+
+    Saying «sobre esta obra solamente» in the prose does not hold. Asked over the whole notebook, 25 of the 34
+    misplaced citations of the extraction pilot came from another work by the same author (2026-12-24).
+    """
+    named = question.get('sources')
+    if not named:
+        return list(remote_ids)
+    wanted = [source_id for source_id in remote_ids if source_id in set(named)]
+    if not wanted:
+        raise ContractError(f'La pregunta {question.get("id")} se acota a fuentes que no están listas en el '
+                            'notebook; no se pregunta sobre otras.')
+    return wanted
+
+
 def notebook_reuse_enabled():
     return os.environ.get('EZ_NOTEBOOK_REUSE', '1').strip().lower() not in ('0', 'false', 'no')
 
@@ -934,7 +950,7 @@ class Engine:
             self.checkpoint(next_action=f'Consultando NotebookLM: quedan {pending} preguntas. Cada una tarda alrededor de un '
                                         'minuto, lo mismo que en la web de NotebookLM.')
             args = ['ask', '--notebook', self.state['notebook_id'], '--new']
-            for source_id in remote_ids:
+            for source_id in scoped_sources(question, remote_ids):
                 args += ['--source', source_id]
             args += [question['text'] + '\nCita las fuentes que respaldan cada afirmación y declara explícitamente lo que el corpus no permite responder.']
             response = self.notebook(args, QUESTION_SECONDS)

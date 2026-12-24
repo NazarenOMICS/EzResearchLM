@@ -211,6 +211,9 @@ def extract(runs_root, project, selector, limit=None):
         contract['plan'].update(
             status='ready', delivery='direct', discovery_mode='reuse_only', queries=[],
             notebook_questions=[{'id': q['id'], 'scope_ids': ['sq1'],
+                                 # The prose does not hold: the question is asked over this source alone.
+                                 **({'sources': [source['notebook_source_id']]}
+                                    if source.get('notebook_source_id') else {}),
                                  'text': f'Sobre «{citation}» solamente: ' + q['text']} for q in questions],
             stop_rule='Extracción de una sola fuente, respondida solo con la biblioteca del proyecto.')
         folder, _ = create_run(Path(runs_root), asked, contract['context'], contract)

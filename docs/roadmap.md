@@ -1595,3 +1595,10 @@ De las 340 que no coincidían, 29 eran un pasaje que empieza en la página que c
 es una cita correcta: ahora `locate` las reconoce como `spans_pages`, con `continues_on`, y solo cuando la
 coincidencia empieza antes de que termine la página citada, para que un pasaje que está entero en la siguiente
 no se cuele como si estuviera en la citada.
+
+Y el otro arreglo que salió del piloto: pedirle a NotebookLM «sobre esta obra solamente» en el texto de la
+pregunta no alcanza. De las 34 citas que apuntaban a otra fuente, 25 eran otro trabajo del mismo autor que
+está en el corpus. Ahora una pregunta del contrato puede nombrar sus fuentes (`sources` en
+`notebook_questions`) y el motor la hace con esos `--source` y no con todo el notebook; si ninguna de las
+fuentes que nombra está lista, no pregunta sobre otras: falla y lo dice. La extracción acota así cada una de
+sus preguntas a la fuente que extrae.

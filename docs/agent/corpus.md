@@ -156,6 +156,10 @@ a NotebookLM por el nombre interno del proyecto, que es un identificador y no un
 `subject_missing`; preguntale a la persona de qué trata y guardalo con
 `ez context --project <proyecto> --set goal "<el tema en sus palabras>"`.
 
+Cada pregunta se le hace a NotebookLM acotada a esa sola fuente, no solo pidiéndoselo en el texto: pedirlo en
+el texto no alcanza. En el piloto, preguntando sobre todo el notebook, 25 de 34 citas a otra obra salieron de
+otro trabajo del mismo autor que está en el corpus.
+
 De a una fuente por vez, a propósito. Si NotebookLM pide iniciar sesión o avisa de un límite de uso,
 detente y avisa en lugar de insistir. Nada de esto carga, cambia ni borra una fuente en el notebook de la
 persona.

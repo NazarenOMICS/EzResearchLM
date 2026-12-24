@@ -443,3 +443,34 @@ class SentenceTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+
+class AQuestionIsAskedOverTheSourcesItNamesTests(unittest.TestCase):
+    """Saying «about this work only» in the prose does not hold: asked over the whole notebook, 25 of the 34
+    misplaced citations of the extraction pilot came from another work by the same author (2026-12-24)."""
+
+    def test_a_question_without_sources_is_asked_over_every_ready_source(self):
+        from ez.engine import scoped_sources
+        self.assertEqual(scoped_sources({'id': 'qa1'}, ['a', 'b']), ['a', 'b'])
+        self.assertEqual(scoped_sources({'id': 'qa1', 'sources': []}, ['a', 'b']), ['a', 'b'])
+
+    def test_a_question_that_names_its_sources_is_asked_over_those_only(self):
+        from ez.engine import scoped_sources
+        self.assertEqual(scoped_sources({'id': 'qa1', 'sources': ['b']}, ['a', 'b', 'c']), ['b'])
+        self.assertEqual(scoped_sources({'id': 'qa1', 'sources': ['b', 'c']}, ['a', 'b', 'c']), ['b', 'c'])
+
+    def test_naming_a_source_that_is_not_ready_asks_nothing_instead_of_asking_about_others(self):
+        from ez.contracts import ContractError
+        from ez.engine import scoped_sources
+        with self.assertRaises(ContractError):
+            scoped_sources({'id': 'qa1', 'sources': ['d']}, ['a', 'b'])
+
+    def test_the_extraction_scopes_its_questions_to_the_source_it_extracts(self):
+        from ez.contracts import draft, validate
+        contract = draft('Extracción por fuente: (Kim, 2020)', {'project': 'p', 'follow_up': True})
+        contract['plan'].update(status='ready', delivery='direct', discovery_mode='reuse_only', queries=[],
+                                notebook_questions=[{'id': 'objetivo', 'scope_ids': ['sq1'], 'sources': ['c80d202a'],
+                                                     'text': 'Sobre «(Kim, 2020)» solamente: ¿cuál es el objetivo?'}],
+                                stop_rule='Una sola fuente')
+        validate(contract, 'research-contract')
