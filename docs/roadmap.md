@@ -1614,3 +1614,26 @@ comprobado. Aflojar la puntuación rendía 28 citas y las mayúsculas ninguna, a
 constante por fuente, sino 6 citas corridas por tres sobre 151 en un artículo, así que exigir unanimidad nunca
 disparaba y detectar por mayoría habría corrido las 506 que sí estaban bien. Cuando el texto está en otra
 página, `another_page` lo dice con su número.
+
+## 2026-12-24 — Los tres controles del piloto, y qué queda por decidir
+
+Con el cotejo de 0fe2d7c, de las 950 citas quedan comprobadas 506 (53 %): 19 literales, 106 por formato y 381
+por espacios; 11 están en otra página, 402 solo por sus palabras y 31 no se ubican en ninguna página, que se
+informan como **sin comprobar** y no como «no inventadas». `spans_pages` seguía en cero porque pegaba las dos
+páginas nivelando el formato pero no los espacios: ahora las pega con `as_spacing`, y falta volver a medirlo.
+
+Tres controles sobre lo extraído, que es lo que decide si esto se extiende a las 30 fuentes:
+
+1. **Respaldo.** Muestra al azar de 40 de las 518, juzgada por dos lectores contra el pasaje y su página:
+   respalda 22 (55 %), respalda en parte 15 (37,5 %), no respalda 3 (7,5 %). Las tres que no respaldan son
+   números que no están ni en el pasaje ni en la página, y las tres citan una leyenda de figura suplementaria.
+   De las 15 «en parte», 6 afirman que el artículo **no** trae algo, que es más de lo que una página puede
+   probar: por eso ahora `ez curate --run` las aparta en `claims_asserting_absence` y no las cuenta como
+   comprobadas, aunque traigan pasaje literal.
+2. **El banco con la base agrandada.** Con las 518 cargadas, el acierto del banco v3 baja de 0,812 a 0,781 por
+   una sola pregunta, y los cinco errores graves siguen siendo los mismos cinco: la extracción no empeora lo
+   que más daño hace, pero tampoco mejora nada.
+3. **Novedad y velocidad.** Ninguna de las 518 repite la redacción de la base (Jaccard máximo 0,23), y en una
+   muestra de 30 juzgada contra la base: 23 nuevas, 3 que amplían, 1 que repite y 3 que hablan del corpus y no
+   de un hecho. El costo es tiempo: `ez recall` pasa de 2,17 a 3,15 s en caliente con 695 afirmaciones en vez
+   de 177, y lo que crece es la etapa de afirmaciones, mientras el troceado se mantiene fijo cerca de 0,9 s.

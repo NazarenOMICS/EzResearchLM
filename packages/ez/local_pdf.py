@@ -274,10 +274,10 @@ def locate(quote, pages, cited_page, offset=0):
     # A passage that begins on the page it cites and runs into the next one is cited right: 29 of the pilot's
     # 340 unmatched citations were that. It only counts when the match starts before the page ends.
     following = pages.get(cited_page + offset + 1)
-    if wanted and following:
-        levelled = as_format(page)
-        position = as_format(page + ' ' + following).find(wanted)
-        if 0 <= position < len(levelled):
+    if tight and following:
+        held = as_spacing(page)
+        position = as_spacing(page + ' ' + following).find(tight)
+        if 0 <= position < len(held):
             return {'level': 'spans_pages', 'page': cited_page + offset, 'continues_on': cited_page + offset + 1}
     from .vault import words as tokens
     asked = set(tokens(quote))

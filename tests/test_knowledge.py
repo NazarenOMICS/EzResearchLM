@@ -340,3 +340,26 @@ class TheSubjectQuestionIsNotTheProjectsNameTests(unittest.TestCase):
         value = self.plan(None)
         self.assertTrue(value['subject_missing'])
         self.assertNotIn('tema', [question['id'] for question in value['questions']])
+
+
+class AClaimThatDeniesSomethingIsNeverCheckedAgainstAPageTests(unittest.TestCase):
+    """Of 15 claims judged «supported in part» in the pilot's sample, 6 asserted that the article lacks a
+    limitation, an experiment or a file. A page cannot prove that a work does not say something."""
+    setUp = ExtractionChecksEachPassageAgainstItsOwnPdfTests.setUp
+    extract = ExtractionChecksEachPassageAgainstItsOwnPdfTests.extract
+    claim = ExtractionChecksEachPassageAgainstItsOwnPdfTests.claim
+
+    def test_a_claim_denying_something_is_reported_apart_even_with_a_literal_passage(self):
+        claims = self.claim(QUOTE)
+        claims[0]['text'] = 'El trabajo no menciona ninguna limitación de su método.'
+        answer = self.extract(claims)
+        self.assertEqual(answer['passages_checked'], [])
+        self.assertEqual([row['claim_id'] for row in answer['claims_asserting_absence']], ['c1'])
+        self.assertEqual(answer['passages_unchecked'][0]['level'], 'asserts_absence')
+        self.assertIn('una página no prueba una ausencia', answer['passages_unchecked'][0]['why'])
+        self.assertIn('claims_asserting_absence', answer['must_do'])
+
+    def test_a_claim_that_states_what_the_work_does_say_is_checked_as_usual(self):
+        answer = self.extract(self.claim(QUOTE))
+        self.assertEqual(answer['claims_asserting_absence'], [])
+        self.assertEqual([row['claim_id'] for row in answer['passages_checked']], ['c1'])

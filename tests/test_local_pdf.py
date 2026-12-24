@@ -376,6 +376,12 @@ class LocateGradesWithoutLooseningTheGateTests(unittest.TestCase):
         self.assertIsNone(local_pdf.locate('Una frase que no está en ninguna página de este documento',
                                            self.PAGES, 1)['level'])
 
+    def test_a_passage_crossing_the_page_is_found_even_where_the_spaces_were_dropped(self):
+        pages = {1: 'Results.The synthetic blue counter changed from -2 to', 2: '+3units in this fixture.'}
+        quote = 'The synthetic blue counter changed from -2 to +3 units in this fixture.'
+        crossing = local_pdf.locate(quote, pages, 1)
+        self.assertEqual((crossing['level'], crossing['continues_on']), ('spans_pages', 2))
+
     def test_a_space_that_is_missing_or_left_over_is_levelled_and_nothing_else_is(self):
         pages = {1: 'Results.The synthetic blue counter changed from -2 to +3units in this fixture.'}
         quote = 'The synthetic blue counter changed from -2 to +3 units in this fixture.'

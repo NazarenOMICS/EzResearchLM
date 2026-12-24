@@ -228,11 +228,22 @@ def extract(runs_root, project, selector, limit=None):
         _, pages = local_pdf.checked_pages(runs_root, source)
     except ContractError as exc:
         raise ContractError(f'No se pudo leer el PDF de esta fuente para cotejar: {exc}')
-    found, checked, unchecked = [], [], []
+    from .cli import MISSING_PHRASES
+    found, checked, unchecked, denials = [], [], [], []
     for claim in answer.get('claims', []):
+        # A page cannot prove that a work does not say something: of 15 claims judged «respalda en parte» in the
+        # pilot's sample, 6 asserted that the article lacks a limitation, an experiment or a file (2026-12-24).
+        denied = any(phrase in (claim.get('text') or '').casefold() for phrase in MISSING_PHRASES)
+        if denied:
+            denials.append({'claim_id': claim.get('id')})
         for reference in claim.get('references', []):
             page, quote = reference.get('page'), reference.get('cited_text') or ''
             row = {'claim_id': claim.get('id'), 'cited_page': page, 'source_id': reference.get('source_id')}
+            if denied:
+                unchecked.append(dict(row, level='asserts_absence',
+                                      why='La afirmación dice que el trabajo NO trae algo, y una página no prueba '
+                                          'una ausencia.'))
+                continue
             if reference.get('source_id') not in names:
                 unchecked.append(dict(row, why='La cita apunta a otra fuente, no a la que se extrajo.'))
                 continue
@@ -252,7 +263,7 @@ def extract(runs_root, project, selector, limit=None):
     return {'kind': 'extraction', 'project': project, 'source': local_pdf.about(source), 'path': str(folder),
             'questions_asked': [q['id'] for q in questions], 'claims': len(answer.get('claims', [])),
             'passages_checked': checked, 'passages_unchecked': unchecked, 'applied': True,
-            'semantic_assessment': False,
+            'semantic_assessment': False, 'claims_asserting_absence': denials,
             'levels': {level: sum(row.get('level') == level for row in found)
                        for level in ('literal', 'format', 'spacing', 'spans_pages', 'another_page', 'words_only',
                                      None)},
@@ -262,7 +273,9 @@ def extract(runs_root, project, selector, limit=None):
                         '(espacios, cortes de palabra y comillas; los números y los signos no se tocan). Uno en '
                         'passages_unchecked no está comprobado ahí, aunque diga en qué otra página aparecen sus '
                         'palabras: si lo usas, dilo así y lee esa página con ez pdf --source. Encontrar el pasaje '
-                        'no dice que responda la pregunta: eso lo juzgas tú al leerlo.'),
+                        'no dice que responda la pregunta: eso lo juzgas tú al leerlo. Las de '
+                        'claims_asserting_absence dicen que el trabajo no trae algo: eso no se puede comprobar en '
+                        'una página y no se dice como si estuviera comprobado.'),
             'next_action': (f'Se comprobaron {len(checked)} pasajes de {len(checked) + len(unchecked)} en el PDF de '
                             'esta fuente'
                             + '. Sigue con la próxima fuente del plan (ez curate --plan) de a una, y detente si '
