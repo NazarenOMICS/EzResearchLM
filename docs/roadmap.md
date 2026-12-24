@@ -1934,3 +1934,23 @@ cualquier otro detiene la corrida con `notebook_chat_not_ours`, sin borrar nada.
 Queda pendiente, y es mejor salida, ver si se puede preguntar sin `--new`: la conversación se continuaría en vez
 de borrarse, pero entonces una respuesta podría depender de los turnos anteriores, que es justo lo que `--new`
 evitaba.
+
+## 2026-12-24 — Preguntar de a dos: cuánto ahorra de verdad, y una entrega que ya no se cae
+
+Medido en vivo sobre el corpus real, con las 30 fuentes: dos preguntas de investigación a la vez tardaron 61,5 s
+contra 120 de a una, y 68 s pasando las 30 fuentes con `--source` como hace EZ. No se vio mezcla entre las dos
+respuestas y todas las citas son de fuentes del notebook, en una sola pasada de cada modo. Pero el ahorro sobre
+la corrida entera es chico, porque cinco preguntas son tres tandas, cada par dura lo que la más lenta, y subir y
+leer fuentes no se acorta: la espera de las preguntas baja 22 % y el reloj total 6 % en una investigación, 30 % y
+8 % contando la verificación, y 38 % y 29 % en una extracción. El «un sexto» que se había dicho era optimista.
+Queda como palanca real de las extracciones, no de las investigaciones.
+
+Preguntar sin `--new` se puede y no borra nada, pero la respuesta ve los turnos anteriores: preguntándole qué se
+le había consultado antes, los enumeró aun estando acotada a una sola fuente. El programa de NotebookLM no deja
+abrir otra conversación sin borrar la actual, así que `--new` se queda, con el freno de 3ecdd35, que además se
+probó contra el chat real y se detuvo sin borrar el único turno ajeno.
+
+Defecto anterior a todo esto, encontrado en esas pruebas y arreglado: un `ez continue` sobre una corrida ya
+entregada, con NotebookLM fallando, dejaba la corrida como si no tuviera respuesta, porque toda pausa escribía
+`answer: unavailable`, mientras `answer.json` seguía intacto. Ahora una entrega hecha solo la deshace una falla
+de integridad, nunca un servicio que hoy no contestó.

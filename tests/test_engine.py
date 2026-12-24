@@ -533,3 +533,48 @@ class EZDoesNotDeleteAChatItDidNotWriteTests(EngineTests):
             store.update(state)
         self.run_engine()
         self.assertTrue(any(call[1] == 'ask' for call in self.service.calls))
+
+
+class ADeliveryIsNotTakenAwayByAPauseTests(EngineTests):
+    """One `ez continue` over a finished run, with NotebookLM failing, left it looking as if it had no answer
+    while answer.json sat there intact (seen on the real corpus, 2026-12-24)."""
+
+    def deliver(self):
+        self.run_engine()
+        self.run_engine(self.review())
+        state = Store(self.folder).state()
+        self.assertIn(state['answer']['status'], ('complete', 'partial'))
+        return state['answer']['status']
+
+    def test_a_service_that_fails_today_does_not_undo_what_was_delivered(self):
+        from ez.process import Result
+        delivered = self.deliver()
+        service = self.service
+
+        def failing(args, **kwargs):
+            if args[1] in ('ask', 'list', 'history') or args[1:3] == ['source', 'list']:
+                return Result(1, '', 'not authenticated', None)
+            return service(args, **kwargs)
+
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            engine = Engine(self.folder, runner=failing)
+            code = engine.execute()
+        self.assertIn(code, (2, 3))
+        self.assertEqual(engine.state['answer']['status'], delivered)
+        self.assertTrue((self.folder / 'answer.json').exists())
+
+    def test_an_integrity_failure_does_take_it_away(self):
+        self.deliver()
+        with lock(self.folder):
+            store = Store(self.folder)
+            state = store.state()
+            state['sources_hash'] = '0' * 64
+            store.update(state)
+        code, state = self.run_engine()
+        self.assertEqual(code, 4)
+        self.assertEqual(state['answer']['status'], 'unavailable')
+
+    def test_a_run_with_nothing_delivered_still_says_unavailable(self):
+        code, state = self.run_engine()
+        self.assertEqual(code, 2)
+        self.assertEqual(state['answer']['status'], 'unavailable')
