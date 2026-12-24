@@ -1,4 +1,5 @@
 """Checkpointed research execution. The host plans; NotebookLM answers."""
+from copy import deepcopy
 from hashlib import sha256
 import json
 import os
@@ -1441,6 +1442,23 @@ class Engine:
                             '4) otra pregunta del mismo proyecto, que reutiliza los PDFs ya cargados.' if delivered else
                             'NotebookLM no respondió con citas verificables. Revisa las preguntas QA o el corpus.')
 
+    def answer_as_it_stands(self):
+        """The delivery already made, which a later pause must not take away.
+
+        Every pause wrote `answer: unavailable`, so one `ez continue` over a finished run, with NotebookLM
+        failing, left the run looking as if it had no answer while `answer.json` sat there intact and the report
+        kept its claims (seen on the real corpus, 2026-12-24). A delivery is undone by integrity, never by a
+        service that did not answer today.
+        """
+        saved = self.state.get('answer') or {}
+        if saved.get('status') not in ('complete', 'partial') or not (self.folder / 'answer.json').exists():
+            return {'status': 'unavailable'}
+        report = read_json(self.folder / 'answer.json')
+        if report.get('contract_hash') != self.state.get('contract_hash') \
+                or report.get('corpus_hash') != self.state.get('corpus_hash'):
+            return {'status': 'unavailable'}
+        return deepcopy(saved)
+
     def execute(self, review=None, screening=None):
         try:
             if self.state.get('sources_hash') and digest(self.sources) != self.state['sources_hash']:
@@ -1461,7 +1479,7 @@ class Engine:
         except ReviewError as exc:
             # The host's review is unusable as submitted; the run's evidence is intact.
             self.checkpoint(execution={'status': 'waiting_user'}, legacy_signals=[exc.reason],
-                            integrity={'status': 'pending'}, next_action=str(exc), answer={'status': 'unavailable'})
+                            integrity={'status': 'pending'}, next_action=str(exc), answer=self.answer_as_it_stands())
             return 2
         except ContractError as exc:
             self.checkpoint(execution={'status': 'blocked_integrity'}, legacy_signals=['NEEDS_TRACEABILITY_REPAIR'],
@@ -1475,7 +1493,8 @@ class Engine:
             self.checkpoint(choices=exc.choices,
                             execution={'status': 'blocked_integrity' if exc.code == 4 else 'waiting_service' if exc.code == 3 else 'waiting_user'},
                             integrity={'status': 'fail' if exc.code == 4 else 'pending'},
-                            legacy_signals=[exc.reason], next_action=exc.message, answer={'status': 'unavailable'})
+                            legacy_signals=[exc.reason], next_action=exc.message,
+                            answer={'status': 'unavailable'} if exc.code == 4 else self.answer_as_it_stands())
             return exc.code
         except KeyboardInterrupt:
             self.checkpoint(execution={'status': 'cancelled'}, next_action='La corrida quedó guardada; usa ez continue.')
