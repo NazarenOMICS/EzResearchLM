@@ -17,8 +17,10 @@ class ProfileNotebookTests(unittest.TestCase):
         self.root.mkdir()
         self.store = Store(self.root)
 
-    def call(self, operation, command, seconds=None, exit_code=0):
+    def call(self, operation, command, seconds=None, exit_code=0, action=None):
         payload = {'operation': operation, 'command': command, 'exit_code': exit_code, 'reason': None}
+        if action:
+            payload['action'] = action
         if seconds is not None:
             payload['seconds'] = seconds
         with lock(self.root):
@@ -56,3 +58,17 @@ class ProfileNotebookTests(unittest.TestCase):
 
     def test_an_empty_run_is_reported_instead_of_raising(self):
         self.assertIn('problem', profile(self.root))
+
+    def test_an_upload_is_told_from_a_listing(self):
+        from ez.engine import call_action
+        self.assertEqual(call_action(['/opt/notebooklm', 'source', 'add', '--notebook', 'n1', 'file.pdf']),
+                         'source add')
+        self.assertEqual(call_action(['/opt/notebooklm', 'source', 'list', '--notebook', 'n1']), 'source list')
+        self.assertEqual(call_action(['/opt/notebooklm', 'ask', '--new', '¿Qué dice?']), 'ask')
+        with lock(self.root):
+            self.store.update({'run_id': 'ez-run', 'phase': 'p1'})
+        self.call('/opt/notebooklm', 'source', 10.0, action='source add')
+        self.call('/opt/notebooklm', 'source', 2.0, action='source list')
+        row = profile(self.root)
+        self.assertEqual(row['by_operation']['notebooklm source add']['seconds'], 10.0)
+        self.assertEqual(row['by_operation']['notebooklm source list']['seconds'], 2.0)
