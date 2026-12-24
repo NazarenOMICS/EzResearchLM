@@ -145,10 +145,87 @@ def extraction_plan(runs_root, project, selector=None):
                          'tokens': 'ninguno: NotebookLM corre en el navegador y no consume tokens de la cuenta'},
             'applied': False,
             'must_do': ('Esto es un plan y no preguntó nada. Muéstrale a la persona las preguntas y el tiempo '
-                        'estimado, y no lo ejecutes: ejecutar la extracción todavía no está construido y necesita '
-                        'su visto bueno. Lo que las respuestas dejen solo entra a la base como conocimiento si su '
-                        'pasaje se encuentra literalmente en la página que dice; lo demás queda sin verificar y no '
-                        'se puede citar.'),
+                        'estimado, y no lo ejecutes sin su visto bueno: ejecutarlo es ez curate --run, una fuente '
+                        'por vez. Lo que las respuestas dejen solo cuenta como conocimiento comprobado si su '
+                        'pasaje se encuentra literalmente en la página que dice; lo demás queda sin cotejar y se '
+                        'dice como lo que es.'),
             'next_action': ('Revisa las preguntas con la persona: son las que se harán una vez por fuente. Las '
                             f'fuentes sin conocimiento extraído son {len(holes)} de '
                             f"{survey_now['totals']['sources']}.")}
+
+
+def extract(runs_root, project, selector, limit=None):
+    """Ask NotebookLM the extraction questions of ONE source, and check each passage against its own PDF.
+
+    This is the «cotejo»: the engine delivers claims whose passages NotebookLM cites, and here each of those
+    passages is looked for literally in the page of the PDF it names. A passage that is not found is not a
+    forgery by itself (NotebookLM normalises spacing, hyphens and line breaks), but it is not checked either,
+    so it is reported apart and never counted as knowledge of the base.
+
+    One source at a time, on purpose: the questions cost no tokens, but they cost about a minute each of the
+    person's own NotebookLM, and nothing here loads, changes or deletes a source in their notebook.
+    """
+    from . import local_pdf
+    from .cli import context_path, create_run
+    from .contracts import draft
+    from .engine import Engine
+    from .context import history
+    from .state import lock, read_json
+    source, candidates = local_pdf.select(runs_root, project, selector)
+    if source is None:
+        raise ContractError('Elige una sola fuente para extraer: ' + (
+            ', '.join(c['source_id'] for c in candidates) if candidates else 'el proyecto no tiene ninguna verificada.'))
+    plan = extraction_plan(runs_root, project, source['source_id'])
+    questions = plan['questions'][:limit] if limit else plan['questions']
+    citation = local_pdf.about(source)['citation']
+    asked = f'Extracción por fuente: {citation}'
+    # The same source left unanswered resumes in its own run instead of opening another, as ez ask does.
+    pending = next((Path(row['path']) for row in history(Path(runs_root), project, limit=500)
+                    if row['follow_up'] and row['question'] == asked
+                    and row['saved_answer_status'] == 'unavailable'), None)
+    if pending:
+        folder = pending
+    else:
+        path = context_path(Path(runs_root), project)
+        context = read_json(path) if path.exists() else {'language': 'es', 'project': project}
+        contract = draft(asked, dict(context, project=project, follow_up=True))
+        contract['plan'].update(
+            status='ready', delivery='direct', discovery_mode='reuse_only', queries=[],
+            notebook_questions=[{'id': q['id'], 'scope_ids': ['sq1'],
+                                 'text': f'Sobre «{citation}» solamente: ' + q['text']} for q in questions],
+            stop_rule='Extracción de una sola fuente, respondida solo con la biblioteca del proyecto.')
+        folder, _ = create_run(Path(runs_root), asked, contract['context'], contract)
+    with lock(folder):
+        engine = Engine(folder)
+        engine.execute()
+    answer = read_json(folder / 'answer.json') if (folder / 'answer.json').exists() else {}
+    checked, unchecked = [], []
+    for claim in answer.get('claims', []):
+        for reference in claim.get('references', []):
+            page, quote = reference.get('page'), reference.get('cited_text') or ''
+            row = {'claim_id': claim.get('id'), 'page': page, 'source_id': reference.get('source_id')}
+            if reference.get('source_id') != source['source_id'] or not page or len(quote.split()) < 6:
+                row['why'] = 'La cita no apunta con página y pasaje a la fuente que se extrajo.'
+                unchecked.append(row)
+                continue
+            try:
+                _, pages = local_pdf.checked_pages(runs_root, source, [page])
+            except ContractError as exc:
+                unchecked.append(dict(row, why=str(exc)))
+                continue
+            if local_pdf.literal(quote, pages.get(page) or ''):
+                checked.append(row)
+            else:
+                row['why'] = 'El pasaje no se encuentra literalmente en esa página del PDF.'
+                unchecked.append(row)
+    return {'kind': 'extraction', 'project': project, 'source': local_pdf.about(source), 'path': str(folder),
+            'questions_asked': [q['id'] for q in questions], 'claims': len(answer.get('claims', [])),
+            'passages_checked': checked, 'passages_unchecked': unchecked, 'applied': True,
+            'semantic_assessment': False,
+            'must_do': ('Di lo que esta fuente aportó solo con sus marcadores y su cita. Un pasaje en '
+                        'passages_checked está comprobado en su página; uno en passages_unchecked no lo está, así '
+                        'que si lo usas di que no se pudo cotejar y lee la página con ez pdf --source. Encontrar '
+                        'el pasaje no dice que responda la pregunta: eso lo juzgas tú al leerlo.'),
+            'next_action': (f'Se comprobaron {len(checked)} pasajes de {len(checked) + len(unchecked)} en el PDF de '
+                            'esta fuente. Sigue con la próxima fuente del plan (ez curate --plan) de a una, y '
+                            'detente si NotebookLM pide iniciar sesión o avisa de un límite de uso.')}

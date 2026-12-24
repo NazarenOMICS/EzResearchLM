@@ -69,7 +69,7 @@
     },
     {
       "name": "ez_curate",
-      "description": "Plan de extracción por fuente, sin preguntarle nada a NotebookLM"
+      "description": "Plan de extracción por fuente, o extraer una fuente y cotejar sus pasajes con el PDF"
     },
     {
       "name": "ez_context",

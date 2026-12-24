@@ -120,3 +120,21 @@ fuentes de un notebook de EZ a mano.
 La identidad confirmada del PDF no equivale a verificar una afirmación. Un marcador válido solo
 identifica un registro; el pasaje debe haberse localizado y la afirmación debe pasar el cotejo
 automático antes de llamarla verificada.
+
+## Extracción por fuente (`ez curate`)
+
+Una fuente cargada no deja conocimiento en la base hasta que alguien le pregunta algo. `ez curate
+--project <proyecto> --plan` arma, sin preguntar nada y sin gastar un token, las seis preguntas que se le
+harían a cada fuente que todavía no dejó ninguna afirmación, y estima cuántas preguntas y cuántos minutos
+son. Muéstraselas a la persona antes de ejecutar: las preguntas son suyas y puede corregirlas.
+
+`ez curate --project <proyecto> --source <id> --run` extrae **una sola** fuente: le hace esas preguntas a
+NotebookLM, como un minuto cada una, y después coteja cada pasaje citado contra la página del PDF que
+nombra. `passages_checked` son los pasajes que se encontraron literalmente ahí; `passages_unchecked` son los
+que no, con su motivo, y eso no los convierte en falsos, porque NotebookLM normaliza espacios, guiones y
+saltos de línea, pero sí significa que no están comprobados: si usas uno, dilo así y lee la página con
+`ez pdf --source`. Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
+
+De a una fuente por vez, a propósito. Si NotebookLM pide iniciar sesión o avisa de un límite de uso,
+detente y avisa en lugar de insistir. Nada de esto carga, cambia ni borra una fuente en el notebook de la
+persona.

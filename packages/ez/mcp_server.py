@@ -187,10 +187,13 @@ def ez_knowledge(project: str, limit: int = 20):
     return ez('knowledge', '--project', project, '--limit', limit, seconds=300)
 
 
-def ez_curate(project: str, source: str | None = None):
-    """Plan de extracción por fuente: qué se le preguntaría a NotebookLM una vez por fuente, sin preguntar nada.
-    No ejecuta la extracción, que todavía no está construida y necesita el visto bueno de la persona."""
-    return ez('curate', '--project', project, *(['--source', source] if source else []), '--plan', seconds=300)
+def ez_curate(project: str, source: str | None = None, run: bool = False, limit: int | None = None):
+    """Extracción por fuente. Por defecto arma el plan: qué se le preguntaría a NotebookLM, sin preguntar nada.
+    run=True extrae UNA fuente (source obligatorio en la práctica): le pregunta a NotebookLM, como un minuto por
+    pregunta, y coteja cada pasaje citado contra la página del PDF; necesita el visto bueno de la persona."""
+    return ez('curate', '--project', project, *(['--source', source] if source else []),
+              *(['--run'] if run else ['--plan']), *(['--limit', limit] if limit else []),
+              seconds=900 if run else 300)
 
 
 def ez_context(project: str = 'general', settings: dict | None = None):

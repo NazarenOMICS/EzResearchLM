@@ -1090,6 +1090,8 @@ def main(argv=None):
     p.add_argument('--project', required=True); p.add_argument('--limit', type=int, default=20)
     p = sub.add_parser('curate', help='Plan de extracción por fuente: qué se le preguntaría a NotebookLM, sin preguntarlo.')
     p.add_argument('--project', required=True); p.add_argument('--source'); p.add_argument('--plan', action='store_true')
+    p.add_argument('--run', action='store_true', help='Extraer UNA fuente preguntándole a NotebookLM (un minuto por pregunta).')
+    p.add_argument('--limit', type=int, help='Hacer solo las primeras preguntas del plan.')
     p = sub.add_parser('recall', help='Recuperar afirmaciones entregadas y pasajes; la coincidencia no prueba suficiencia.')
     p.add_argument('question', nargs='+', help='Pregunta completa; no se consume una palabra como proyecto.'); p.add_argument('--project', help='Proyecto explícito; se elige automáticamente sólo si hay uno.')
     p.add_argument('--limit', type=int, default=8, help='Afirmaciones a devolver (8 por defecto).')
@@ -1187,10 +1189,13 @@ def main(argv=None):
             emit(result, args.json)
             return 4 if result.get('valid') is False else 0
         if args.command == 'curate':
-            from .knowledge import extraction_plan
-            if not args.plan:
-                raise ContractError('Por ahora ez curate solo arma el plan: usa --plan. Ejecutar la extracción no '
-                                    'está construido y necesita el visto bueno de la persona.')
+            from .knowledge import extract, extraction_plan
+            if args.plan == args.run:
+                raise ContractError('Elige una: --plan arma las preguntas sin preguntar nada, --run extrae una sola '
+                                    'fuente preguntándole a NotebookLM, y eso necesita el visto bueno de la persona.')
+            if args.run:
+                emit(extract(root, args.project, args.source, args.limit), args.json)
+                return 0
             emit(extraction_plan(root, args.project, args.source), args.json)
             return 0
         if args.command == 'knowledge':

@@ -1536,3 +1536,19 @@ piden sus reglas, con los términos traducidos de cada pregunta en `terminos_rec
 propio, `puntuar_recall_v3.py`, que cruza por id contra el banco viejo porque el CSV nuevo no trae la columna
 `pregunta` y no se toca el viejo para que la traiga. El informe de las dos mediciones está en
 `docs/evaluation/recall-v3-2026-12-24.md`.
+
+## 2026-12-24 — Extraer una fuente y cotejar lo que dejó contra su propio PDF
+
+`ez curate --plan` ya decía qué se le preguntaría a cada fuente sin preguntar nada. Ahora
+`ez curate --source <id> --run` lo ejecuta para **una** fuente: abre una corrida de seguimiento con las seis
+preguntas de la extracción, alcance a esa sola fuente, y cuando el motor entrega, busca cada pasaje citado
+literalmente en la página del PDF que la cita nombra. Eso es el cotejo que faltaba: las afirmaciones entregadas
+quedan como siempre, y además se informa cuáles de sus pasajes se encontraron (`passages_checked`) y cuáles no
+(`passages_unchecked`, con el motivo). Un pasaje no encontrado no es una invención por sí solo, porque
+NotebookLM normaliza espacios, guiones y saltos, pero no está comprobado, y el `must_do` obliga a decirlo así y
+a leer la página con `ez pdf --source`.
+
+Es de a una fuente por vez a propósito: no cuesta tokens, pero cuesta cerca de un minuto por pregunta del
+NotebookLM de la persona, y nada de esto carga, cambia ni borra una fuente en su notebook. Falta correr el
+piloto sobre cinco artículos ya cargados y medir cuántas afirmaciones resisten el cotejo, que es lo que decide
+si la extracción se extiende al resto del corpus.

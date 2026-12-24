@@ -3,12 +3,15 @@ from contextlib import redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 from ez import cli
 from ez.contracts import ContractError
 from ez.knowledge import survey
+from ez.state import atomic_json
+from local_pdf_fixture import fixture, QUOTE
 
 
 def claim(marker, text, source_id='s1', page=2, run_id='r1'):
@@ -184,10 +187,67 @@ class ExtractionPlanTests(unittest.TestCase):
         value = self.plan([source('s2'), source('s3')], [], selector='s3')
         self.assertEqual([row['source_id'] for row in value['sources_to_extract']], ['s3'])
 
-    def test_the_command_refuses_to_run_without_plan_because_running_it_is_not_built(self):
-        output = StringIO()
-        with patch('ez.cli.load_environment'), patch('ez.cli.load_user_config'), redirect_stdout(output):
-            code = cli.main(['--root', 'runs', 'curate', '--project', 'p', '--json'])
-        self.assertEqual(code, 4)
-        self.assertIn('usa --plan', output.getvalue())
-        self.assertIn('visto bueno', output.getvalue())
+    def test_the_command_asks_to_choose_between_planning_and_extracting(self):
+        for extra in ([], ['--plan', '--run']):
+            output = StringIO()
+            with patch('ez.cli.load_environment'), patch('ez.cli.load_user_config'), redirect_stdout(output):
+                code = cli.main(['--root', 'runs', 'curate', '--project', 'p', *extra, '--json'])
+            self.assertEqual(code, 4)
+            self.assertIn('--plan arma las preguntas sin preguntar nada', output.getvalue())
+            self.assertIn('visto bueno', output.getvalue())
+
+
+class ExtractionChecksEachPassageAgainstItsOwnPdfTests(unittest.TestCase):
+    """The cross-check: a claim NotebookLM delivers only counts as checked when its passage is found
+    literally in the page of the PDF it names. Nothing here talks to NotebookLM."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.folder, self.source = fixture(self.root)
+
+    def extract(self, claims, **kwargs):
+        from ez import knowledge
+        answered = {'claims': claims, 'delivery': 'verified'}
+
+        def deliver(engine):
+            atomic_json(Path(engine.folder) / 'answer.json', answered)
+            return 0
+        with patch('ez.engine.Engine.execute', deliver), patch('ez.cli.context_path',
+                                                               return_value=self.root / 'none.json'):
+            return knowledge.extract(self.root, 'synthetic', 's1', **kwargs)
+
+    def claim(self, quote, page=2, source_id='s1'):
+        return [{'id': 'c1', 'text': 'Lo que la fuente aporta sobre el contador.',
+                 'references': [{'source_id': source_id, 'page': page, 'cited_text': quote}]}]
+
+    def test_a_passage_found_in_its_page_is_checked_and_one_invented_is_not(self):
+        checked = self.extract(self.claim(QUOTE))
+        self.assertEqual([row['claim_id'] for row in checked['passages_checked']], ['c1'])
+        self.assertEqual(checked['passages_unchecked'], [])
+        self.assertFalse(checked['semantic_assessment'])
+        self.assertIn('no dice que responda la pregunta', checked['must_do'])
+        invented = self.extract(self.claim('Una cita inventada que no aparece en ninguna página de este PDF.'))
+        self.assertEqual(invented['passages_checked'], [])
+        self.assertIn('no se encuentra literalmente', invented['passages_unchecked'][0]['why'])
+
+    def test_a_citation_of_another_source_or_without_a_page_is_never_counted_as_checked(self):
+        for claims in (self.claim(QUOTE, source_id='other'), self.claim(QUOTE, page=None),
+                       self.claim('tres palabras solas')):
+            answer = self.extract(claims)
+            self.assertEqual(answer['passages_checked'], [])
+            self.assertEqual(len(answer['passages_unchecked']), 1)
+
+    def test_only_the_first_questions_are_asked_when_a_limit_is_given(self):
+        answer = self.extract(self.claim(QUOTE), limit=2)
+        self.assertEqual(len(answer['questions_asked']), 2)
+        self.assertEqual(answer['source']['source_id'], 's1')
+        self.assertTrue(answer['applied'])
+
+    def test_an_ambiguous_source_is_refused_before_anything_is_asked(self):
+        from ez import knowledge
+        with patch('ez.local_pdf.select', return_value=(None, [{'source_id': 'a'}, {'source_id': 'b'}])), \
+                patch('ez.engine.Engine.execute', side_effect=AssertionError('nothing may be asked')):
+            with self.assertRaises(ContractError):
+                knowledge.extract(self.root, 'synthetic', None)
