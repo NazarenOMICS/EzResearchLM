@@ -1761,3 +1761,20 @@ Reemplazar un PDF en la copia cambió tres nombres de la instalación durante un
 restauraron y los 22 nombres vuelven a dar su hash, con la fecha de modificación como única diferencia. Está
 anotado en `docs/development.md`: una medición que necesita hacer fallar un hash borra el nombre y escribe un
 archivo nuevo, nunca escribe encima.
+
+## 2026-12-24 — El caché en disco, descartado con la medición, y la instalación revisada
+
+Medido sobre el corpus real: de los 0,628 s que cuesta leer las entregas, el estado de cada corrida son 0,436
+(69 %) y `answer.json` 0,174 (28 %, 7,01 MB). Lo único que se puede guardar sin tocar la verificación es
+`answer.json`, porque es una proyección del journal; el estado no, porque es lo que verifica el journal. Así
+que un caché en disco ahorraría 0,17 s de una consulta de 2,5 s, y lo que crece con cada fuente extraída es
+justamente la parte que no se puede saltear. **No se escribe ese caché**: la ganancia no está ahí. Queda
+anotado en el docstring de `delivery_split` para que nadie lo reintente, como con el índice de pasajes.
+
+Lo que queda para bajar de 2 s con la base completa es verificar el journal de otra manera, y eso es el
+control de integridad mismo, no una optimización: lo decide Naza.
+
+Barrido de integridad de la instalación, solo lectura, con un script que no usa `Store` ni `ez status` para no
+escribir nada: las 11 corridas tienen su cadena de journal entera, los 228 PDF coinciden con el hash que
+declaran y con el de sus manifiestos, y no falta ninguno. Seis corridas no tienen `state-snapshot.json`, que
+es lo ya sabido desde diciembre; no se les creó ninguno. Nada más quedó tocado por las pruebas de estos días.

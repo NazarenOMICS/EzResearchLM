@@ -35,6 +35,11 @@ def delivery_split(counts, runs_root, project, runs):
     `valid_answer` reads the state (the journal's snapshot, verified) and then answer.json. Only the second
     could be cached without touching the verification, so what a cache would save has to be measured before
     anyone writes one: the passage index was cached once on the same hunch and lost in the cold pass.
+
+    MEASURED AND DISCARDED (2026-12-24, real corpus, 707 claims): of the 0,628 s that reading the deliveries
+    costs, the state is 0,436 (69 %) and answer.json 0,174 (28 %, 7,01 MB). So an on-disk cache of what can be
+    cached saves 0,17 s of a 2,5 s query, and what grows with every extracted source is the other part, the
+    journal's own verification. Do not write that cache: the gain is not there.
     """
     from pathlib import Path
     from ez.state import Store, read_json
