@@ -12,6 +12,13 @@ La deduplicación es conservadora: solo une texto y `context` idénticos, conser
 y pasaje asociado. No unas sinónimos ni frases por contención. Con más de 8 afirmaciones el
 informe empieza por «Lo central»: las respaldadas por más fuentes.
 
+La respuesta de `ez status <corrida> --answer --json` ya trae armado lo que antes había que ir a buscar al
+informe. `by_question` da, por cada subpregunta, su estado y los marcadores que la responden, y cuántas
+afirmaciones quedaron retenidas en ella; `sources_answering` lista cada obra que la entrega cita, con su cita y
+cuántas afirmaciones la citan, que es lo que contesta «¿y tal artículo entró?»; `gaps` dice por qué una
+subpregunta quedó sin responder, y `corpus_exclusions` con `omitted_exclusion_ids`, qué quedó afuera del corpus.
+No vuelvas al informe ni lo busques con grep para eso: leerlo costó 24 llamadas después de una sola entrega.
+
 Una afirmación que sale de una lista trae `context`: los títulos y rótulos bajo los que estaba
 («Estudio A (Autor A, 2021) › Resultado observado»). Muéstralo con ella, porque sin ese contexto
 un valor aislado puede no indicar a qué estudio o condición corresponde.

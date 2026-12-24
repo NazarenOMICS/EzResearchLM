@@ -208,12 +208,53 @@ def select_answer_claim(answer, claim_id):
                        '--full conserva además todos los metadatos globales; no amplía la selección de afirmaciones.')
 
 
+def answer_by_question(claims, report):
+    """Each subquestion with the markers that answer it, its state and what was withheld from it.
+
+    After a delivery the agent went back to the report 24 times, in 12 reads and 12 searches, for the answer to
+    each subquestion, for what the corpus does not cover and for which works got in: 14,3 M of context resent to
+    add 110 kB of text (2026-12-24). The join was the missing part, not the data: the claims carry `scope_ids`
+    and `coverage` carries the questions, and nobody had put the two together.
+    """
+    rows = []
+    for scope in report.get('coverage', []):
+        inside = [c for c in claims if scope.get('scope_id') in (c.get('scope_ids') or [])]
+        held = [w for w in report.get('withheld_claims', []) if scope.get('scope_id') in (w.get('scope_ids') or [])]
+        rows.append({k: scope[k] for k in ('scope_id', 'question', 'status') if k in scope}
+                    | {'markers': [c['marker'] for c in inside], 'claims': len(inside),
+                       **({'withheld': len(held)} if held else {})})
+    return rows
+
+
+def sources_answering(claims):
+    """Every work the delivery cites, with its citation and how many claims cite it: «¿entró tal artículo?»."""
+    from .presenter import short_citation
+    counted = {}
+    for claim in claims:
+        for source_id in {(ref.get('source') or {}).get('source_id') or ref.get('source_id')
+                          for ref in claim.get('references', [])}:
+            if not source_id:
+                continue
+            entry = counted.setdefault(source_id, {'source_id': source_id, 'claims': 0})
+            entry['claims'] += 1
+            if 'citation' not in entry:
+                citation = short_citation(next((ref.get('source') or {} for ref in claim.get('references', [])
+                                                if ((ref.get('source') or {}).get('source_id')
+                                                    or ref.get('source_id')) == source_id), {}))
+                if citation:
+                    entry['citation'] = citation
+    return sorted(counted.values(), key=lambda row: (-row['claims'], row['source_id']))
+
+
 def answer_view(report, direct_total=None, claim_id=None):
     """Pure presentation shared by checked status and offline snapshot size measurements."""
     from .presenter import claim_citation
     from .deliver import verification_summary
     shown = dict(report, claims=[dict(c, citation=claim_citation(c), marker=f'[EZ:{c["id"]}]')
                                  for c in report.get('claims', [])])
+    if shown['claims'] or report.get('coverage'):
+        shown['by_question'] = answer_by_question(shown['claims'], report)
+        shown['sources_answering'] = sources_answering(shown['claims'])
     summary = verification_summary(report, direct_total)
     if claim_id is not None or summary['withheld'] or summary['not_audited']:
         shown['verification'] = summary
@@ -1010,10 +1051,17 @@ def spawn_worker(root, argv):
 
 
 def in_background(root, argv, args):
-    """Run a long command in a worker; answer as the command would if it ends soon, else say it keeps running."""
+    """Run a long command in a worker; answer as the command would if it ends soon, else say it keeps running.
+
+    Answering «sigue corriendo» costs the caller a second call, and 20 of the 34 `ez continue` of a measured run
+    came back that way: 10,39 M of context resent for nothing (2026-12-24). With `--seconds` the call waits here
+    instead, so a stage costs one call. The worker is detached, so a caller whose own timeout is shorter loses
+    only its wait, never the stage.
+    """
     import time
     process, log = spawn_worker(root, argv)
-    deadline = time.monotonic() + FOREGROUND_SECONDS
+    wait_seconds = getattr(args, 'seconds', None)
+    deadline = time.monotonic() + (FOREGROUND_SECONDS if wait_seconds is None else max(wait_seconds, 0))
     while process.poll() is None and time.monotonic() < deadline:
         time.sleep(0.2)
     if process.poll() is not None:
@@ -1022,7 +1070,9 @@ def in_background(root, argv, args):
     target = f'--project {args.project}' if args.command == 'ask' else Path(args.run).name
     emit({'kind': 'background', 'command': args.command, 'running': True, 'pid': process.pid, 'log': str(log),
           'next_action': f'EZ sigue trabajando en un proceso propio, que no depende de esta terminal. Espera con ez wait {target} '
-                         '--seconds 570, o 290 si tu herramienta no espera más de 300 s, porque cada comprobación '
+                         '--seconds 570, o 290 si tu herramienta no espera más de 300 s, y en la próxima llamada a este mismo '
+                         'comando pásale --seconds con esa misma espera, para que la etapa te cueste una llamada y no dos, '
+                         'porque cada comprobación '
                          'reenvía tu contexto entero y es lo que más cuesta de una corrida; no cierres tu turno, no relances el '
                          'comando y no consultes NotebookLM por otra vía. Si tu herramienta lanza subagentes, delegá esta espera '
                          'a uno barato que solo repita ese ez wait y te devuelva su phase, signals y next_action tal cual, sin '
@@ -1053,6 +1103,9 @@ def main(argv=None):
     p.add_argument('--screening', type=Path, help='Decisiones del anfitrión sobre los candidatos de screening-request.json.')
     p.add_argument('--check', action='store_true', help='Validar la propuesta o la revisión sin modificar la corrida ni consultar servicios.')
     p.add_argument('--skip-missing', action='store_true', help='Seguir sin los PDFs que no se pudieron descargar.')
+    p.add_argument('--seconds', type=int, default=None, metavar='SEGUNDOS',
+                   help='Esperar hasta tantos segundos a que la etapa termine antes de responder, en vez de '
+                        'responder «sigue corriendo» y obligar a un ez wait (570 si tu herramienta lo permite).')
     p.add_argument('--verify', nargs='?', const='', metavar='IDS', help='Verificar afirmaciones de la entrega directa: '
                    'sin IDS, las 10 respaldadas por más fuentes, que es una selección parcial; o IDs de '
                    'afirmación o de pregunta del plan (qa2), separados por comas.')
@@ -1070,6 +1123,8 @@ def main(argv=None):
     p.add_argument('--uncertain', action='append', metavar='"IDS: RAZÓN"'); p.add_argument('--exclude-rest', metavar='RAZÓN')
     p.add_argument('--key', metavar='IDS', help='Incluidos centrales para responder, separados por comas.')
     p.add_argument('--check', action='store_true', help='Validar sin modificar la corrida.')
+    p.add_argument('--seconds', type=int, default=None, metavar='SEGUNDOS',
+                   help='Esperar hasta tantos segundos a que el cribado termine antes de responder.')
     p = sub.add_parser('status', help='Ver el avance y el siguiente paso.'); p.add_argument('run'); p.add_argument('--answer', action='store_true')
     p.add_argument('--claim', help='Con --answer, una afirmación entregable con todas sus referencias y verificación.')
     p = sub.add_parser('wait', help='Esperar a que la corrida se pause o termine (hasta --seconds).'); p.add_argument('run', nargs='?')
@@ -1078,6 +1133,8 @@ def main(argv=None):
     p = sub.add_parser('ask', help='Pregunta de seguimiento respondida solo con los PDFs ya verificados del proyecto.')
     p.add_argument('question'); p.add_argument('--project', default='general')
     p.add_argument('--notebook', action='store_true', help='Preguntar a NotebookLM sin consultar antes la base local.')
+    p.add_argument('--seconds', type=int, default=None, metavar='SEGUNDOS',
+                   help='Esperar hasta tantos segundos a que la respuesta llegue antes de responder.')
     p = sub.add_parser('pdf', help='Leer páginas de un único PDF existente del proyecto, sin NotebookLM.')
     p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--source')
     p.add_argument('--pages'); p.add_argument('--offset', type=int, default=0); p.add_argument('--max-chars', type=int, default=8000)

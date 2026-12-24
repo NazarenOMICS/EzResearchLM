@@ -243,3 +243,90 @@ class ProjectsDirTests(unittest.TestCase):
             before = sorted(p.name for p in root.parent.iterdir())
             prepare(root, check=True)
             self.assertEqual(sorted(p.name for p in root.parent.iterdir()), before)
+
+
+class ContinueCanWaitForTheStageTests(unittest.TestCase):
+    """Answering «sigue corriendo» costs the caller a second call, and 20 of 34 `ez continue` of a measured run
+    came back that way: 10,39 M of context resent for nothing (2026-12-24)."""
+
+    class Worker:
+        """A stage that ends after `ends_after` polls, as a detached worker would."""
+
+        def __init__(self, ends_after):
+            self.polls, self.ends_after, self.returncode, self.pid = 0, ends_after, 0, 4321
+
+        def poll(self):
+            self.polls += 1
+            return 0 if self.polls >= self.ends_after else None
+
+    def run_in_background(self, seconds, ends_after):
+        from types import SimpleNamespace
+        from ez import cli
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        log = Path(temp.name) / 'log.txt'
+        log.write_text('{"kind": "continue", "phase": "done"}\n', encoding='utf-8')
+        worker = self.Worker(ends_after)
+        output = StringIO()
+        with patch.object(cli, 'spawn_worker', return_value=(worker, log)), redirect_stdout(output):
+            code = cli.in_background(Path(temp.name), ['continue', 'run'],
+                                     SimpleNamespace(command='continue', run='run', project='general',
+                                                     seconds=seconds, json=True))
+        return code, output.getvalue(), worker
+
+    def test_it_waits_and_answers_as_the_command_would_when_the_stage_ends(self):
+        code, printed, _ = self.run_in_background(570, ends_after=3)
+        self.assertEqual(code, 0)
+        self.assertIn('"phase": "done"', printed)
+        self.assertNotIn('background', printed)
+
+    def test_seconds_zero_launches_and_answers_at_once(self):
+        code, printed, worker = self.run_in_background(0, ends_after=10 ** 6)
+        self.assertEqual((code, worker.polls), (0, 2))  # the loop's check and the one after it
+        self.assertTrue(json.loads(printed)['running'])
+        self.assertIn('--seconds', json.loads(printed)['next_action'])
+
+    def test_without_seconds_the_wait_of_before_is_kept(self):
+        from ez.cli import FOREGROUND_SECONDS
+        self.assertEqual(FOREGROUND_SECONDS, 25)
+
+
+class TheDeliveryAnswersWhatTheReportWasRereadForTests(unittest.TestCase):
+    """After a delivery the agent went back to the report 24 times, in 12 reads and 12 searches, for the answer
+    to each subquestion, for what is not covered and for which works got in: 14,3 M of context resent to add
+    110 kB of text (2026-12-24)."""
+
+    report = {'schema_version': '2.1', 'answer': {'status': 'complete', 'scope_ids': ['s1']},
+              'coverage': [{'scope_id': 's1', 'question': '¿Qué condiciones se probaron?', 'status': 'sufficient'},
+                           {'scope_id': 's2', 'question': '¿Qué pasa en otro sistema?', 'status': 'insufficient'}],
+              'claims': [{'id': 'qa1-1', 'text': 'Una afirmación.', 'scope_ids': ['s1'],
+                          'references': [{'source_id': 'src-a', 'page': 3,
+                                          'source': {'source_id': 'src-a', 'authors': ['Wu, L.'], 'year': 2022,
+                                                     'title': 'Un trabajo'}},
+                                         {'source_id': 'src-a', 'page': 4, 'source': {'source_id': 'src-a'}}]},
+                         {'id': 'qa1-2', 'text': 'Otra afirmación.', 'scope_ids': ['s1'],
+                          'references': [{'source_id': 'src-b', 'page': 1, 'source': {'source_id': 'src-b'}}]}],
+              'withheld_claims': [{'id': 'qa2-1', 'scope_ids': ['s2'], 'reason': 'verdict_unsupported'}]}
+
+    def test_each_subquestion_carries_the_markers_that_answer_it(self):
+        from ez.cli import answer_view
+        shown = answer_view(deepcopy(self.report))
+        first, second = shown['by_question']
+        self.assertEqual((first['question'], first['status'], first['claims']),
+                         ('¿Qué condiciones se probaron?', 'sufficient', 2))
+        self.assertEqual(first['markers'], ['[EZ:qa1-1]', '[EZ:qa1-2]'])
+        self.assertNotIn('withheld', first)
+        self.assertEqual((second['claims'], second['markers'], second['withheld']), (0, [], 1))
+
+    def test_every_work_the_delivery_cites_is_listed_with_its_citation(self):
+        from ez.cli import answer_view
+        shown = answer_view(deepcopy(self.report))
+        self.assertEqual([row['source_id'] for row in shown['sources_answering']], ['src-a', 'src-b'])
+        self.assertEqual(shown['sources_answering'][0]['claims'], 1)  # one claim cites it, on two pages
+        self.assertIn('Wu', shown['sources_answering'][0]['citation'])
+
+    def test_an_answer_with_no_claims_still_says_what_each_question_is_waiting_for(self):
+        from ez.cli import answer_view
+        shown = answer_view(dict(deepcopy(self.report), claims=[]))
+        self.assertEqual([row['claims'] for row in shown['by_question']], [0, 0])
+        self.assertEqual(shown['sources_answering'], [])
