@@ -1838,3 +1838,15 @@ Ahora `history` acepta una lista de problemas, `run_row` anota ahí por qué dej
 cacheada para que una segunda lectura de la historia también lo reporte. `ez recall` y `ez knowledge` lo
 pasan a `integrity_issues`, y el aviso de recall ahora dice que lo omitido no está en lo recuperado y no se
 tome como ausencia. Una corrida que todavía se está planificando no tiene estado y no genera aviso.
+
+## 2026-12-24 — Análisis del recorrido del tesista (sin construir nada)
+
+`docs/evaluation/experiencia-del-tesista-2026-12-24.md`: las ocho etapas del camino de un usuario
+nuevo, con lo medido y lo que es juicio. Lo que frena primero no es ninguna pantalla: hace falta un
+agente anfitrión ya instalado, la instalación son cinco líneas con una trampa ya documentada, la
+sesión de NotebookLM vence dentro del día y hoy mismo frenó una medición, la persona no ve nada
+durante los cinco a diez minutos de espera, y el costo (56,68 USD una corrida completa, 4,65 por
+turno) no se nombra en ningún momento del recorrido aunque lo paga la cuenta del usuario. Hay además
+una inconsistencia real entre `SETUP.md` y `docs/ez-user-guide.md` sobre dónde quedan los proyectos.
+Seis propuestas en orden, la primera decir el costo junto a la estimación de tiempo que el plan ya
+muestra. Nada de esto toca el techo de confiabilidad, que manda sobre lo demás.
