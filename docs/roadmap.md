@@ -1694,3 +1694,20 @@ La medición también mostró el hueco de la marca: `from_extraction` salía de 
 nuevo, así que las seis corridas del piloto no lo traían y `claims_from_extraction` daba 0 de 707 sobre datos
 reales. Ahora la marca lee también la pregunta con que `ez curate --run` abre la corrida, que la escribe el
 código y no una persona.
+
+## 2026-12-24 — Dónde se iba la etapa de afirmaciones, medido sobre el corpus real
+
+Con las 707 afirmaciones de la copia del piloto, la etapa de afirmaciones hace **1.777 comprobaciones de
+identidad sobre 30 archivos**, a unos 0,48 ms cada una, y eso son unos 0,85 s de la etapa (algo inflados por el
+propio contador). No es el hasheo: `library.digest` memoriza por proceso con clave de ruta, tamaño y fecha, así
+que en una consulta cada archivo se lee una sola vez; las 30 comprobaciones distintas cuestan 0,40 s la primera
+vez y 0,016 s después. Lo que se repite son llamadas al sistema de archivos, que en Windows no son baratas.
+
+De eso, la mitad era un `stat` de más: `locate_pdf` preguntaba `is_file()` y enseguida `digest`, que vuelve a
+hacer `stat` y lee el archivo, así que la primera pregunta no decidía nada. Se sacó, y el control queda igual:
+cada consulta sigue hasheando cada PDF, un directorio o un archivo ausente siguen sin pasar, y la
+comprobación **no** se cachea entre consultas. Lo medido en el contenedor no sirve para esto (1.777 llamadas
+son 0,009 s en Linux), así que la ganancia hay que verla en Naza-PC.
+
+Lo que queda de ese costo es el `stat` que hace `digest` en cada cita, que es el que detecta un archivo
+reemplazado y no se toca sin decisión de la persona.

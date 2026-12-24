@@ -389,3 +389,24 @@ class LocateGradesWithoutLooseningTheGateTests(unittest.TestCase):
         for changed in (quote.replace('-2', '2'), quote.replace('+3', '+4'), quote.replace('fixture.', 'fixture!'),
                         quote.lower()):
             self.assertIn(local_pdf.locate(changed, pages, 1)['level'], ('words_only', None), changed)
+
+
+class FindingThePdfCostsOneStatAndNotTwoTests(unittest.TestCase):
+    """Reading the 707 claims of the real corpus made 1.777 identity checks over 30 files, about 0,48 ms each
+    on Windows, and half of that was a stat that `digest` makes again. The check itself is not cached away."""
+
+    def test_a_directory_or_a_missing_file_is_still_not_taken_for_the_pdf(self):
+        import tempfile
+        from hashlib import sha256
+        from pathlib import Path
+        from ez.library import locate_pdf
+        with tempfile.TemporaryDirectory() as temp:
+            pdf = Path(temp) / 'x.pdf'
+            pdf.write_bytes(b'%PDF-1.4 synthetic\n')
+            digest = sha256(pdf.read_bytes()).hexdigest()
+            self.assertEqual(locate_pdf({'content_sha256': digest, 'pdf_path': str(pdf)}), pdf)
+            # Each case gets a hash of its own: a hash already resolved is remembered on purpose.
+            self.assertIsNone(locate_pdf({'content_sha256': 'ab' * 32, 'pdf_path': str(Path(temp) / 'none.pdf')}))
+            self.assertIsNone(locate_pdf({'content_sha256': 'cd' * 32, 'pdf_path': temp}))
+            pdf.write_bytes(b'%PDF-1.4 another file with the same name\n')
+            self.assertIsNone(locate_pdf({'content_sha256': 'ef' * 32, 'pdf_path': str(pdf)}))
