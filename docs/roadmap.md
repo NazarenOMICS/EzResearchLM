@@ -1420,6 +1420,10 @@ y `local-<24 hex>`. Cualquier otra cosa cuenta como malformada, y un marcador qu
 del operador: los del estudiante son del guion, no de EZ. La salida sigue sin guardar texto de
 afirmaciones, solo conteos y los identificadores malformados.
 
-Falta la otra mitad de la meta: que cada marcador bien formado nombre una afirmación que existe y cuyo
-pasaje esté en la página que dice. Eso ya lo comprueba `ez draft --check` y hay que engancharlo al final
-de cada corrida del arnés.
+La otra mitad de la meta queda cubierta con `--project`: al terminar la corrida, el arnés comprueba que
+cada marcador que el operador escribió nombre algo que existe. Las afirmaciones salen del mismo camino
+verificado que usa `recall`, que descarta una afirmación cuyos PDFs ya no comprueban, y las páginas de los
+PDFs del propio proyecto. Lo que no nombra nada va a `sin_respaldo` por su identificador. Las propuestas
+`local-…` no se comprueban ahí, porque viven en el registro de propuestas del proyecto, y eso queda dicho
+en la salida. Si la comprobación falla por cualquier motivo, se guarda el error y no se pierde el
+transcript, que ya costó dinero.

@@ -131,6 +131,20 @@ class CallsAreRecordedTests(unittest.TestCase):
         self.assertEqual(summary['marcadores']['por_forma'], {'claim': 1, 'malformado': 1})
         self.assertEqual(summary['marcadores']['malformados'], [{'turno': 2, 'marcador': 'pdf-...'}])
 
+    def test_a_well_formed_marker_that_names_no_claim_is_reported_without_a_passage(self):
+        from unittest.mock import patch
+        from scripts.simulate_user import resolve_markers
+        rows = [{'key': 'r1/qa1-1', 'run_id': 'r1', 'claim_id': 'qa1-1'}]
+        chunk = {'marker': '[EZ:pdf-' + 'ab' * 6 + '-p1]', 'text': 'un pasaje que no debe salir'}
+        with patch('ez.vault.records', return_value=rows), patch('ez.vault.pdf_chunks', return_value=[chunk]), \
+                patch('ez.library.project_sources', return_value=[]):
+            value = resolve_markers(Path('runs'), 'p',
+                                    ['Cita buena [EZ:r1/qa1-1], página buena [EZ:pdf-' + 'ab' * 6 + '-p1], '
+                                     'inventada [EZ:r9/qa9-9] y una propuesta [EZ:local-' + 'ab' * 12 + '].'])
+        self.assertEqual(value['comprobados'], 4)
+        self.assertEqual(value['sin_respaldo'], ['r9/qa9-9'])
+        self.assertNotIn('no debe salir', json.dumps(value, ensure_ascii=False))
+
     def test_a_stream_without_a_result_is_reported_as_an_error(self):
         class Done:
             stdout, stderr, returncode = '{"type": "system"}\n', 'se cortó', 1

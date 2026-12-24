@@ -143,6 +143,29 @@ def claude_turn(binary, message, *, cwd, session, extra, timeout):
                                                          'cache_read_input_tokens', 'output_tokens')}}
 
 
+def resolve_markers(runs_root, project, texts):
+    """Whether each marker the operator wrote names something that exists, and whose evidence still checks out.
+
+    A well formed marker can still name no claim, and that is a false citation with the look of a citation.
+    The claims come from the same verified path recall uses, which drops a claim whose PDFs no longer check,
+    and the page markers from the project's own PDFs. Counts and identifiers only, never a passage.
+    """
+    from ez.vault import pdf_chunks, records
+    from ez.library import project_sources
+    claims = {row['key'] for row in records(runs_root, project)}
+    claims |= {row['claim_id'] for row in records(runs_root, project)}
+    pages = {chunk['marker'][4:-1] for chunk in pdf_chunks(runs_root, project, project_sources(runs_root, project))}
+    names, missing = set(), []
+    for text in texts:
+        for marker in sorted(set(MARKER.findall(text or ''))):
+            names |= {m.strip() for m in marker[4:-1].split(',') if m.strip()}
+    for name in sorted(names):
+        if name not in claims and name not in pages and not name.startswith('local-'):
+            missing.append(name)
+    return {'comprobados': len(names), 'sin_respaldo': missing,
+            'nota': 'local-… no se comprueba aquí: vive en el registro de propuestas del proyecto.'}
+
+
 def summarize(rows, reason):
     summary = {'ended': reason, 'turns': len(rows), 'seconds': {}, 'cost_usd': {}, 'tokens': {},
                'ez_markers': 0, 'marcadores': {'por_forma': {}, 'malformados': []}, 'errors': [],
@@ -217,6 +240,13 @@ def simulate(args, turn=claude_turn):
             side = 'operator' if side == 'student' else 'student'
     summary = summarize(rows, reason)
     summary.update(question=args.question, sessions=sessions)
+    if getattr(args, 'project', None):
+        try:
+            from ez.paths import data_root
+            summary['marcadores']['respaldo'] = resolve_markers(
+                getattr(args, 'runs_root', None) or data_root(), args.project, [row['text'] for row in rows if row['side'] == 'operator'])
+        except Exception as exc:  # the measurement must never lose a transcript that already cost money
+            summary['marcadores']['respaldo'] = {'error': f'{type(exc).__name__}: {exc}'}
     (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding='utf-8')
     return summary
 
@@ -232,6 +262,8 @@ def main(argv=None):
     parser.add_argument('--permission-mode', default='dontAsk')
     parser.add_argument('--allowed-tools', default='Bash,Read,Grep,Glob',
                         help='Tools the operator may use without asking (with --permission-mode dontAsk).')
+    parser.add_argument('--project', help='Proyecto de EZ, para comprobar que cada marcador nombre algo que existe.')
+    parser.add_argument('--runs-root', type=Path, help='Raíz de corridas, si no es la de la instalación.')
     parser.add_argument('--model', help='Model of the student.')
     parser.add_argument('--operator-model', help='Model of the operator.')
     parser.add_argument('--claude-bin', help='Claude Code executable (default: claude on PATH).')
