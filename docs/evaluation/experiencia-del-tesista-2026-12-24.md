@@ -22,6 +22,14 @@ porque baja Chromium, unos 200 MB. Hay un error ya observado y anotado en el pro
 Que el documento tenga que advertirlo es la señal de que el paso es frágil. Juicio: todo esto
 debería ser un solo comando que verifique dónde está parado.
 
+**2 bis. Encontrar `ez`.** Comprobado en Naza-PC el 24 de diciembre, a partir de que el propio Naza no pudo
+correrlo: la instalación está bien y `~/.ezresearch/install.json` apunta a la ruta correcta, pero la carpeta
+del entorno no está en el PATH de Windows, así que una terminal nueva no encuentra `ez` por su nombre y
+responde que no existe. Funciona con la ruta completa, en PowerShell con `&` adelante. Le va a pasar a
+cualquiera que abra una terminal, y lo agrava que los mensajes de EZ dicen «corre `ez setup --login`» con el
+nombre pelado. Dos salidas posibles: que esos mensajes muestren la ruta completa de la instalación, o que la
+instalación agregue esa carpeta al PATH. No se cambió nada todavía.
+
 **3. Conectar NotebookLM.** El tesista entra con su cuenta de Google en una ventana que abre
 `ez setup --login`. El paso funciona y EZ nunca ve la contraseña. El problema no es entrar, es que
 la sesión vence dentro del día. EZ la renueva solo mientras el perfil de Google siga válido, y
