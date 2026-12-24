@@ -69,3 +69,33 @@ class VaultTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ARunLeftOutByIntegrityIsReportedTests(VaultTests):
+    """Leaving a run out is right; leaving it out in silence is not. With an altered journal a `recall` served
+    nothing from that run and said the corpus barely touched the subject, which is how an omission gets told
+    as an absence (2026-12-24)."""
+
+    def test_an_altered_journal_is_named_in_integrity_issues_and_in_the_next_action(self):
+        from ez import context
+        journal = Path(self.case.folder) / 'events.jsonl'
+        journal.write_bytes(journal.read_bytes().replace(b'resultado experimental', b'resultado experimentaL', 1))
+        (Path(self.case.folder) / 'state-snapshot.json').unlink(missing_ok=True)
+        context._ROWS.clear()
+        code, value = self.cli('recall', '¿Qué resultado experimental describe la fuente?', '--project', 'general')
+        self.assertEqual((code, value['hits']), (0, []))
+        [issue] = value['integrity_issues']
+        self.assertEqual(issue['run_path'], str(Path(self.case.folder).resolve()))
+        self.assertIn('journal_unreadable', issue['problem'])
+        self.assertIn('no lo tomes como ausencia', value['next_action'])
+
+    def test_the_same_run_is_reported_again_on_a_second_read_of_the_history(self):
+        from ez import context
+        journal = Path(self.case.folder) / 'events.jsonl'
+        journal.write_bytes(journal.read_bytes().replace(b'resultado experimental', b'resultado experimentaL', 1))
+        (Path(self.case.folder) / 'state-snapshot.json').unlink(missing_ok=True)
+        context._ROWS.clear()
+        self.cli('recall', 'cualquier cosa', '--project', 'general')  # fills the per-process cache
+        code, value = self.cli('recall', '¿Qué resultado experimental describe la fuente?', '--project', 'general')
+        self.assertEqual(code, 0)
+        self.assertIn('journal_unreadable', value['integrity_issues'][0]['problem'])

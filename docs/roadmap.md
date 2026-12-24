@@ -1824,3 +1824,17 @@ no coincide con lo que el journal reconstruyó levanta `ContractError`. Las corr
 Falta medirlo sobre datos reales, que es lo que Naza necesita para decidir: el ahorro solo aparece en las
 corridas nuevas, así que hay que volver a extraer una fuente en una copia y comparar su journal contra los
 7,16 MB de la del piloto.
+
+## 2026-12-24 — Una corrida omitida por integridad se nombra, no se calla
+
+Medido en Naza-PC sobre una copia: con un byte cambiado en el journal de una corrida, `ez recall` dejaba de
+servir sus 77 afirmaciones (que es lo que tiene que pasar) pero `integrity_issues` quedaba vacío y el
+`next_action` decía que el corpus rozaba el tema, o sea que una omisión podía contarse como ausencia. Venía
+de antes de esta rama: `context.run_row` devolvía `None` tanto para la corrida de otro proyecto como para la
+que no verifica.
+
+Ahora `history` acepta una lista de problemas, `run_row` anota ahí por qué dejó una corrida afuera
+(`journal_unreadable` o `journal_out_of_step`, con la ruta de la corrida), y lo guarda junto a la fila
+cacheada para que una segunda lectura de la historia también lo reporte. `ez recall` y `ez knowledge` lo
+pasan a `integrity_issues`, y el aviso de recall ahora dice que lo omitido no está en lo recuperado y no se
+tome como ausencia. Una corrida que todavía se está planificando no tiene estado y no genera aviso.

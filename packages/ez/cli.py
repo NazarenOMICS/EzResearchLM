@@ -782,7 +782,9 @@ def recall_command(root, args):
                  'si hay una fuente que leer, léela con ez pdf --terms "<los términos de la pregunta en el idioma '
                  'del artículo, separados por comas>", que ahí sí ordena mejor las páginas.')
     if result.get('integrity_issues'):
-        hint = 'Hay PDFs ausentes o cambiados: se omitió su evidencia. Revisa integrity_issues antes de usar el corpus. ' + hint
+        hint = ('Hay evidencia omitida por integridad (PDFs ausentes o cambiados, o una corrida cuyo journal no '
+                'verifica): lo omitido NO está en lo recuperado, así que no lo tomes como ausencia. Revisa '
+                'integrity_issues antes de usar el corpus. ') + hint
     emit(dict(result, kind='recall', project=args.project, **({'must_do': must_do} if must_do else {}),
               next_action=hint), args.json)
     return 0

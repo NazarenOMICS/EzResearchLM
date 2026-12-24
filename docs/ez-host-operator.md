@@ -181,7 +181,10 @@ Nunca respondas con tu memoria como si fuera evidencia:
       el hash del PDF; un PDF ausente o cambiado queda señalado en `integrity_issues`. En un recall esa lista
       dice qué falló entre lo que se sirvió: las afirmaciones se comprueban en orden de puntaje y la que falla
       se descarta y deja entrar a la siguiente, así que nada se sirve sin comprobar, pero la lista no recorre
-      toda la base; para eso está `ez knowledge`, que comprueba cada afirmación.
+      toda la base; para eso está `ez knowledge`, que comprueba cada afirmación. La lista también nombra la
+      corrida entera que quedó afuera porque su journal no verifica (`journal_unreadable`,
+      `journal_out_of_step`, con `run_path`): sus afirmaciones no están en lo recuperado, así que lo que falte
+      no es ausencia del corpus y no lo digas como tal.
    5. `named_works_absent` se limita a un DOI que no coincide exactamente con ninguna fuente del
       proyecto. Un nombre de autor y año que no se resuelve de forma inequívoca aparece en
       `named_works_unresolved` («en 2019» o «hasta 2018» no cuentan como trabajos): no lo presentes

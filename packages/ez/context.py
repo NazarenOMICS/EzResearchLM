@@ -19,8 +19,14 @@ def stamp(path):
         return None
 
 
-def run_row(path, project):
+def run_row(path, project, issues=None):
     """The history row of one run, or None when it is another project's, unreadable or out of step.
+
+    A run whose journal does not verify is left out, which is what has to happen, but leaving it out in
+    silence told the caller the same thing as a project that never had that run: a `recall` over an altered
+    journal served nothing from it and said the corpus barely touched the subject (2026-12-24). So the reason
+    is appended to `issues` when the caller passes a list, and it is kept with the cached row so that a second
+    read of the history reports it too.
 
     Replaying a journal is the expensive part, and a journal reached 95 MB in a live run, so the contract
     is read first and a run of another project costs nothing. Both reads are kept per process, keyed by the
@@ -39,10 +45,17 @@ def run_row(path, project):
     journal_key = stamp(path.parent / 'events.jsonl')
     cached = _ROWS.get(str(path))
     if cached and cached[0] == (contract_key[1], journal_key):
+        if issues is not None and cached[2]:
+            issues.append(dict(cached[2]))
         return cached[1]
-    row = None
+    row, problem = None, None
     try:
         state = Store(path.parent).state()
+        if state and digest(contract) != state.get('contract_hash'):
+            # A run still being planned has no state at all; one whose state answers another contract is a
+            # run that cannot be served, and saying so is the point.
+            problem = {'run_path': str(path.parent.resolve()),
+                       'problem': 'journal_out_of_step: el estado no corresponde al contrato de la corrida.'}
         if state and digest(contract) == state.get('contract_hash'):
             row = {'run_id': state['run_id'], 'question': contract['question']['original'],
                    # ez ask marks its runs; earlier ones are known by the stop rule it always wrote.
@@ -50,15 +63,18 @@ def run_row(path, project):
                        'stop_rule') == 'Pregunta de seguimiento respondida solo con la biblioteca del proyecto.',
                    'saved_answer_status': state['answer']['status'], 'updated_at': state['updated_at'],
                    'path': str(path.parent.resolve()), 'evidence_must_be_rechecked': True}
-    except (OSError, ValueError, KeyError):
-        row = None
-    _ROWS[str(path)] = ((contract_key[1], journal_key), row)
+    except (OSError, ValueError, KeyError) as exc:
+        row, problem = None, {'run_path': str(path.parent.resolve()),
+                              'problem': f'journal_unreadable: {exc or type(exc).__name__}'}
+    _ROWS[str(path)] = ((contract_key[1], journal_key), row, problem)
+    if issues is not None and problem:
+        issues.append(dict(problem))
     return row
 
 
-def history(root, project, limit=20):
+def history(root, project, limit=20, issues=None):
     rows = [row for path in sorted(Path(root).glob('ez-*/research-contract.json'))
-            if (row := run_row(path, project)) is not None]
+            if (row := run_row(path, project, issues)) is not None]
     return sorted(rows, key=lambda r: r['updated_at'], reverse=True)[:limit]
 
 
