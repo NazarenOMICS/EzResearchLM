@@ -117,13 +117,17 @@ EXTRACTION_QUESTIONS = (
 )
 
 
-def extraction_plan(runs_root, project, selector=None):
+def extraction_plan(runs_root, project, selector=None, thin=None):
     """What would be asked of NotebookLM, per source, without asking anything.
 
     Nothing here spends a minute or a token: it exists so the questions can be read and corrected before
     any extraction runs, and so the person decides. The gate for what the answers leave behind is the same
     literal check as a local proposal: a claim whose passage is not found in its page does not enter the
     base as knowledge.
+
+    «Extracted» only means that a source left at least one claim of some earlier research, which is a low
+    bar: in the real corpus 29 of 30 sources cleared it and the plan listed one (2026-12-24). `thin` also
+    lists the sources with that many claims or fewer, so a plan can be made over the thinnest of them.
     """
     from .cli import context_path
     from .state import read_json
@@ -136,12 +140,15 @@ def extraction_plan(runs_root, project, selector=None):
         context = read_json(path)
         subject = (context.get('goal') or context.get('discipline') or '').strip() or None
     holes = [row for row in survey_now['sources']
-             if (selector in (None, row['source_id'])) and not row['extracted']]
+             if (selector in (None, row['source_id']))
+             and (not row['extracted'] or (thin is not None and row['claims'] <= thin))]
     questions = [{'id': name, 'text': text.format(subject=subject)} for name, text in EXTRACTION_QUESTIONS
                  if subject or '{subject}' not in text]
     return {'kind': 'extraction_plan', 'project': project, 'subject': subject,
             'subject_missing': subject is None,
-            'sources_to_extract': [{'source_id': row['source_id'], 'citation': row['citation']} for row in holes],
+            'sources_to_extract': [{'source_id': row['source_id'], 'citation': row['citation'],
+                                    'claims': row['claims']} for row in holes],
+            'thin_at_most': thin,
             'questions': questions,
             'estimate': {'sources': len(holes), 'questions_per_source': len(questions),
                          'notebook_questions': len(holes) * len(questions),
@@ -152,10 +159,14 @@ def extraction_plan(runs_root, project, selector=None):
                         'estimado, y no lo ejecutes sin su visto bueno: ejecutarlo es ez curate --run, una fuente '
                         'por vez. Lo que las respuestas dejen solo cuenta como conocimiento comprobado si su '
                         'pasaje se encuentra literalmente en la página que dice; lo demás queda sin cotejar y se '
-                        'dice como lo que es.'),
+                        'dice como lo que es. Que una fuente figure extraída solo significa que dejó al menos una '
+                        'afirmación en alguna investigación anterior, no que se le haya preguntado todo esto.'),
             'next_action': ('Revisa las preguntas con la persona: son las que se harán una vez por fuente. Las '
-                            f'fuentes sin conocimiento extraído son {len(holes)} de '
-                            f"{survey_now['totals']['sources']}."
+                            f'fuentes a extraer son {len(holes)} de '
+                            f"{survey_now['totals']['sources']}"
+                            + (f', contando las que tienen {thin} afirmaciones o menos.' if thin is not None else
+                               ', contando solo las que no dejaron ninguna afirmación; con --thin N entran también '
+                               'las que dejaron pocas, que es lo que conviene para una muestra.')
                             + ('' if subject else ' El proyecto no tiene tema declarado en su contexto, así que la '
                                'pregunta por el tema no se hace: no se le pregunta a NotebookLM por el nombre '
                                'interno del proyecto. Pregúntale a la persona de qué trata y guárdalo con '

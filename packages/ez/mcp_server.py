@@ -187,12 +187,14 @@ def ez_knowledge(project: str, limit: int = 20):
     return ez('knowledge', '--project', project, '--limit', limit, seconds=300)
 
 
-def ez_curate(project: str, source: str | None = None, run: bool = False, limit: int | None = None):
+def ez_curate(project: str, source: str | None = None, run: bool = False, limit: int | None = None,
+              thin: int | None = None):
     """Extracción por fuente. Por defecto arma el plan: qué se le preguntaría a NotebookLM, sin preguntar nada.
     run=True extrae UNA fuente (source obligatorio en la práctica): le pregunta a NotebookLM, como un minuto por
     pregunta, y coteja cada pasaje citado contra la página del PDF; necesita el visto bueno de la persona."""
     return ez('curate', '--project', project, *(['--source', source] if source else []),
               *(['--run'] if run else ['--plan']), *(['--limit', limit] if limit else []),
+              *(['--thin', thin] if thin is not None and not run else []),
               seconds=900 if run else 300)
 
 

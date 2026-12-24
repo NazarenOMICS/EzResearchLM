@@ -149,7 +149,7 @@ class AskConsultsTheLocalBaseFirstTests(unittest.TestCase):
 
 class ExtractionPlanTests(unittest.TestCase):
     """The plan exists so the questions can be read and corrected before any extraction spends a minute."""
-    def plan(self, sources, claims, selector=None, context=None):
+    def plan(self, sources, claims, selector=None, context=None, thin=None):
         runs = [{'run_id': 'r1', 'path': 'x', 'question': 'Una pregunta', 'updated_at': '2026-12-01T00:00:00Z',
                  'follow_up': False}]
         from ez.knowledge import extraction_plan
@@ -161,8 +161,8 @@ class ExtractionPlanTests(unittest.TestCase):
                 path.return_value = Path('existe.json')
                 with patch('pathlib.Path.exists', return_value=True), \
                         patch('ez.state.read_json', return_value=context):
-                    return extraction_plan(Path('runs'), 'p', selector)
-            return extraction_plan(Path('runs'), 'p', selector)
+                    return extraction_plan(Path('runs'), 'p', selector, thin)
+            return extraction_plan(Path('runs'), 'p', selector, thin)
 
     def test_only_the_sources_without_knowledge_are_planned_and_nothing_is_asked(self):
         value = self.plan([source('s1'), source('s2'), source('s3')], [claim('c1', 'Algo medido.')])
@@ -184,6 +184,24 @@ class ExtractionPlanTests(unittest.TestCase):
                          ['objetivo', 'material', 'resultado', 'metodo', 'limites', 'tema'])
         self.assertIn('sobre la resistencia a etambutol', with_goal['questions'][-1]['text'])
         self.assertEqual(with_goal['subject'], 'la resistencia a etambutol')
+
+    def test_the_thinnest_sources_can_be_planned_too_because_one_claim_is_a_low_bar(self):
+        sources = [source('s1'), source('s2'), source('s3')]
+        claims = [claim('c1', 'Algo medido en la primera fuente.'),
+                  claim('c2', 'Otra cosa medida en la primera fuente.'),
+                  claim('c3', 'Algo medido en la segunda.', source_id='s2')]
+        only_empty = self.plan(sources, claims)
+        self.assertEqual([row['source_id'] for row in only_empty['sources_to_extract']], ['s3'])
+        self.assertIsNone(only_empty['thin_at_most'])
+        self.assertIn('con --thin N', only_empty['next_action'])
+        with_thin = self.plan(sources, claims, thin=1)
+        self.assertEqual([row['source_id'] for row in with_thin['sources_to_extract']], ['s3', 's2'])
+        self.assertEqual([row['claims'] for row in with_thin['sources_to_extract']], [0, 1])
+        self.assertEqual(with_thin['thin_at_most'], 1)
+        self.assertIn('1 afirmaciones o menos', with_thin['next_action'])
+        self.assertIn('dejó al menos una afirmación', with_thin['must_do'])
+        self.assertEqual([row['source_id'] for row in self.plan(sources, claims, thin=2)['sources_to_extract']],
+                         ['s3', 's2', 's1'])
 
     def test_one_source_can_be_planned_on_its_own(self):
         value = self.plan([source('s2'), source('s3')], [], selector='s3')

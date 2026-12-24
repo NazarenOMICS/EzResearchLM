@@ -1565,3 +1565,7 @@ También se probó y se descartó dejar sin trocear las páginas que la pregunta
 1.111 páginas sintéticas tardó 0,699 s contra 0,646 sin eso, porque decidir cuesta lo que cuesta cortar, y
 además cambia qué pasajes existen, de modo que movería los umbrales de `corpus_fit`. Queda anotado en el
 docstring de `pdf_chunks` para que no se reintente a ciegas.
+
+Por eso el plan ahora acepta `--thin N`: lista también las fuentes con N afirmaciones o menos, ordenadas de
+menos a más, y el `must_do` dice qué significa «extraída», para que nadie lea «29 de 30 extraídas» como «29 de
+30 curadas».

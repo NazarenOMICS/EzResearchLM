@@ -1092,6 +1092,7 @@ def main(argv=None):
     p.add_argument('--project', required=True); p.add_argument('--source'); p.add_argument('--plan', action='store_true')
     p.add_argument('--run', action='store_true', help='Extraer UNA fuente preguntándole a NotebookLM (un minuto por pregunta).')
     p.add_argument('--limit', type=int, help='Hacer solo las primeras preguntas del plan.')
+    p.add_argument('--thin', type=int, metavar='N', help='Planear también las fuentes con N afirmaciones o menos.')
     p = sub.add_parser('recall', help='Recuperar afirmaciones entregadas y pasajes; la coincidencia no prueba suficiencia.')
     p.add_argument('question', nargs='+', help='Pregunta completa; no se consume una palabra como proyecto.'); p.add_argument('--project', help='Proyecto explícito; se elige automáticamente sólo si hay uno.')
     p.add_argument('--limit', type=int, default=8, help='Afirmaciones a devolver (8 por defecto).')
@@ -1196,7 +1197,7 @@ def main(argv=None):
             if args.run:
                 emit(extract(root, args.project, args.source, args.limit), args.json)
                 return 0
-            emit(extraction_plan(root, args.project, args.source), args.json)
+            emit(extraction_plan(root, args.project, args.source, args.thin), args.json)
             return 0
         if args.command == 'knowledge':
             from .knowledge import survey

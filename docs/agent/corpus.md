@@ -128,6 +128,11 @@ Una fuente cargada no deja conocimiento en la base hasta que alguien le pregunta
 harían a cada fuente que todavía no dejó ninguna afirmación, y estima cuántas preguntas y cuántos minutos
 son. Muéstraselas a la persona antes de ejecutar: las preguntas son suyas y puede corregirlas.
 
+Cuidado con qué quiere decir «extraída»: solo que la fuente dejó al menos una afirmación en alguna
+investigación anterior, que es una vara baja. En el corpus real 29 de 30 fuentes la pasaban y el plan listaba
+una sola. Con `--thin N` entran también las fuentes con N afirmaciones o menos, ordenadas de menos a más, que
+es lo que conviene para una muestra.
+
 `ez curate --project <proyecto> --source <id> --run` extrae **una sola** fuente: le hace esas preguntas a
 NotebookLM, como un minuto cada una, y después coteja cada pasaje citado contra la página del PDF que
 nombra. `passages_checked` son los pasajes que se encontraron literalmente ahí; `passages_unchecked` son los
