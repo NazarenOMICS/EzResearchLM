@@ -24,6 +24,11 @@ def valid_response(value, args):
     if args[0] == 'create' or args[:2] == ['source', 'add']:
         entity = value.get('notebook' if args[0] == 'create' else 'source', value)
         return isinstance(entity, dict) and isinstance(entity.get('id'), str) and bool(entity['id'].strip())
+    if args[0] == 'history':
+        # Reading the notebook's chat before deleting it: a conversation with no turns is a valid answer.
+        pairs = value.get('qa_pairs')
+        return isinstance(pairs, list) and all(isinstance(pair, dict) and isinstance(pair.get('question'), str)
+                                               for pair in pairs)
     if args[0] == 'ask':
         return (isinstance(value.get('answer'), str) and bool(value['answer'].strip())
                 and isinstance(value.get('references'), list)

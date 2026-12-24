@@ -1103,6 +1103,9 @@ def main(argv=None):
     p.add_argument('--screening', type=Path, help='Decisiones del anfitrión sobre los candidatos de screening-request.json.')
     p.add_argument('--check', action='store_true', help='Validar la propuesta o la revisión sin modificar la corrida ni consultar servicios.')
     p.add_argument('--skip-missing', action='store_true', help='Seguir sin los PDFs que no se pudieron descargar.')
+    p.add_argument('--accept-chat-reset', action='store_true',
+                   help='La persona autoriza borrar la conversación del chat del notebook, que cada pregunta de '
+                        'EZ reinicia sin vuelta atrás. Las fuentes no se tocan.')
     p.add_argument('--seconds', type=int, default=None, metavar='SEGUNDOS',
                    help='Esperar hasta tantos segundos a que la etapa termine antes de responder, en vez de '
                         'responder «sigue corriendo» y obligar a un ez wait (570 si tu herramienta lo permite).')
@@ -1412,6 +1415,13 @@ def main(argv=None):
                     flag, kind = 'missing_pdfs_acknowledged', 'continue_without_missing_pdfs'
                 store.append('decision', {'kind': kind, 'actor': 'user'})
                 state[flag] = True
+                store.update(state)
+            if args.command == 'continue' and getattr(args, 'accept_chat_reset', False):
+                # The person was asked because the notebook's chat held turns EZ did not write; the journal keeps
+                # who allowed deleting them.
+                store = Store(folder); state = store.state()
+                store.append('decision', {'kind': 'chat_reset_allowed', 'actor': 'user'})
+                state['chat_reset_allowed'] = True
                 store.update(state)
             if args.command == 'continue' and args.require_complete:
                 state = Store(folder).state()

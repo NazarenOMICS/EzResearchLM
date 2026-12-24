@@ -33,6 +33,12 @@ PARALLEL_WORKERS = 4
 READINESS_WAIT_SECONDS = 240
 # The first question after an upload took more than 3 minutes with 18 PDFs and timed out (2026-10-12).
 QUESTION_SECONDS = 300
+
+# The sentence EZ appends to every question it asks NotebookLM, and the word its verification prompt always
+# carries. They are how a turn in the notebook's chat is known to be EZ's own.
+CITATION_SENTENCE = ('\nCita las fuentes que respaldan cada afirmación y declara explícitamente lo que el '
+                     'corpus no permite responder.')
+VERIFICATION_MARK = 'EZ_VERDICT'
 READINESS_POLL_SECONDS = 10
 
 
@@ -128,6 +134,7 @@ class Engine:
             raise ContractError('El contrato cambió fuera del registro. Importa una revisión explícita.')
         require_ready(self.contract)
         self.runner = runner
+        self.chat_checked = False  # the notebook's chat is looked at once per process, before the first question
         self.started = time.monotonic()
         self.used_before = self.state.get('elapsed_seconds', 0)
         self.sources = read_json(self.folder / 'sources.json') if (self.folder / 'sources.json').exists() else []
@@ -174,6 +181,34 @@ class Engine:
                                                   'exit_code': result.returncode, 'reason': result.reason,
                                                   'seconds': elapsed})
         return results
+
+    def chat_turns_not_ours(self, notebook_id):
+        """The turns in the notebook's chat that EZ did not write.
+
+        `ask --new` deletes the notebook's current conversation before asking, and the turns are not
+        recoverable (notebooklm-py 0.8.0). In a project notebook that chat is the person's too: whatever they
+        typed there is lost at EZ's next question, and in a live extraction that happened before anyone knew
+        (2026-12-24). A turn is EZ's when its question carries the sentence EZ appends to every question or the
+        mark of its verification prompt; anything else is someone's own and is not deleted without permission.
+        """
+        listing = self.notebook(['history', '--notebook', notebook_id, '--limit', '100'], 60)
+        return [{'turn': pair.get('turn'), 'question': (pair.get('question') or '')[:200]}
+                for pair in listing.get('qa_pairs') or []
+                if CITATION_SENTENCE.strip() not in (pair.get('question') or '')
+                and VERIFICATION_MARK not in (pair.get('question') or '')]
+
+    def guard_chat(self, notebook_id):
+        """Refuse to delete a conversation EZ did not write, unless the person already allowed it."""
+        if self.chat_checked or self.state.get('chat_reset_allowed'):
+            return
+        self.chat_checked = True
+        foreign = self.chat_turns_not_ours(notebook_id)
+        if foreign:
+            raise Pause('notebook_chat_not_ours',
+                        f'El chat del notebook del proyecto tiene {len(foreign)} turnos que EZ no escribió, y cada '
+                        'pregunta de EZ borra esa conversación sin vuelta atrás. Pregúntale a la persona si puede '
+                        'borrarse: si dice que sí, continúa con ez continue <corrida> --accept-chat-reset. Las '
+                        'fuentes del notebook no se tocan; lo que se pierde es lo que esté escrito en el chat.', 2)
 
     def notebook(self, args, seconds=60):
         # Every question starts a fresh conversation (--new): answers never depend on
@@ -977,10 +1012,11 @@ class Engine:
                           if not any(a['question_hash'] == digest(q) for a in manifest['answers']))
             self.checkpoint(next_action=f'Consultando NotebookLM: quedan {pending} preguntas. Cada una tarda alrededor de un '
                                         'minuto, lo mismo que en la web de NotebookLM.')
+            self.guard_chat(self.state['notebook_id'])
             args = ['ask', '--notebook', self.state['notebook_id'], '--new']
             for source_id in scoped_sources(question, remote_ids):
                 args += ['--source', source_id]
-            args += [question['text'] + '\nCita las fuentes que respaldan cada afirmación y declara explícitamente lo que el corpus no permite responder.']
+            args += [question['text'] + CITATION_SENTENCE]
             response = self.notebook(args, QUESTION_SECONDS)
             path = qa_dir / (self.state['corpus_hash'][:12] + '-' + qhash[:12] + '.json')
             atomic_json(path, response)
@@ -1045,6 +1081,7 @@ class Engine:
                 raise ContractError('La QA de respaldo no coincide con su recibo.')
             response = read_json(path)
         else:
+            self.guard_chat(self.state['notebook_id'])
             args = ['ask', '--notebook', self.state['notebook_id'], '--new']
             for source_id in sorted({r['source_id'] for c in batch for r in c['references']}):
                 args += ['--source', source_id]
