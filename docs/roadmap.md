@@ -1493,3 +1493,20 @@ lectura que llega más lejos, que es como ya decidían entre sí las afirmacione
 `missing_words` vuelven a ser de la pregunta, y la otra lectura se informa aparte en `term_coverage` y
 `term_pdf_coverage`. Falta volver a puntuar las tres condiciones contra el banco v3 con este arreglo: si no pasa
 de 0,812 no se queda, porque una opción que no mejora es una forma más de equivocarse.
+
+## 2026-12-24 — Cuánto crece una consulta cuando crece la base
+
+Antes de volver incremental cualquier cosa hacía falta saber qué parte de `ez recall` es proporcional al
+tamaño de la base, porque ya está descartado con datos el candidato obvio: persistir el índice de pasajes en
+disco ahorraba 0,80 s de 4,6 y en frío perdía. `scripts/profile_growth.py` arma proyectos sintéticos de tamaño
+creciente, con sus corridas, sus fuentes, sus páginas y sus afirmaciones entregadas, y mide las mismas etapas
+que `scripts/profile_recall.py`.
+
+Medido en el contenedor, de tamaño 1 a tamaño 4, con los pasajes creciendo 16×: BM25 sobre pasajes 19×,
+troceado 12,7×, afirmaciones 10,5×, historial 6,7×, BM25 sobre afirmaciones 6×, integridad y texto 4,8×.
+Ninguna etapa queda cerca de 1, así que no hay una sola etapa culpable: la consulta entera es proporcional a
+la base, y el BM25 sobre pasajes es algo peor que proporcional. Eso dice qué tendría que guardar un índice
+incremental para servir de algo: lo troceado y lo tokenizado por fuente, apareado al `content_sha256` de esa
+fuente y al hash del journal de su corrida, que es lo que la comprobación de integridad ya calcula, de modo
+que una base que crece solo pague por lo que entró. Los segundos absolutos no valen fuera de esta máquina y
+el aviso de método del corpus sintético sigue en pie: sirve para comparar tamaños entre sí.
