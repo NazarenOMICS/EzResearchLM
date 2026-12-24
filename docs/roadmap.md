@@ -1469,3 +1469,8 @@ Falta medirlo contra la versión 3 del banco, con y sin términos, que es la com
 queda. Lo otro que hay que medir, y que esto no toca, es cuántas veces `corpus_fit` dice `covered` sobre una
 pregunta que el banco nuevo etiqueta como `thin`, `absent` o dudosa, porque esa es la decisión con la que
 `ez ask` ahora se queda en local.
+
+El mismo cruce de idioma afecta a la lectura local, porque `ez pdf` sin `--pages` ordena las páginas
+comparando palabras, así que `ez pdf … --terms "…"` suma los mismos términos a ese orden y los repite en
+`retrieval.terms_supplied`; cuando no vinieron, el `next_action` los ofrece. El veredicto no cambia: el
+orden sigue sin evaluar respuesta y la ausencia sigue sin quedar establecida.

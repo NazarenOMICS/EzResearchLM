@@ -1077,6 +1077,7 @@ def main(argv=None):
     p = sub.add_parser('pdf', help='Leer páginas de un único PDF existente del proyecto, sin NotebookLM.')
     p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--source')
     p.add_argument('--pages'); p.add_argument('--offset', type=int, default=0); p.add_argument('--max-chars', type=int, default=8000)
+    p.add_argument('--terms', help='La pregunta en el idioma del artículo, separada por comas.')
     p = sub.add_parser('pdf-claim', help='Conservar propuesta del lector con pasaje localizado, sin dictamen semántico.')
     p.add_argument('text'); p.add_argument('--project', required=True); p.add_argument('--source', required=True)
     p.add_argument('--question', required=True); p.add_argument('--page', type=int, required=True); p.add_argument('--quote', required=True)
@@ -1173,7 +1174,8 @@ def main(argv=None):
         if args.command in ('pdf', 'pdf-claim', 'pdf-claims'):
             from . import local_pdf
             if args.command == 'pdf':
-                result = local_pdf.read(root, args.project, args.question, args.source, args.pages, args.offset, args.max_chars)
+                result = local_pdf.read(root, args.project, args.question, args.source, args.pages, args.offset,
+                                        args.max_chars, (getattr(args, 'terms', None) or '').split(','))
             elif args.command == 'pdf-claim':
                 result = local_pdf.register(root, args.project, args.source, args.question, args.text, args.page, args.quote)
             else:

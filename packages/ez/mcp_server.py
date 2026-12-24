@@ -159,11 +159,13 @@ def ez_ask(question: str, project: str = 'general', notebook: bool = False):
 
 
 def ez_pdf(question: str, project: str, source: str | None = None, pages: str | None = None,
-           offset: int = 0, max_chars: int = 8000):
+           offset: int = 0, max_chars: int = 8000, terms: str | None = None):
     """Lee páginas de UN PDF local verificado. Sin source elige un hash único o pide elegir; ranking no evalúa respuesta.
-    pages='2,4-5' amplía explícitamente; offset/next_offset continúa recortes sin saltar caracteres."""
+    pages='2,4-5' amplía explícitamente; offset/next_offset continúa recortes sin saltar caracteres.
+    terms: la pregunta en el idioma del artículo, separada por comas, porque el orden de páginas compara palabras."""
     return ez('pdf', question, '--project', project, *(['--source', source] if source else []),
-              *(['--pages', pages] if pages else []), '--offset', offset, '--max-chars', max_chars, seconds=120)
+              *(['--pages', pages] if pages else []), '--offset', offset, '--max-chars', max_chars,
+              *(['--terms', terms] if terms else []), seconds=120)
 
 
 def ez_pdf_claim(text: str, project: str, source: str, question: str, page: int, quote: str):

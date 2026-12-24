@@ -346,7 +346,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6, terms=None):
     rows = records(runs_root, project, integrity_issues, runs)
     documents = [words(' '.join([r['text'], r['context'] or ''] + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
-    terms = [t for t in (terms or []) if t.strip()]
+    terms = [t.strip() for t in (terms or []) if t.strip()]
     query = set(words(question)) | set(words(' '.join(terms)))
     scored = [(score, row) for score, row in zip(bm25(query, documents), rows) if score > 0]
     scored.sort(key=lambda item: -item[0])

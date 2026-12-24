@@ -197,6 +197,21 @@ class LocalPdfTests(unittest.TestCase):
         self.assertTrue(value['pages'][0]['empty_text'])
         self.assertEqual(value['coverage']['complete_text_pages'], [])
 
+    def test_the_question_can_be_searched_in_the_language_the_document_is_written_in(self):
+        asked = '¿Qué cambió en el contador azul bajo la condición sintética?'
+        code, blind = self.read(question=asked)
+        self.assertEqual(code, 0)
+        self.assertTrue(blind['retrieval']['fallback_first_page'])
+        self.assertEqual(blind['retrieval']['terms_supplied'], [])
+        code, guided = self.read('--terms', 'blue counter, synthetic condition', question=asked)
+        self.assertEqual(code, 0)
+        self.assertEqual(guided['pages'][0]['page'], 2)
+        self.assertFalse(guided['retrieval']['fallback_first_page'])
+        self.assertEqual(guided['retrieval']['terms_supplied'], ['blue counter', 'synthetic condition'])
+        self.assertFalse(guided['retrieval']['semantic_assessment'])
+        self.assertFalse(guided['coverage']['absence_assessed'])
+        self.assertIn('--terms', blind['next_action'])
+
     def test_bibliography_rejected_and_other_work_attribution_preserved(self):
         quote = 'Example (2019). A fictional description of the green counter.'
         self.assertEqual(self.register(quote, 4)[0], 4)

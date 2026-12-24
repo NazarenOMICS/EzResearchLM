@@ -191,6 +191,9 @@ Nunca respondas con tu memoria como si fuera evidencia:
    selección inequívoca, elige entre los candidatos sin mezclar PDFs. Puedes ampliar páginas
    y conservar una propuesta con `ez pdf-claim`; lee «Pregunta puntual sobre un PDF existente»
    en `docs/agent/entrega.md`. No declares ausencia porque no hubo coincidencias.
+   Sin `--pages`, el orden de páginas compara las palabras de la pregunta con las del artículo, así que
+   si el artículo está en otro idioma pasa `--terms "<los términos en el idioma del artículo, separados
+   por comas>"`, igual que en `ez recall`; la respuesta repite `terms_supplied`.
    Si esa lectura o `ez recall` no alcanzan, corre `ez ask "<pregunta>" --project <proyecto>`. Ese
    comando consulta primero la base del propio proyecto: si el corpus cubre la pregunta responde en
    segundos con `kind: ask_local`, sin gastar un minuto de NotebookLM, y su `must_do` pide nombrar el

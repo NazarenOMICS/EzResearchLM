@@ -154,8 +154,12 @@ def page_numbers(spec):
     return sorted(numbers)
 
 
-def read(root, project, question, selector=None, pages=None, offset=0, max_chars=8000):
+def read(root, project, question, selector=None, pages=None, offset=0, max_chars=8000, terms=None):
+    """`terms` are the question's words as the articles write them: the page ranking compares words, and a
+    question in one language over articles in another matches almost nothing (26 of 30 pages that justified a
+    verdict of the bank needed the corpus's own language, 2026-12-24)."""
     from .vault import bm25, words, pdf_marker
+    terms = [t.strip() for t in (terms or []) if t.strip()]
     if not question.strip() or offset < 0 or not 1 <= max_chars <= 30000:
         raise ContractError('Indica una pregunta; offset >= 0 y max-chars entre 1 y 30000.')
     source, candidates = select(root, project, selector)
@@ -164,13 +168,15 @@ def read(root, project, question, selector=None, pages=None, offset=0, max_chars
                 'next_action': 'Elige un único PDF del proyecto con --source (id, DOI o hash de al menos 12 caracteres).'}
     requested = page_numbers(pages)
     total, texts = checked_pages(root, source, requested)
-    retrieval = {'method': 'explicit_pages', 'semantic_assessment': False}
+    retrieval = {'method': 'explicit_pages', 'semantic_assessment': False, 'terms_supplied': terms}
     if requested is None:
-        scores = bm25(set(words(question)), [words(texts[n]) for n in sorted(texts)])
+        scores = bm25(set(words(question)) | set(words(' '.join(terms))),
+                      [words(texts[n]) for n in sorted(texts)])
         ranked = sorted(zip(sorted(texts), scores), key=lambda row: (-row[1], row[0]))
         chosen = [n for n, score in ranked if score > 0][:3]
         retrieval = {'method': 'lexical_page_ranking', 'semantic_assessment': False,
-                     'matching_pages': sum(score > 0 for _, score in ranked), 'fallback_first_page': not bool(chosen)}
+                     'matching_pages': sum(score > 0 for _, score in ranked), 'fallback_first_page': not bool(chosen),
+                     'terms_supplied': terms}
         requested = chosen or [1]
     rows = []
     for number in requested:
@@ -191,6 +197,8 @@ def read(root, project, question, selector=None, pages=None, offset=0, max_chars
                        'Sin respuesta: di solo «no encontrado en lo consultado»; ni texto vacío ni falta de coincidencias '
                        'prueban ausencia. No registres ausencias.',
             'next_action': 'Amplía con --pages y, si hay recorte, --offset next_offset sin saltar caracteres. '
+                           'Si el artículo está en otro idioma que la pregunta, repite con --terms "<los términos en '
+                           'el idioma del artículo, separados por comas>", que es lo que el orden de páginas compara. '
                            'Para conservar una propuesta usa pdf-claim con --question, --page y --quote literal; '
                            'EZ comprueba localización, no respaldo semántico.'}
 
