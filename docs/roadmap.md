@@ -1903,3 +1903,19 @@ justo antes de necesitarse otra vez y se verificaban las 35 dos veces igual; aho
 memoria y no de corrección. El segundo: el journal anotaba «source» para subir, listar y leer el texto de una
 fuente, y había que deducir cuál era; ahora anota también `action`, las dos palabras de comando que no son
 banderas, sin identificadores ni rutas ni texto de la pregunta.
+
+## 2026-12-24 — Dos llamadas menos por etapa y una entrega que no manda al informe
+
+Las dos palancas que mostró la medición de tokens, construidas.
+
+`ez continue`, `ez screen` y `ez ask` aceptan `--seconds`: esperan a que su etapa termine en vez de responder
+«sigue corriendo» y obligar a un `ez wait`. En la corrida medida, 20 de los 34 `ez continue` volvieron así y
+costaron 10,39 M de contexto reenviado para nada. El trabajo sigue corriendo en un proceso propio, así que un
+anfitrión con un tiempo de espera más corto pierde la espera, nunca la etapa. Sin la bandera, la espera es la de
+antes.
+
+`ez status --answer --json` trae ahora `by_question` (cada subpregunta con su estado, los marcadores que la
+responden y cuántas quedaron retenidas en ella) y `sources_answering` (cada obra que la entrega cita, con su
+cita y cuántas afirmaciones la citan). Eso es lo que el agente iba a buscar al informe en 24 llamadas después de
+una sola entrega, 14,3 M de contexto para agregar 110 kB de texto: los datos ya estaban, faltaba el cruce entre
+las afirmaciones y la cobertura.
