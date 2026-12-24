@@ -153,8 +153,9 @@ son en `claims_from_extraction`. Hoy cuentan para el veredicto de cobertura como
 sacarlas antes de medir haría que el banco no pueda empeorar, y entonces la medición no diría nada. El
 puntuador del banco v3 toma `--sin-extraidas` para puntuar la misma base de las dos maneras y comparar.
 
-Aparte van también las que traen un número que no está ni en el pasaje ni en su página:
-`claims_with_numbers_off_the_page`, con los números. Las tres afirmaciones que un lector juzgó sin respaldo en
+Aparte van también las que traen un número que no está en ninguno de sus pasajes ni en sus páginas:
+`claims_with_numbers_off_the_page`, con los números. Se comparan contra la unión de todo lo que la afirmación
+cita, no contra cada cita por separado, porque una afirmación con varias citas toma sus números de varias. Las tres afirmaciones que un lector juzgó sin respaldo en
 la muestra del piloto eran de ese tipo, y las tres citaban la leyenda de una figura suplementaria, que el texto
 extraído del PDF no trae.
 

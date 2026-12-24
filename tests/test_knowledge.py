@@ -378,10 +378,10 @@ class ANumberThatIsNotOnThePageIsNeverToldAsCheckedTests(unittest.TestCase):
         answer = self.extract(claims)
         self.assertEqual(answer['passages_checked'], [])
         off = answer['claims_with_numbers_off_the_page'][0]
-        self.assertEqual((off['claim_id'], off['cited_page']), ('c1', 2))
+        self.assertEqual(off['claim_id'], 'c1')
         self.assertEqual(off['numbers'], ['36.7', '7.1'])
         self.assertEqual(answer['passages_unchecked'][0]['level'], 'numbers_off_the_page')
-        self.assertIn('ni en esa página', answer['passages_unchecked'][0]['why'])
+        self.assertIn('ninguno de sus pasajes', answer['passages_unchecked'][0]['why'])
 
     def test_a_number_the_passage_carries_passes_whatever_its_decimal_mark(self):
         from ez.knowledge import numbers
@@ -391,3 +391,48 @@ class ANumberThatIsNotOnThePageIsNeverToldAsCheckedTests(unittest.TestCase):
         answer = self.extract(claims)
         self.assertEqual(answer['claims_with_numbers_off_the_page'], [])
         self.assertEqual([row['claim_id'] for row in answer['passages_checked']], ['c1'])
+
+
+class TheNumbersOfAClaimAreLookedForInAllOfItsPassagesTests(unittest.TestCase):
+    """A claim that cites two passages takes its numbers from both: checking each passage on its own marked 116
+    of the 164 claims whose numbers were all there among their own citations (second pilot, 2026-12-24)."""
+    setUp = ExtractionChecksEachPassageAgainstItsOwnPdfTests.setUp
+    extract = ExtractionChecksEachPassageAgainstItsOwnPdfTests.extract
+
+    OTHER = 'Another fictional report by Example (2019) described a green counter.'
+
+    def two_passages(self, text):
+        return [{'id': 'c1', 'text': text,
+                 'references': [{'source_id': 's1', 'page': 2, 'cited_text': QUOTE},
+                                {'source_id': 's1', 'page': 3, 'cited_text': self.OTHER}]}]
+
+    def test_a_number_held_by_another_passage_of_the_same_claim_is_not_marked(self):
+        answer = self.extract(self.two_passages('El contador pasó de -2 a +3 y el informe de Example (2019) es otro.'))
+        self.assertEqual(answer['claims_with_numbers_off_the_page'], [])
+        self.assertEqual([row['cited_page'] for row in answer['passages_checked']], [2, 3])
+
+    def test_a_number_held_by_none_of_them_still_marks_the_whole_claim(self):
+        answer = self.extract(self.two_passages('El contador llegó a 4891 unidades según Example (2019).'))
+        self.assertEqual(answer['claims_with_numbers_off_the_page'], [{'claim_id': 'c1', 'numbers': ['4891']}])
+        self.assertEqual(answer['passages_checked'], [])
+        self.assertEqual([row['level'] for row in answer['passages_unchecked']],
+                         ['numbers_off_the_page', 'numbers_off_the_page'])
+
+
+class MoreWaysOfSayingThatTheWorkLacksSomethingTests(unittest.TestCase):
+    """In the second pilot's sample about 9 of 40 claims asserted an absence and the phrases caught 2, so the
+    list grew with what NotebookLM actually wrote. It is a floor: it only catches what it catches."""
+    setUp = ExtractionChecksEachPassageAgainstItsOwnPdfTests.setUp
+    extract = ExtractionChecksEachPassageAgainstItsOwnPdfTests.extract
+    claim = ExtractionChecksEachPassageAgainstItsOwnPdfTests.claim
+
+    def test_the_phrases_the_second_pilot_found_are_apart_as_well(self):
+        for text in ('El texto disponible no se indica para el contador.',
+                     'No se analizan las poblaciones del contador azul.',
+                     'No hay correcciones posteriores a este trabajo.',
+                     'Tampoco trae la tabla completa del contador.'):
+            claims = self.claim(QUOTE)
+            claims[0]['text'] = text
+            answer = self.extract(claims)
+            self.assertEqual([row['claim_id'] for row in answer['claims_asserting_absence']], ['c1'], text)
+            self.assertEqual(answer['passages_checked'], [], text)

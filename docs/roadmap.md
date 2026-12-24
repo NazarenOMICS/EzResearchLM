@@ -1647,3 +1647,24 @@ veredicto de cobertura las sigue contando como a cualquier otra afirmación, y e
 saca antes de volver a medir, el banco no puede empeorar y la medición deja de decir nada sobre si el problema
 era la extracción o su cantidad. Lo que sí está es la comparación: `puntuar_recall_v3.py --sin-extraidas`
 puntúa la misma base de las dos maneras, y esa diferencia es la que decide si conviene separarlas.
+
+## 2026-12-24 — El segundo piloto, y lo que arregló de los arreglos
+
+Las mismas seis fuentes, 21,5 min, 530 afirmaciones y 1.131 citas, sobre una copia y sin gasto de tokens. Lo
+que cambió respecto del primero: **las citas a otra fuente bajaron de 34 a 0**, así que acotar cada pregunta a
+los `sources` de su fuente resuelve el problema entero. **`spans_pages` sigue dando 0** aun ignorando los
+espacios, o sea que los pasajes que no aparecen no son pasajes cortados por el salto de página; queda como
+nivel porque no cuesta nada, pero no explica nada.
+
+Los dos avisos nuevos salieron marcando de más y de menos. La regla de números comparaba cada cita por
+separado, y 226 de las 341 citas marcadas tenían todos sus números entre los pasajes y páginas de su propia
+afirmación: ahora se comparan contra la unión de lo que la afirmación cita, y quedan 48 afirmaciones con
+números de verdad fuera. La detección de ausencias marcó 12 de unas 120 (en la muestra, 2 de 9), así que
+`ABSENCE_PHRASES` agrega lo que NotebookLM realmente escribe; sigue siendo un piso y no un filtro.
+
+Respaldo, muestra nueva de 40 (semilla 20261226, dos lectores Opus que coincidieron en 37 y tomando el
+veredicto más estricto): respalda 25, en parte 13, no respalda 2. Contra el primer piloto, 25 de 40 bien
+respaldadas en vez de 22, y ya no quedan números inventados entre las que no respaldan. Lo que queda es casi
+todo afirmación de ausencia: 9 de las 13 «en parte» y 1 de las 2 sin respaldo dicen que el trabajo no trae
+algo. Eso es el límite de la extracción, no un error de cotejo: lo que una página puede probar es lo que un
+trabajo dice, nunca lo que no dice.

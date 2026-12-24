@@ -174,6 +174,16 @@ def extraction_plan(runs_root, project, selector=None, thin=None):
                                'ez context --project <proyecto> --set goal "<el tema en sus palabras>" si quieres esa pregunta.'))}
 
 
+# What NotebookLM writes when it claims a work lacks something. MISSING_PHRASES is what it says in an uncited
+# note; a claim says it in other words, and the pilot's sample had about 9 of 40 such claims where these phrases
+# caught 2 (2026-12-24). The list still only catches what it catches: it is a floor, not a filter.
+ABSENCE_PHRASES = ('no se analiza', 'no se analizan', 'no se estudia', 'no se estudian', 'no se indican',
+                   'no se indica', 'solo se indican', 'el texto disponible', 'no es posible', 'al contar únicamente',
+                   'no se detalla', 'no se detallan', 'no se reporta', 'no se reportan', 'no se especifica',
+                   'no se especifican', 'no se presenta', 'no se presentan', 'tampoco', 'no declara', 'no declaran',
+                   'sin correcciones', 'no hay correcciones')
+
+
 def numbers(text):
     """Every number of a text, as digits, with the decimal mark levelled so 36,7 and 36.7 are the same number."""
     return {match.group(0).replace(',', '.') for match in re.finditer(r'\d+(?:[.,]\d+)?', text or '')}
@@ -237,22 +247,31 @@ def extract(runs_root, project, selector, limit=None):
     from .cli import MISSING_PHRASES
     found, checked, unchecked, denials, off_page = [], [], [], [], []
     for claim in answer.get('claims', []):
-        # A page cannot prove that a work does not say something: of 15 claims judged «respalda en parte» in the
-        # pilot's sample, 6 asserted that the article lacks a limitation, an experiment or a file (2026-12-24).
-        denied = any(phrase in (claim.get('text') or '').casefold() for phrase in MISSING_PHRASES)
+        # A page cannot prove that a work does not say something: of the 13 claims judged «respalda en parte» in
+        # the second pilot's sample, 9 asserted that the article lacks a value, a table or a population, and so
+        # did one of the two that no reader supported (2026-12-24).
+        denied = any(phrase in (claim.get('text') or '').casefold()
+                     for phrase in MISSING_PHRASES + ABSENCE_PHRASES)
         if denied:
             denials.append({'claim_id': claim.get('id')})
+        # The numbers of a claim are looked for in ALL of its passages and their pages, not one at a time: a claim
+        # that cites two passages takes its numbers from both, and comparing each on its own marked 116 of 164
+        # claims whose numbers were all there (second pilot, 2026-12-24).
+        held = set()
+        for reference in claim.get('references', []):
+            held |= numbers(reference.get('cited_text') or '') | numbers(pages.get(reference.get('page')) or '')
+        off_claim = numbers(claim.get('text')) - held
+        if off_claim and not denied:
+            off_page.append({'claim_id': claim.get('id'), 'numbers': sorted(off_claim)})
         for reference in claim.get('references', []):
             page, quote = reference.get('page'), reference.get('cited_text') or ''
             row = {'claim_id': claim.get('id'), 'cited_page': page, 'source_id': reference.get('source_id')}
-            off = numbers(claim.get('text')) - numbers(quote) - numbers(pages.get(page) or '')
-            if off and not denied:
-                # The three claims of the pilot's sample that a reader judged unsupported were numbers that are
-                # on neither the passage nor its page, cited from a supplementary figure legend (2026-12-24).
-                off_page.append({'claim_id': claim.get('id'), 'numbers': sorted(off), 'cited_page': page})
+            if off_claim and not denied:
+                # The three claims of the first pilot's sample that a reader judged unsupported were numbers on
+                # neither the passage nor its page, cited from a supplementary figure legend (2026-12-24).
                 unchecked.append(dict(row, level='numbers_off_the_page',
-                                      why='La afirmación trae números que no están ni en el pasaje ni en esa '
-                                          'página: ' + ', '.join(sorted(off)) + '.'))
+                                      why='La afirmación trae números que no están en ninguno de sus pasajes ni '
+                                          'en sus páginas: ' + ', '.join(sorted(off_claim)) + '.'))
                 continue
             if denied:
                 unchecked.append(dict(row, level='asserts_absence',
