@@ -135,6 +135,11 @@ que no, con su motivo, y eso no los convierte en falsos, porque NotebookLM norma
 saltos de línea, pero sí significa que no están comprobados: si usas uno, dilo así y lee la página con
 `ez pdf --source`. Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
 
+Si el proyecto no tiene tema declarado en su contexto, la pregunta por el tema no se hace: no se le pregunta
+a NotebookLM por el nombre interno del proyecto, que es un identificador y no un tema. El plan lo avisa con
+`subject_missing`; preguntale a la persona de qué trata y guardalo con
+`ez context --project <proyecto> --set goal "<el tema en sus palabras>"`.
+
 De a una fuente por vez, a propósito. Si NotebookLM pide iniciar sesión o avisa de un límite de uso,
 detente y avisa en lugar de insistir. Nada de esto carga, cambia ni borra una fuente en el notebook de la
 persona.

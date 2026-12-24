@@ -168,18 +168,20 @@ class ExtractionPlanTests(unittest.TestCase):
         value = self.plan([source('s1'), source('s2'), source('s3')], [claim('c1', 'Algo medido.')])
         self.assertEqual([row['source_id'] for row in value['sources_to_extract']], ['s2', 's3'])
         self.assertFalse(value['applied'])
-        self.assertEqual(value['estimate']['notebook_questions'], 12)
+        # Five questions a source without a declared subject: the sixth would name the project's identifier.
+        self.assertEqual(value['estimate']['notebook_questions'], 10)
         self.assertEqual(value['estimate']['sources'], 2)
         self.assertIn('no consume tokens', value['estimate']['tokens'])
         self.assertIn('no preguntó nada', value['must_do'])
         self.assertIn('pasaje se encuentra literalmente', value['must_do'])
 
-    def test_the_last_question_carries_the_project_subject(self):
+    def test_the_last_question_carries_the_project_subject_only_when_there_is_one(self):
         value = self.plan([source('s2')], [])
         self.assertEqual([q['id'] for q in value['questions']],
-                         ['objetivo', 'material', 'resultado', 'metodo', 'limites', 'tema'])
-        self.assertIn('sobre p', value['questions'][-1]['text'])
+                         ['objetivo', 'material', 'resultado', 'metodo', 'limites'])
         with_goal = self.plan([source('s2')], [], context={'goal': 'la resistencia a etambutol'})
+        self.assertEqual([q['id'] for q in with_goal['questions']],
+                         ['objetivo', 'material', 'resultado', 'metodo', 'limites', 'tema'])
         self.assertIn('sobre la resistencia a etambutol', with_goal['questions'][-1]['text'])
         self.assertEqual(with_goal['subject'], 'la resistencia a etambutol')
 
@@ -251,3 +253,42 @@ class ExtractionChecksEachPassageAgainstItsOwnPdfTests(unittest.TestCase):
                 patch('ez.engine.Engine.execute', side_effect=AssertionError('nothing may be asked')):
             with self.assertRaises(ContractError):
                 knowledge.extract(self.root, 'synthetic', None)
+
+
+class TheSubjectQuestionIsNotTheProjectsNameTests(unittest.TestCase):
+    """Found in the pilot's own plan: with no goal in the context, the subject question asked NotebookLM about
+    «etambutol-cglutamicum», the project's identifier, which is not a question anyone would ask."""
+
+    def plan(self, context=None):
+        import tempfile
+        from ez.knowledge import extraction_plan
+        rows = {'kind': 'knowledge', 'totals': {'sources': 1},
+                'sources': [{'source_id': 's1', 'citation': '(Kim, 2020)', 'claims': 0, 'extracted': False,
+                             'pages_with_evidence': []}]}
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'context.json'
+            if context is not None:
+                atomic_json(path, context)
+            with patch('ez.knowledge.survey', return_value=rows), patch('ez.cli.context_path', return_value=path):
+                return extraction_plan(Path(temp) / 'runs', 'etambutol-cglutamicum')
+
+    def test_without_a_declared_subject_the_question_is_not_asked_at_all(self):
+        value = self.plan({'project': 'etambutol-cglutamicum', 'language': 'es', 'revision': 0})
+        self.assertTrue(value['subject_missing'])
+        self.assertIsNone(value['subject'])
+        self.assertNotIn('tema', [question['id'] for question in value['questions']])
+        self.assertNotIn('etambutol-cglutamicum', ' '.join(q['text'] for q in value['questions']))
+        self.assertIn('no tiene tema declarado', value['next_action'])
+        self.assertEqual(value['estimate']['questions_per_source'], len(value['questions']))
+
+    def test_with_a_declared_subject_the_question_names_it(self):
+        value = self.plan({'project': 'p', 'goal': 'el efecto de un antibiótico en una bacteria industrial',
+                           'language': 'es', 'revision': 0})
+        self.assertFalse(value['subject_missing'])
+        asked = next(q['text'] for q in value['questions'] if q['id'] == 'tema')
+        self.assertIn('antibiótico en una bacteria industrial', asked)
+
+    def test_a_project_with_no_context_file_asks_no_question_about_a_subject(self):
+        value = self.plan(None)
+        self.assertTrue(value['subject_missing'])
+        self.assertNotIn('tema', [question['id'] for question in value['questions']])

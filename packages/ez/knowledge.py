@@ -128,15 +128,19 @@ def extraction_plan(runs_root, project, selector=None):
     from .cli import context_path
     from .state import read_json
     survey_now = survey(runs_root, project)
-    subject = project
+    # The project's name is an identifier, not a subject: asking NotebookLM «¿qué dice sobre etambutol-cglutamicum?»
+    # asks about a slug, which is not a question anyone would ask (found in the pilot's plan, 2026-12-24).
+    subject = None
     path = context_path(Path(runs_root), project)
     if path.exists():
         context = read_json(path)
-        subject = context.get('goal') or context.get('discipline') or project
+        subject = (context.get('goal') or context.get('discipline') or '').strip() or None
     holes = [row for row in survey_now['sources']
              if (selector in (None, row['source_id'])) and not row['extracted']]
-    questions = [{'id': name, 'text': text.format(subject=subject)} for name, text in EXTRACTION_QUESTIONS]
+    questions = [{'id': name, 'text': text.format(subject=subject)} for name, text in EXTRACTION_QUESTIONS
+                 if subject or '{subject}' not in text]
     return {'kind': 'extraction_plan', 'project': project, 'subject': subject,
+            'subject_missing': subject is None,
             'sources_to_extract': [{'source_id': row['source_id'], 'citation': row['citation']} for row in holes],
             'questions': questions,
             'estimate': {'sources': len(holes), 'questions_per_source': len(questions),
@@ -151,7 +155,11 @@ def extraction_plan(runs_root, project, selector=None):
                         'dice como lo que es.'),
             'next_action': ('Revisa las preguntas con la persona: son las que se harán una vez por fuente. Las '
                             f'fuentes sin conocimiento extraído son {len(holes)} de '
-                            f"{survey_now['totals']['sources']}.")}
+                            f"{survey_now['totals']['sources']}."
+                            + ('' if subject else ' El proyecto no tiene tema declarado en su contexto, así que la '
+                               'pregunta por el tema no se hace: no se le pregunta a NotebookLM por el nombre '
+                               'interno del proyecto. Pregúntale a la persona de qué trata y guárdalo con '
+                               'ez context --project <proyecto> --set goal "<el tema en sus palabras>" si quieres esa pregunta.'))}
 
 
 def extract(runs_root, project, selector, limit=None):

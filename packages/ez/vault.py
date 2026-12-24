@@ -155,7 +155,13 @@ def page_cache(runs_root, source):
 
 
 def pdf_chunks(runs_root, project, sources=None):
-    """Overlapping passages of every verified PDF of the project, with page and whether they sit in the references."""
+    """Overlapping passages of every verified PDF of the project, with page and whether they sit in the references.
+
+    Leaving unchunked the pages a question does not touch was tried and measured: a whole recall over 1.111
+    synthetic pages took 0,699 s against 0,646 without it, because deciding costs what cutting costs. It also
+    changes which passages exist, and BM25 scores a passage against the corpus it is scored with, so it would
+    move the thresholds of `corpus_fit` (2026-12-24).
+    """
     from .library import project_sources
     from .presenter import short_citation
     chunks = []

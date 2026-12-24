@@ -1552,3 +1552,16 @@ Es de a una fuente por vez a propósito: no cuesta tokens, pero cuesta cerca de 
 NotebookLM de la persona, y nada de esto carga, cambia ni borra una fuente en su notebook. Falta correr el
 piloto sobre cinco artículos ya cargados y medir cuántas afirmaciones resisten el cotejo, que es lo que decide
 si la extracción se extiende al resto del corpus.
+
+El propio plan del piloto encontró dos cosas antes de preguntar nada. La primera es un error: con un proyecto
+sin `goal` ni `discipline` en su contexto, la pregunta por el tema salía con el nombre interno del proyecto
+(«¿Qué dice este trabajo sobre etambutol-cglutamicum?»), que es un identificador y no un tema. Ahora esa
+pregunta no se hace, el plan lo avisa con `subject_missing` y el `next_action` pide guardarlo con `ez context`.
+La segunda es que «extraída» hoy quiere decir «dejó al menos una afirmación», y con esa definición 29 de las 30
+fuentes del corpus ya figuran extraídas, así que el piloto no mide lo que se quería medir si solo mira las
+vacías: conviene correrlo sobre las fuentes con menos afirmaciones.
+
+También se probó y se descartó dejar sin trocear las páginas que la pregunta no toca: un recall entero sobre
+1.111 páginas sintéticas tardó 0,699 s contra 0,646 sin eso, porque decidir cuesta lo que cuesta cortar, y
+además cambia qué pasajes existen, de modo que movería los umbrales de `corpus_fit`. Queda anotado en el
+docstring de `pdf_chunks` para que no se reintente a ciegas.

@@ -584,3 +584,4 @@ class PageTokenisationTests(unittest.TestCase):
         self.assertTrue(chunks)
         for chunk in chunks:
             self.assertEqual(chunk['words'], words(chunk['text']))
+
