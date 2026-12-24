@@ -1569,3 +1569,24 @@ docstring de `pdf_chunks` para que no se reintente a ciegas.
 Por eso el plan ahora acepta `--thin N`: lista también las fuentes con N afirmaciones o menos, ordenadas de
 menos a más, y el `must_do` dice qué significa «extraída», para que nadie lea «29 de 30 extraídas» como «29 de
 30 curadas».
+
+## 2026-12-24 — El piloto de extracción, y lo que encontró del cotejo
+
+Seis fuentes extraídas con `ez curate --run` sobre la copia de datos, 30,5 minutos, 518 afirmaciones y 989
+citas, sin gastar un token y sin tocar el notebook de la persona más que preguntándole. La sesión de NotebookLM
+se renovó sola con el renovador de EZ y las 30 fuentes siguieron en `ready` antes y después de cada corrida.
+
+El cotejo daba **0 de 989**, y no por NotebookLM: en `answer.json` cada cita nombra la fuente con el id de
+NotebookLM, no con el `src-…` local, así que la comparación nunca coincidía. Traducido el id, de 950 citas que
+apuntan a su propia fuente solo 19 pasaban `literal` tal como está, y 610 pasaban normalizando el formato. De
+las 340 restantes, 321 se ubican por sus palabras en la página citada, en la siguiente o en otra página del
+mismo PDF, y dos de los seis artículos citan todo corrido por una cantidad fija (+3 y +6), que es un PDF cuyos
+números impresos no son sus números de página. No apareció ninguna cita que parezca inventada.
+
+Arreglos, con el cuidado de no aflojar la puerta de las afirmaciones: `literal` no se movió, porque es esa
+puerta. Lo que hay ahora es `local_pdf.locate`, que dice **dónde** está un pasaje y con qué nivel: `literal`,
+`format` (espacios, saltos, palabras cortadas por un guion, comillas y guiones largos; los números, los signos,
+las mayúsculas y la puntuación siguen contando), `another_page` con su página, `words_only` con su proporción,
+o nada. Solo `literal` y `format` cuentan como comprobado. `page_offset` detecta el desfase constante y el
+cotejo se rehace con él. El piloto normalizaba además mayúsculas y puntuación, que aquí no se aceptan, así que
+la proporción que resiste con esto hay que volver a medirla sobre las mismas seis fuentes.

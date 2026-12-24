@@ -226,6 +226,68 @@ def literal(quote, page):
     return re.search(r'(?<!\S)' + r'\s+'.join(re.escape(word) for word in quote.split()) + r'(?!\S)', page)
 
 
+# How a quote may differ from the page and still be the same quote. Measured in the extraction pilot over 950
+# citations of six articles (2026-12-24): literal as `literal` demands it matched 19, normalising the format
+# matched 610, and of the 340 left, 321 were located by their words on the cited page, the next one or another
+# page of the same PDF. NotebookLM reads columns, tables and figure captions in an order pypdf does not.
+FORMAT = {'\u00ad': '', '\u2010': '-', '\u2011': '-', '\u2012': '-', '\u2013': '-', '\u2014': '-',
+          '\u2018': "'", '\u2019': "'", '\u201a': "'", '\u201c': '"', '\u201d': '"', '\u00a0': ' '}
+WORDS_ON_THE_PAGE = 0.7
+
+
+def as_format(text):
+    """The same text with only its format levelled: case, accents, digits and signs stay as they are."""
+    for character, instead in FORMAT.items():
+        text = text.replace(character, instead)
+    # A word cut by a line break keeps no hyphen; a hyphen inside a line is part of the word and stays.
+    return ' '.join(re.sub(r'-[ \t]*\n[ \t]*', '', text).split())
+
+
+def locate(quote, pages, cited_page, offset=0):
+    """Where a quote sits, and how surely, without loosening what `literal` means.
+
+    `literal` is the gate of a claim and does not move: a sign or a digit out of place is a different quote.
+    This says something else, for the cross-check of an extraction: whether the quote is on the page it names,
+    on another page of the same PDF, or only as the same words in another order. Every level but `literal` and
+    `format` says that the passage was NOT checked where it was cited.
+    """
+    page = pages.get(cited_page + offset) or ''
+    if literal(quote, page):
+        return {'level': 'literal', 'page': cited_page + offset}
+    wanted = as_format(quote)
+    if wanted and as_format(page).find(wanted) >= 0:
+        return {'level': 'format', 'page': cited_page + offset}
+    from .vault import words as tokens
+    asked = set(tokens(quote))
+    if not asked:
+        return {'level': None, 'page': None}
+    for number in sorted(pages):
+        text = pages[number] or ''
+        if literal(quote, text) or (wanted and as_format(text).find(wanted) >= 0):
+            return {'level': 'another_page', 'page': number}
+    share, where = 0.0, None
+    for number in sorted(pages):
+        held = len(asked & set(tokens(pages[number] or ''))) / len(asked)
+        if held > share:
+            share, where = held, number
+    if share >= WORDS_ON_THE_PAGE:
+        return {'level': 'words_only', 'page': where, 'share': round(share, 2)}
+    return {'level': None, 'page': None, 'share': round(share, 2)}
+
+
+def page_offset(found):
+    """A constant distance between the page a source cites and the page its text sits on, if there is one.
+
+    Two of the six articles of the pilot were off by a fixed amount (+3 and +6), which is a PDF whose printed
+    numbers are not its page numbers, not a wrong citation.
+    """
+    distances = [row['page'] - row['cited_page'] for row in found if row.get('page') and row.get('cited_page')]
+    offsets = {value for value in distances if value}
+    if len(offsets) == 1 and len([d for d in distances if d]) >= 3 and not any(d == 0 for d in distances):
+        return offsets.pop()
+    return 0
+
+
 def bibliography_overlap(pages, page, start, end):
     """Whether any part of a page interval belongs to a references section."""
     from .vault import REFERENCES_HEADING, APPENDIX_HEADING

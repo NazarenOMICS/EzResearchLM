@@ -250,7 +250,37 @@ class ExtractionChecksEachPassageAgainstItsOwnPdfTests(unittest.TestCase):
         self.assertIn('no dice que responda la pregunta', checked['must_do'])
         invented = self.extract(self.claim('Una cita inventada que no aparece en ninguna página de este PDF.'))
         self.assertEqual(invented['passages_checked'], [])
-        self.assertIn('no se encuentra literalmente', invented['passages_unchecked'][0]['why'])
+        self.assertIn('no se encontró en ninguna página', invented['passages_unchecked'][0]['why'])
+        self.assertIsNone(invented['passages_unchecked'][0]['level'])
+
+    def test_a_citation_naming_the_source_as_notebooklm_names_it_is_translated_before_it_is_judged(self):
+        """The pilot's 989 citations all read as «another source» because NotebookLM names it by its own id."""
+        from ez.state import Store, lock, read_json
+        from ez.contracts import digest
+        remote = dict(self.source, notebook_source_id='c80d202a')
+        store = Store(self.folder)
+        state = store.state()
+        state['sources_hash'] = digest([remote])
+        with lock(self.folder):
+            store.commit(state, {'sources.json': [remote]})
+        answer = self.extract(self.claim(QUOTE, source_id='c80d202a'))
+        self.assertEqual([row['claim_id'] for row in answer['passages_checked']], ['c1'])
+        self.assertEqual(answer['passages_unchecked'], [])
+
+    def test_the_format_of_a_quote_may_differ_but_never_its_digits_or_its_signs(self):
+        quote = QUOTE.replace('counter', 'coun-\nter')  # a word cut by a line break keeps no hyphen
+        levelled = self.extract(self.claim(quote))
+        self.assertEqual([row['level'] for row in levelled['passages_checked']], ['format'])
+        changed = self.extract(self.claim(QUOTE.replace('-2', '2')))
+        self.assertEqual(changed['passages_checked'], [])
+        self.assertIn(changed['passages_unchecked'][0]['level'], ('words_only', None))
+
+    def test_a_passage_of_another_page_is_reported_with_its_page_and_still_not_checked(self):
+        other = self.extract(self.claim(QUOTE, page=3))
+        self.assertEqual(other['passages_checked'], [])
+        row = other['passages_unchecked'][0]
+        self.assertEqual((row['level'], row['page'], row['cited_page']), ('another_page', 2, 3))
+        self.assertIn('otra página del mismo PDF', row['why'])
 
     def test_a_citation_of_another_source_or_without_a_page_is_never_counted_as_checked(self):
         for claims in (self.claim(QUOTE, source_id='other'), self.claim(QUOTE, page=None),

@@ -135,10 +135,19 @@ es lo que conviene para una muestra.
 
 `ez curate --project <proyecto> --source <id> --run` extrae **una sola** fuente: le hace esas preguntas a
 NotebookLM, como un minuto cada una, y después coteja cada pasaje citado contra la página del PDF que
-nombra. `passages_checked` son los pasajes que se encontraron literalmente ahí; `passages_unchecked` son los
-que no, con su motivo, y eso no los convierte en falsos, porque NotebookLM normaliza espacios, guiones y
-saltos de línea, pero sí significa que no están comprobados: si usas uno, dilo así y lee la página con
-`ez pdf --source`. Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
+nombra. `passages_checked` son los pasajes que se encontraron en la página que citan, sea literalmente (`literal`) o
+con el formato nivelado (`format`: espacios, saltos de línea, palabras cortadas por un guion, comillas
+tipográficas y guiones largos). Los números, los signos, las mayúsculas y la puntuación **no** se nivelan: un
+`-2` que dice `2` no es el mismo pasaje. `passages_unchecked` son los que no están comprobados ahí, con su
+nivel y su motivo: `another_page` dice en qué otra página del mismo PDF aparece, y `words_only` que en esa
+página están casi todas sus palabras pero no el pasaje tal cual, que es lo que pasa con columnas, tablas y
+leyendas de figura, donde NotebookLM lee en otro orden que la extracción local. Nada de eso los convierte en
+falsos, pero sí significa que no se cotejaron: si usas uno, dilo así y lee la página con `ez pdf --source`.
+Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
+
+Si todas las citas de una fuente caen en la misma página equivocada, `page_offset` dice a qué distancia está
+el texto, porque hay PDFs cuyos números impresos no son sus números de página. Con un desfase detectado el
+cotejo se rehace sumándolo, y el `next_action` avisa que al leer con `ez pdf` hay que sumar esa diferencia.
 
 Si el proyecto no tiene tema declarado en su contexto, la pregunta por el tema no se hace: no se le pregunta
 a NotebookLM por el nombre interno del proyecto, que es un identificador y no un tema. El plan lo avisa con
