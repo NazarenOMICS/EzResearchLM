@@ -43,12 +43,17 @@ def delivery_split(counts, runs_root, project, runs):
     """
     from pathlib import Path
     from ez.state import Store, read_json
-    state_seconds, answer_seconds, bytes_read = 0.0, 0.0, 0
+    state_seconds, answer_seconds, bytes_read, journals = 0.0, 0.0, 0, []
     for row in runs:
         folder = Path(row['path'])
         start = time.perf_counter()
         state = Store(folder).state()
-        state_seconds += time.perf_counter() - start
+        spent = time.perf_counter() - start
+        state_seconds += spent
+        # The snapshot is trusted after hashing the journal's bytes, so what the state costs should follow the
+        # size of that journal and not the number of runs. Per run: its id, those bytes and those seconds.
+        journal = folder / 'events.jsonl'
+        journals.append((row['run_id'], journal.stat().st_size if journal.exists() else 0, round(spent, 3)))
         answer = folder / 'answer.json'
         if not answer.exists() or (state or {}).get('answer', {}).get('status') not in ('complete', 'partial'):
             continue
@@ -56,6 +61,8 @@ def delivery_split(counts, runs_root, project, runs):
         read_json(answer)
         answer_seconds += time.perf_counter() - start
         bytes_read += answer.stat().st_size
+    counts['journals'] = journals
+    counts['megabytes_de_journal'] = round(sum(size for _, size, _ in journals) / 1e6, 2)
     counts['segundos_en_el_estado'] = round(state_seconds, 3)
     counts['segundos_en_answer_json'] = round(answer_seconds, 3)
     counts['megabytes_de_answer_json'] = round(bytes_read / 1e6, 2)

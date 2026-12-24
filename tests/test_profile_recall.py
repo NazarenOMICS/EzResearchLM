@@ -69,3 +69,4 @@ class ThePdfChecksOfTheClaimsStageAreCountedTests(unittest.TestCase):
         # be cached without touching the journal's verification.
         self.assertEqual((counts['segundos_en_answer_json'], counts['megabytes_de_answer_json']), (0.0, 0.0))
         self.assertGreaterEqual(counts['segundos_en_el_estado'], 0)
+        self.assertEqual((counts['journals'], counts['megabytes_de_journal']), ([], 0.0))
