@@ -68,8 +68,38 @@ def check_claim_pdfs(claim, runs_root=None):
             verify_pdf(source, runs_root)
 
 
-def records(runs_root, project, integrity_issues=None, runs=None):
-    """Every delivered claim of the project, newest research first."""
+def cited_pdfs(claim):
+    """What a claim cites, reduced to what it takes to check that each PDF is still that PDF."""
+    return [{'content_sha256': (ref.get('source') or {}).get('content_sha256'),
+             'pdf_path': (ref.get('source') or {}).get('pdf_path')}
+            for ref in claim.get('references', []) if (ref.get('source') or {}).get('content_sha256')]
+
+
+def verified(row, runs_root):
+    """True when every PDF the claim cites is still the PDF it cites; False when one is not.
+
+    Reading the whole base checked 1.777 PDFs for 707 claims, and almost all of those claims are never
+    served: what is checked now is what the answer carries, in score order, and a claim whose PDF fails is
+    dropped and the next one takes its place (2026-12-24). So `integrity_issues` of a recall says what was
+    wrong with what it served, not with the whole base; `ez knowledge`, which maps the project, still checks
+    every claim of it.
+    """
+    from .contracts import ContractError
+    from .library import verify_pdf
+    for source in row.get('cited_pdfs') or []:
+        try:
+            verify_pdf(source, runs_root)
+        except ContractError:
+            return False
+    return True
+
+
+def records(runs_root, project, integrity_issues=None, runs=None, verify=True):
+    """Every delivered claim of the project, newest research first.
+
+    With `verify` false the PDFs are not checked here and each row carries `cited_pdfs`, so the caller checks
+    the claims it is going to serve with `verified` and no others.
+    """
     from .context import history
     from .presenter import claim_citation
     from .contracts import ContractError
@@ -85,13 +115,15 @@ def records(runs_root, project, integrity_issues=None, runs=None):
         from_extraction = (bool(read_json(contract).get('plan', {}).get('extraction')) if contract.exists()
                            else False) or str(row.get('question') or '').startswith(EXTRACTION_PREFIX)
         for claim in answer.get('claims', []):
-            try:
-                check_claim_pdfs(claim, runs_root)
-            except ContractError as exc:
-                if integrity_issues is not None:
-                    integrity_issues.append({'run_id': state['run_id'], 'claim_id': claim['id'], 'problem': str(exc)})
-                continue
-            found.append({'key': f'{state["run_id"]}/{claim["id"]}', 'run_id': state['run_id'], 'claim_id': claim['id'],
+            if verify:
+                try:
+                    check_claim_pdfs(claim, runs_root)
+                except ContractError as exc:
+                    if integrity_issues is not None:
+                        integrity_issues.append({'run_id': state['run_id'], 'claim_id': claim['id'], 'problem': str(exc)})
+                    continue
+            found.append({
+                          **({} if verify else {'cited_pdfs': cited_pdfs(claim)}),'key': f'{state["run_id"]}/{claim["id"]}', 'run_id': state['run_id'], 'claim_id': claim['id'],
                           'from_extraction': from_extraction,
                           'marker': marker(state['run_id'], claim['id']), 'citation': claim_citation(claim),
                           'text': claim['text'], 'context': claim.get('context'), 'question': row['question'],
@@ -367,7 +399,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
     from .context import history
     integrity_issues = []
     runs = history(Path(runs_root), project, limit=500)  # once: records and the PDF list read the same runs
-    rows = records(runs_root, project, integrity_issues, runs)
+    rows = records(runs_root, project, integrity_issues, runs, verify=False)
     documents = [words(' '.join([r['text'], r['context'] or ''] + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
     query = set(words(question))
@@ -379,7 +411,13 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         if identity in seen:
             continue
         seen.add(identity)
-        hits.append(dict(row, score=round(score, 2)))
+        if not verified(row, runs_root):
+            integrity_issues.append({'run_id': row.get('run_id'), 'claim_id': row.get('claim_id'),
+                                     'problem': 'pdf_integrity_error: PDF ausente o cambiado; no se sirve evidencia ni caché.'})
+            continue
+        served = dict(row, score=round(score, 2))
+        served.pop('cited_pdfs', None)
+        hits.append(served)
         if len(hits) == limit:
             break
     asked = topic_words(question)

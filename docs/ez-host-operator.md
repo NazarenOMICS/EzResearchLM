@@ -178,7 +178,10 @@ Nunca respondas con tu memoria como si fuera evidencia:
       úsalos solo para lo que dicen textualmente. Un `in_references: true` solo muestra que el
       artículo aparece citado en una bibliografía; esos pasajes van al final de la lista y
       `reference_passages` dice cuántos son. Antes de reutilizar texto cacheado, EZ coteja
-      el hash del PDF; un PDF ausente o cambiado queda señalado en `integrity_issues`.
+      el hash del PDF; un PDF ausente o cambiado queda señalado en `integrity_issues`. En un recall esa lista
+      dice qué falló entre lo que se sirvió: las afirmaciones se comprueban en orden de puntaje y la que falla
+      se descarta y deja entrar a la siguiente, así que nada se sirve sin comprobar, pero la lista no recorre
+      toda la base; para eso está `ez knowledge`, que comprueba cada afirmación.
    5. `named_works_absent` se limita a un DOI que no coincide exactamente con ninguna fuente del
       proyecto. Un nombre de autor y año que no se resuelve de forma inequívoca aparece en
       `named_works_unresolved` («en 2019» o «hasta 2018» no cuentan como trabajos): no lo presentes

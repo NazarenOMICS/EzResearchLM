@@ -642,3 +642,39 @@ class AnExtractionRunMadeBeforeTheFlagIsStillRecognisedTests(unittest.TestCase):
                            [{'path': str(folder), 'question': EXTRACTION_PREFIX + '(Kim, 2020)',
                              'updated_at': '2026-12-24T00:00:00Z', 'follow_up': True}])
             self.assertEqual([row['from_extraction'] for row in rows], [True, True])
+
+
+class OnlyTheClaimsThatAreServedHaveTheirPdfsCheckedTests(unittest.TestCase):
+    """Reading the whole base checked 1.777 PDFs for 707 claims, and almost none of those claims are served.
+    What is checked is what the answer carries; a claim whose PDF fails is dropped and reported."""
+
+    def setUp(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+
+    def base(self, temp):
+        from profile_growth import build
+        root = Path(temp) / 'runs'
+        build(root, runs=1, sources_per_run=2, pages=2, claims_per_run=2)
+        return root
+
+    def test_a_claim_whose_pdf_changed_is_dropped_reported_and_replaced(self):
+        import tempfile
+        from ez.vault import recall, records
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.base(temp)
+            rows = records(root, 'synthetic', None, None, verify=False)
+            self.assertEqual(len(rows), 2)
+            self.assertTrue(all(row['cited_pdfs'] for row in rows))
+            whole = recall(root, 'synthetic', 'synthetic claim blue counter fixture')
+            self.assertEqual(len(whole['hits']), 2)
+            self.assertEqual(whole['integrity_issues'], [])
+            self.assertNotIn('cited_pdfs', whole['hits'][0])
+            # The PDF one of the two claims cites is replaced, and only that claim stops being served.
+            cited = {row['claim_id']: row['cited_pdfs'][0]['pdf_path'] for row in rows}
+            Path(cited['c1']).write_bytes(b'%PDF-1.4 another document with the same name\n')
+            after = recall(root, 'synthetic', 'synthetic claim blue counter fixture')
+            self.assertEqual([hit['claim_id'] for hit in after['hits']], ['c0'])
+            # The claim is reported, and the source of its PDF is reported too by the page reader.
+            self.assertEqual([issue['claim_id'] for issue in after['integrity_issues'] if 'claim_id' in issue], ['c1'])
+            self.assertTrue(all('pdf_integrity_error' in issue['problem'] for issue in after['integrity_issues']))

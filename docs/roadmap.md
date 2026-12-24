@@ -1731,3 +1731,17 @@ tipo**: hace falta no rehacer el trabajo en cada consulta, y eso es una decisió
 sobre el control de integridad, no una optimización. Antes de proponerla, `profile_recall.py` ahora separa las
 tres partes de la etapa (leer cada entrega, comprobar los PDF citados, armar la fila de cada afirmación), para
 no cachear a ciegas lo que no es.
+
+## 2026-12-24 — Comprobar lo que se sirve, y no toda la base
+
+Con la base extraída, `ez recall` comprobaba la identidad de 1.777 PDF para devolver ocho afirmaciones: casi
+ninguna de las 707 se sirve, y todas se comprobaban igual. Ahora se puntúa primero y se comprueba después, en
+orden de puntaje: la afirmación cuyo PDF falla se descarta, queda anotada en `integrity_issues` y deja entrar a
+la siguiente, así que **nada se sirve sin comprobar** y el gasto deja de crecer con la base. La comprobación
+misma no se aflojó: sigue siendo un hash por archivo y por consulta, y no se cachea entre consultas.
+
+Lo que cambia, y hay que decirlo: `integrity_issues` de un recall ya no recorre la base entera, sino lo que
+esa respuesta sirvió. El barrido completo sigue existiendo en `ez knowledge`, que es el mapa del proyecto y
+comprueba cada afirmación. Dos partes que no se comprueban porque de ellas no se sirve texto: el vocabulario
+con que se decide `corpus_fit` y la lista de obras conocidas con que se resuelve un trabajo nombrado, que salen
+de los metadatos de las fuentes y no de los bytes del PDF.
