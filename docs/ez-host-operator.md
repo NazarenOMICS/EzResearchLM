@@ -163,15 +163,13 @@ Nunca respondas con tu memoria como si fuera evidencia:
       lectura de esa fuente. Si hay que hablar de una fuente en particular, se la lee con
       `ez pdf` y se dice solo «no encontrado en lo consultado», con las páginas devueltas.
    2 bis. Si `low_lexical_overlap` es verdadero, los artículos están probablemente en otro idioma que la
-      pregunta, y eso solo lo arregla quien sabe la traducción, que sos vos. Repetí la misma llamada con
-      `--terms "<los términos de la pregunta en el idioma de los artículos, separados por comas>"`: entran a
-      la búsqueda y se puntúan como una pregunta aparte, y decide la lectura que llega más lejos, igual que
-      ya decidían entre sí las afirmaciones y los PDFs. `coverage`, `focus` y `missing_words` siguen siendo de
-      la pregunta; la otra lectura va en `term_coverage` y `term_pdf_coverage`. No inventes términos que no
-      sean traducción de lo preguntado; la respuesta repite los que diste en `terms_supplied`. Está medido: de
-      30 páginas que justificaban un veredicto del banco de preguntas, solo 4 aparecían buscando en el idioma
-      de la pregunta y 26 hicieron falta en el del corpus. También está medido que medir el veredicto **solo**
-      sobre los términos puntúa peor, así que un término de más ya no borra lo que preguntaste.
+      pregunta. Eso **no** es ausencia, y está medido que traducir la pregunta tampoco arregla este veredicto:
+      pasarle los términos del corpus a `ez recall` se construyó, se midió dos veces contra el banco y se sacó,
+      porque bajaba el acierto de 0,812 a 0,750, arreglaba una pregunta y rompía tres, y los tres errores que le
+      cuestan una búsqueda a la persona eran los mismos con y sin términos. Donde sí pagaron es en la lectura:
+      `ez pdf --terms` trajo la página que el banco anotó en 11 de 22 preguntas, contra 5 sin ellos. Así que si
+      hay una fuente que leer, leela con `ez pdf --terms`, y si no, decí que el corpus no coincide léxicamente,
+      no que no lo dice.
    3. `focus` dice cuánto de la pregunta sostiene *una sola* afirmación o pasaje (`claim_focus` y
       `pdf_focus` por separado), mientras que `coverage` suma lo que tocan todos juntos. Un foco
       bajo con cobertura alta significa que el corpus tiene las piezas repartidas y no la
@@ -196,7 +194,8 @@ Nunca respondas con tu memoria como si fuera evidencia:
    en `docs/agent/entrega.md`. No declares ausencia porque no hubo coincidencias.
    Sin `--pages`, el orden de páginas compara las palabras de la pregunta con las del artículo, así que
    si el artículo está en otro idioma pasa `--terms "<los términos en el idioma del artículo, separados
-   por comas>"`, igual que en `ez recall`; la respuesta repite `terms_supplied`.
+   por comas>"`; la respuesta repite `terms_supplied`. Está medido que ahí duplican las páginas que se
+   encuentran, aunque no mejoren el veredicto de `ez recall`.
    Si esa lectura o `ez recall` no alcanzan, corre `ez ask "<pregunta>" --project <proyecto>`. Ese
    comando consulta primero la base del propio proyecto: si el corpus cubre la pregunta responde en
    segundos con `kind: ask_local`, sin gastar un minuto de NotebookLM, y su `must_do` pide nombrar el

@@ -189,7 +189,7 @@ class FullTextRecallTests(unittest.TestCase):
             main(['recall', 'Smith 2019', '--project', 'p', '--root', temp, '--json'])
         hint = json.loads(output.getvalue())['next_action']
         self.assertIn('Smith 2019 no está entre las fuentes', hint)
-        self.assertIn('idioma de los artículos', hint)
+        self.assertIn('idioma del artículo', hint)
 
     def test_recall_finds_its_project_in_the_forms_agents_write(self):
         # A live agent wrote «ez recall <run> "<q>"» and «ez recall <project> "<q>"», and a missing --project searched an
@@ -271,67 +271,44 @@ class FullTextRecallTests(unittest.TestCase):
         self.assertIn('pdf-' + 'ab' * 6 + '-p1', result['claims_used'])
 
 
-class TermsInTheCorpusLanguageTests(unittest.TestCase):
-    """The questions are in Spanish and the articles in English: 26 of 30 justifying pages needed English (2026-12-24)."""
+class TheQuestionIsNotTranslatedForTheVerdictTests(unittest.TestCase):
+    """Translating the question for `recall` was built, measured twice against the bank's version 3 and removed:
+    0,750 of accuracy against 0,812, one question fixed and three broken, and the three errors that cost a search
+    were the same with and without it. `ez pdf --terms` keeps them, where they doubled the pages found."""
     PAGES = ['Results. Ethambutol inhibited the arabinosyltransferase EmbC and lowered the growth rate.']
 
-    def recall(self, question, terms=None):
+    def recall(self, question):
         import tempfile
         from ez.vault import recall
         source = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'title': 'Growth under ethambutol',
                   'authors': ['Kim J'], 'year': 2020, 'pdf_path': 'x.pdf'}
         with tempfile.TemporaryDirectory() as temp, patch('ez.library.project_sources', return_value=[source]), \
                 patch('ez.vault.page_cache', return_value=self.PAGES):
-            return recall(Path(temp) / 'runs', 'p', question, terms=terms)
+            return recall(Path(temp) / 'runs', 'p', question)
 
-    def test_a_spanish_question_finds_nothing_and_the_same_question_in_english_does(self):
-        spanish = self.recall('¿El etambutol inhibe la arabinosiltransferasa?')
-        self.assertEqual(spanish['pdf_passages'], [])
-        self.assertEqual(spanish['terms_supplied'], [])
-        self.assertEqual(spanish['coverage_over'], 'question')
-        with_terms = self.recall('¿El etambutol inhibe la arabinosiltransferasa?',
-                                 terms=['ethambutol', 'arabinosyltransferase'])
-        self.assertTrue(with_terms['pdf_passages'])
-        self.assertEqual(with_terms['terms_supplied'], ['ethambutol', 'arabinosyltransferase'])
-        self.assertEqual(with_terms['coverage_over'], 'question_or_terms')
-        self.assertGreater(with_terms['term_pdf_coverage'], spanish['pdf_coverage'])
+    def test_recall_takes_no_terms_and_says_what_it_measured_coverage_over(self):
+        from inspect import signature
+        from ez.vault import recall
+        self.assertNotIn('terms', signature(recall).parameters)
+        answer = self.recall('¿El etambutol inhibe la arabinosiltransferasa?')
+        self.assertEqual(answer['coverage_over'], 'question')
+        self.assertNotIn('terms_supplied', answer)
 
-    def test_terms_of_another_subject_do_not_erase_what_the_question_asked(self):
-        """Measured: with coverage over the terms alone, four terms of another subject turned every covered
-        question of the bank into absent, because the verdict stopped depending on the question."""
-        question = 'Does ethambutol inhibit the arabinosyltransferase?'
-        asked = self.recall(question)
-        strayed = self.recall(question, terms=['photosynthesis', 'chlorophyll'])
-        self.assertTrue(strayed['pdf_passages'])
-        self.assertEqual(strayed['pdf_coverage'], asked['pdf_coverage'])
-        self.assertEqual(strayed['corpus_fit'], asked['corpus_fit'])
-
-    def test_empty_terms_change_nothing(self):
-        plain = self.recall('¿El etambutol inhibe la arabinosiltransferasa?')
-        blank = self.recall('¿El etambutol inhibe la arabinosiltransferasa?', terms=['', '  '])
-        self.assertEqual((blank['terms_supplied'], blank['coverage_over']), ([], 'question'))
-        self.assertEqual(blank['pdf_coverage'], plain['pdf_coverage'])
-
-    def test_the_hint_asks_for_the_terms_once_and_not_again_when_they_came(self):
+    def test_a_question_in_the_other_language_is_still_not_an_absence_and_the_hint_sends_it_to_the_reader(self):
         from argparse import Namespace
         from contextlib import redirect_stdout
         from io import StringIO
         import json
         import tempfile
-
-        def hint(terms):
-            output = StringIO()
-            with tempfile.TemporaryDirectory() as temp, patch('ez.cli.recall_project', return_value=('p', 'q')), \
-                    patch('ez.vault.recall', return_value=dict(self.recall('¿El etambutol?'),
-                                                               low_lexical_overlap=True, terms_supplied=terms)), \
-                    redirect_stdout(output):
-                cli.recall_command(Path(temp), Namespace(project='p', question=['q'], limit=8, terms=None,
-                                                         json=True, full=True))
-            return json.loads(output.getvalue())['next_action']
-
-        self.assertIn('--terms', hint([]))
-        self.assertIn('otro idioma', hint([]))
-        self.assertNotIn('--terms', hint(['ethambutol']))
+        output = StringIO()
+        with tempfile.TemporaryDirectory() as temp, patch('ez.cli.recall_project', return_value=('p', 'q')), \
+                patch('ez.vault.recall', return_value=dict(self.recall('¿El etambutol?'), low_lexical_overlap=True)), \
+                redirect_stdout(output):
+            cli.recall_command(Path(temp), Namespace(project='p', question=['q'], limit=8, json=True, full=True))
+        hint = json.loads(output.getvalue())['next_action']
+        self.assertIn('otro idioma', hint)
+        self.assertIn('ez pdf --terms', hint)
+        self.assertIn('no lo tomes como ausencia', hint)
 
 
 class CorpusFitTests(unittest.TestCase):

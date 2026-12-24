@@ -187,7 +187,12 @@ def pdf_chunks(runs_root, project, sources=None):
 
 
 def bm25(query, documents):
-    """Okapi BM25 score of each document (a list of words) for the query words."""
+    """Okapi BM25 score of each document (a list of words) for the query words.
+
+    Scoring only the documents that hold a query word, counted in the same pass that counts the corpus, was
+    tried and measured on 9.800 synthetic passages of the shape of the real corpus: 0,077 s against 0,082 for a
+    question of 6 words and 0,123 against 0,097 for one of 60, same scores. It does not pay (2026-12-24).
+    """
     frequency = Counter(w for d in documents for w in set(d))
     average = sum(map(len, documents)) / len(documents) if documents else 0
     scores = []
@@ -328,18 +333,16 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=T
     return 'covered', off
 
 
-def recall(runs_root, project, question, limit=8, pdf_limit=6, terms=None):
+def recall(runs_root, project, question, limit=8, pdf_limit=6):
     """BM25 over each claim with its passages and source titles; coverage says how much of the question they touch.
 
-    `terms` are the question's words in the corpus's own language, given by the operator, which is already a
-    model and knows how the subject of the question is written in the articles. Re-labelling the bank found 35 of 37
-    questions held words the corpus «does not contain», almost all of it because the questions are in Spanish
-    and the articles in English. Terms widen the query, and they are scored as a question of their own: the
-    verdict is whichever of the two reaches further, the way the claims and the PDFs already decide between
-    them. Measuring the verdict over the terms ALONE was tried and scored worse (0,750 against 0,812 over the
-    32 scored questions of the bank's version 3); four terms of another subject, passed to every question,
-    then turned all 22 covered into absent, because the verdict had stopped depending on what was asked.
-    Coverage, focus and missing_words stay over the question; `term_coverage` reports the other reading.
+    Giving this the question's words in the corpus's own language was built, measured twice against the bank's
+    version 3 and removed: 0,750 of accuracy against the 0,812 of the Spanish question, scoring the terms over
+    the question alone, and 0,750 again scoring them as a question of their own. Over the 32 scored questions
+    it fixed one and broke three, and the three errors that cost the person a search (an absent question read
+    as covered) were the same with and without them. Where the terms did pay is the local reader, which found
+    the bank's own page in 11 of 22 questions with them and 5 without, so `ez pdf --terms` keeps them
+    (2026-12-24).
     """
     from .library import project_sources
     from .workspace import topic_words
@@ -349,8 +352,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6, terms=None):
     rows = records(runs_root, project, integrity_issues, runs)
     documents = [words(' '.join([r['text'], r['context'] or ''] + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
-    terms = [t.strip() for t in (terms or []) if t.strip()]
-    query = set(words(question)) | set(words(' '.join(terms)))
+    query = set(words(question))
     scored = [(score, row) for score, row in zip(bm25(query, documents), rows) if score > 0]
     scored.sort(key=lambda item: -item[0])
     hits, seen = [], set()
@@ -412,15 +414,6 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6, terms=None):
     # Retrieval cannot tell whether the matches answer; the agent reads them («partial» claimed a judgment it never made).
     evidence = 'needs_judgment' if hits or passages else 'none'
     fit, off_corpus = corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=bool(rows))
-    asked_in_corpus = topic_words(' '.join(terms)) if terms else set()
-    term_coverage = round(len(asked_in_corpus & touched) / len(asked_in_corpus), 2) if asked_in_corpus else 0.0
-    term_pdf_coverage = round(len(asked_in_corpus & pdf_touched) / len(asked_in_corpus), 2) if asked_in_corpus else 0.0
-    if asked_in_corpus:  # the terms are the same question as the corpus writes it: whichever reaches further decides
-        reach = ('absent', 'thin', 'covered')
-        other, off_other = corpus_fit(asked_in_corpus, vocabulary, term_coverage, term_pdf_coverage,
-                                      absent_works, claims=bool(rows))
-        if reach.index(other) > reach.index(fit):
-            fit, off_corpus = other, off_other
     if fit == 'absent':
         # Filling the limit with the best of what there is reads as an answer by abundance: 8 claims came back
         # for a subject the corpus never mentions (2026-12-08).
@@ -434,8 +427,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6, terms=None):
             'named_works_unresolved': unresolved_works, 'integrity_issues': integrity_issues,
             'retrieval_coverage': coverage, 'answer_assessed': False,
             'low_lexical_overlap': mismatch, 'query_language_mismatch': None,
-            'terms_supplied': terms, 'coverage_over': 'question_or_terms' if terms else 'question',
-            'term_coverage': term_coverage, 'term_pdf_coverage': term_pdf_coverage}
+            'coverage_over': 'question'}
 
 
 def note_name(source):

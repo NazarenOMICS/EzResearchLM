@@ -1510,3 +1510,23 @@ incremental para servir de algo: lo troceado y lo tokenizado por fuente, aparead
 fuente y al hash del journal de su corrida, que es lo que la comprobación de integridad ya calcula, de modo
 que una base que crece solo pague por lo que entró. Los segundos absolutos no valen fuera de esta máquina y
 el aviso de método del corpus sintético sigue en pie: sirve para comparar tamaños entre sí.
+
+## 2026-12-24 — La pregunta no se traduce para el veredicto, sí para leer la página
+
+Medido dos veces contra la versión 3 del banco, con las 32 preguntas puntuables y las 5 dudosas aparte,
+`ez recall --terms` **no se queda**: 0,750 de acierto contra 0,812 de la pregunta en castellano, idéntico antes
+y después de arreglar el control negativo. Mueve cinco preguntas: arregla una `thin` que pasa a `covered`, y
+rompe tres, una `thin` que pasa a `covered` sin estarlo y dos de otro tema que pasan de `absent` a `thin`. Los
+tres errores que le cuestan una búsqueda a la persona, `absent` dadas por `covered`, son los mismos con y sin
+términos, así que el idioma no los explica y la hipótesis que abrió este hilo queda cerrada con datos. El
+arreglo del control negativo sí quedó comprobado: con cuatro términos de otro tema pasados a todas las
+preguntas, el acierto vuelve a ser el de la línea base en lugar de derrumbarse a 0,219.
+
+Donde los mismos términos pagan es la lectura local. Con `ez pdf` sin `--pages`, que devuelve tres páginas, la
+página que el banco anotó aparece en 11 de 22 preguntas con `--terms` y en 5 sin ellos; seis preguntas aciertan
+solo con términos y ninguna deja de acertar por tenerlos. Es un piso, porque cuenta como acierto solo la página
+anotada y puede haber otras que respondan.
+
+Así que `--terms` sale de `recall` y de `ez_recall`, y se queda en `ez pdf` y `ez_pdf`. Cuando
+`low_lexical_overlap` es verdadero, el `next_action` ya no pide traducir la pregunta: dice que el veredicto no
+mejora por eso, que no se tome como ausencia, y manda a leer la fuente con `ez pdf --terms`.

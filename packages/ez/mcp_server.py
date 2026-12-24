@@ -142,13 +142,12 @@ def ez_projects(question: str | None = None):
     return ez('projects', *(['--suggest', question] if question else []), seconds=120)
 
 
-def ez_recall(question: str, project: str | None = None, full: bool = False, terms: str | None = None):
+def ez_recall(question: str, project: str | None = None, full: bool = False):
     """Recupera afirmaciones entregadas y pasajes; las coincidencias no prueban suficiencia ni verificación.
     full=True amplía los detalles recortados. Sin project usa el único proyecto; con varios pide elegir.
-    terms son los términos de la pregunta en el idioma de los artículos, separados por comas:
-    pásalos en esta misma llamada cuando el corpus esté en otro idioma, y que sean traducción de lo preguntado."""
+    Traducir la pregunta al idioma del corpus no mejora este veredicto, está medido: eso va en ez_pdf."""
     return ez('recall', question, *(['--project', project] if project else []), *(['--full'] if full else []),
-              *(['--terms', terms] if terms else []), seconds=120)
+              seconds=120)
 
 
 def ez_ask(question: str, project: str = 'general', notebook: bool = False):
