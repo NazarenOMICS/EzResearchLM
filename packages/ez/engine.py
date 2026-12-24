@@ -129,9 +129,13 @@ class Engine:
         remaining = self.contract['budgets']['run_seconds'] - self.used_before - (time.monotonic() - self.started)
         if remaining <= 0:
             raise Pause('budget_exhausted', 'Se agotó el presupuesto de tiempo de la corrida.', 3)
+        started = time.monotonic()
         result = self.runner(argv, timeout=min(seconds, remaining), cwd=self.folder)
+        # How long the call took, so that the time spent waiting for NotebookLM can be told from the time spent
+        # in EZ without guessing it from the gap between two events (2026-12-24).
         self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
-                                              'exit_code': result.returncode, 'reason': result.reason})
+                                              'exit_code': result.returncode, 'reason': result.reason,
+                                              'seconds': round(time.monotonic() - started, 3)})
         return result
 
     def call_many(self, commands, seconds):
@@ -140,11 +144,18 @@ class Engine:
         remaining = self.contract['budgets']['run_seconds'] - self.used_before - (time.monotonic() - self.started)
         if remaining <= 0:
             raise Pause('budget_exhausted', 'Se agotó el presupuesto de tiempo de la corrida.', 3)
+        def timed(argv):
+            started = time.monotonic()
+            result = self.runner(argv, timeout=min(seconds, remaining), cwd=self.folder)
+            return result, round(time.monotonic() - started, 3)
+
         with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as pool:
-            results = list(pool.map(lambda argv: self.runner(argv, timeout=min(seconds, remaining), cwd=self.folder), commands))
-        for argv, result in zip(commands, results):
+            timings = list(pool.map(timed, commands))
+        results = [result for result, _ in timings]
+        for argv, (result, elapsed) in zip(commands, timings):
             self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
-                                                  'exit_code': result.returncode, 'reason': result.reason})
+                                                  'exit_code': result.returncode, 'reason': result.reason,
+                                                  'seconds': elapsed})
         return results
 
     def notebook(self, args, seconds=60):
