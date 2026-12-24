@@ -1,0 +1,102 @@
+"""The map of the project's local base: what it holds, what it repeats, and where it has no knowledge."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+from ez import cli
+from ez.contracts import ContractError
+from ez.knowledge import survey
+
+
+def claim(marker, text, source_id='s1', page=2, run_id='r1'):
+    return {'key': f'{run_id}/{marker}', 'run_id': run_id, 'claim_id': marker, 'marker': f'[EZ:{run_id}/{marker}]',
+            'citation': '(Kim y Lee, 2020)', 'text': text, 'context': None, 'question': 'Una pregunta larga',
+            'delivery': 'verified', 'date': '2026-12-01', 'path': 'x', 'verification': {},
+            'passages': [{'text': 'pasaje', 'page': page, 'source': {'source_id': source_id}}]}
+
+
+def source(source_id, title='Un artículo'):
+    return {'source_id': source_id, 'content_sha256': 'ab' * 32, 'title': title, 'authors': ['Kim J', 'Lee S'],
+            'year': 2020, 'pdf_path': 'x.pdf', 'validation_status': 'valid', 'identity_status': 'verified'}
+
+
+class KnowledgeSurveyTests(unittest.TestCase):
+    def survey(self, claims, sources, runs=None, limit=20):
+        runs = runs if runs is not None else [{'run_id': 'r1', 'path': 'x', 'question': 'Una pregunta',
+                                               'updated_at': '2026-12-01T00:00:00Z', 'follow_up': False}]
+        with patch('ez.context.history', return_value=runs), \
+                patch('ez.vault.records', return_value=claims), \
+                patch('ez.library.project_sources', return_value=sources):
+            return survey(Path('runs'), 'p', limit)
+
+    def test_a_loaded_source_without_claims_is_named_as_the_hole_it_is(self):
+        value = self.survey([claim('c1', 'El fármaco baja la tasa de crecimiento.')],
+                            [source('s1'), source('s2', 'Otro artículo'), source('s3')])
+        self.assertEqual(value['totals'], {'sources': 3, 'sources_without_claims': 2, 'claims': 1, 'researches': 1,
+                                          'near_duplicate_groups': 0, 'groups_worth_checking': 0})
+        self.assertEqual(value['sources_without_claims'], ['s2', 's3'])
+        self.assertEqual([row['source_id'] for row in value['sources']], ['s2', 's3', 's1'])
+        held = next(row for row in value['sources'] if row['source_id'] == 's1')
+        self.assertEqual((held['claims'], held['pages_with_evidence'], held['extracted']), (1, [2], True))
+        self.assertFalse(next(row for row in value['sources'] if row['source_id'] == 's2')['extracted'])
+
+    def test_the_same_claim_delivered_in_two_researches_is_grouped_as_a_duplicate(self):
+        text = 'El fármaco baja la tasa de crecimiento en medio CGXII.'
+        value = self.survey([claim('c1', text), claim('c2', text, run_id='r2'),
+                             claim('c3', 'La envoltura celular cambia su composición.')],
+                            [source('s1')])
+        self.assertEqual(value['totals']['near_duplicate_groups'], 1)
+        group = value['near_duplicates'][0]['claims']
+        self.assertEqual(sorted(row['run_id'] for row in group), ['r1', 'r2'])
+        self.assertEqual(group[0]['marker'], '[EZ:r1/c1]')
+
+    def test_claims_on_the_same_page_that_differ_are_offered_for_checking_not_called_contradictions(self):
+        value = self.survey([claim('c1', 'El fármaco baja la tasa de crecimiento en medio CGXII.'),
+                             claim('c2', 'El fármaco no baja la tasa de crecimiento en medio rico.', run_id='r2')],
+                            [source('s1')])
+        self.assertEqual(value['totals']['groups_worth_checking'], 1)
+        row = value['worth_checking'][0]
+        self.assertEqual((row['source_id'], row['page']), ('s1', 2))
+        self.assertEqual([c['marker'] for c in row['claims']], ['[EZ:r1/c1]', '[EZ:r2/c2]'])
+        self.assertIn('no contradicciones comprobadas', value['must_do'])
+        self.assertIn('no es evidencia', value['must_do'])
+
+    def test_two_claims_on_different_pages_are_not_compared_with_each_other(self):
+        value = self.survey([claim('c1', 'El fármaco baja la tasa de crecimiento en medio CGXII.', page=2),
+                             claim('c2', 'El fármaco no baja la tasa de crecimiento en medio rico.', page=5)],
+                            [source('s1')])
+        self.assertEqual(value['totals']['groups_worth_checking'], 0)
+
+    def test_long_text_is_clipped_and_says_so(self):
+        value = self.survey([claim('c1', 'palabra ' * 200), claim('c2', 'palabra ' * 200, run_id='r2')],
+                            [source('s1')])
+        shown = value['near_duplicates'][0]['claims'][0]
+        self.assertTrue(shown['truncated'])
+        self.assertLessEqual(len(shown['text']), 202)
+
+    def test_a_project_without_researches_is_refused_instead_of_answered_empty(self):
+        with self.assertRaisesRegex(ContractError, 'todavía no tiene corridas'):
+            self.survey([], [], runs=[])
+
+    def test_the_command_emits_the_map_with_its_rules(self):
+        runs = [{'run_id': 'r1', 'path': 'x', 'question': 'Una pregunta', 'updated_at': '2026-12-01T00:00:00Z',
+                 'follow_up': False}]
+        output = StringIO()
+        with patch('ez.context.history', return_value=runs), \
+                patch('ez.vault.records', return_value=[claim('c1', 'Algo medido.')]), \
+                patch('ez.library.project_sources', return_value=[source('s1'), source('s2')]), \
+                patch('ez.cli.load_environment'), patch('ez.cli.load_user_config'), redirect_stdout(output):
+            code = cli.main(['--root', 'runs', 'knowledge', '--project', 'p', '--json'])
+        value = json.loads(output.getvalue())
+        self.assertEqual(code, 0)
+        self.assertEqual((value['kind'], value['project']), ('knowledge', 'p'))
+        self.assertEqual(value['sources_without_claims'], ['s2'])
+        self.assertIn('extracted: false', value['next_action'])
+        self.assertIn('operator_reminder', value)
+
+
+if __name__ == '__main__':
+    unittest.main()

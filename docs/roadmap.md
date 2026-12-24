@@ -1343,3 +1343,25 @@ y lo recortado se sigue contando en `omitted_passages`, `omitted_characters` y `
 
 Queda sin medir si esto baja las llamadas por turno: hay que volver a correr el arnés. Lo medido es el
 tamaño, no el arrastre, que depende de cuántas llamadas vengan después.
+
+## El mapa de lo que la base ya sabe (2026-12-24)
+
+Paso 2 del plan del objetivo ampliado. `ez knowledge --project <proyecto>` responde qué tiene la base
+local y dónde tiene huecos, sin consultar NotebookLM y sin abrir una corrida.
+
+Por fuente verificada del proyecto dice cuántas afirmaciones dejó, en qué páginas hay evidencia y si se
+le extrajo algo (`extracted`). Las fuentes con `extracted: false` son el hueco que importa: están
+cargadas, se pagó por descargarlas y verificarlas, y nadie les preguntó nada, así que no aportan
+conocimiento. Las lista aparte y el `next_action` dice que ahí es donde preguntar rinde.
+
+Agrupa además lo que se repite y lo que conviene cotejar. Dos afirmaciones de investigaciones distintas
+cuyo vocabulario se superpone por encima de 0,9 van a `near_duplicates`. Dos afirmaciones sobre la misma
+fuente y la misma página que se superponen entre 0,4 y 0,9 van a `worth_checking`. Esa segunda lista se
+llama así a propósito: son candidatos a cotejar, no contradicciones comprobadas, porque la comparación
+es de palabras y no de significados, y quien decide es la persona leyendo los pasajes. Afirmaciones de
+páginas distintas no se comparan entre sí, porque decir lo contrario de otra página no es contradecirse.
+
+El mapa no es evidencia. Su texto va recortado a 200 caracteres con su marca de recorte, cada fila lleva
+el marcador de la afirmación, y el `must_do` dice que para responder hay que recuperar la afirmación con
+`ez recall` o `ez status --answer`, que son los caminos que comprueban sus PDFs. Un proyecto sin corridas
+se rechaza en lugar de devolver un mapa vacío. Está en CLI, en MCP y en el manifiesto de la extensión.

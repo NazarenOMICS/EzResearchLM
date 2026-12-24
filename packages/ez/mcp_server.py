@@ -175,6 +175,12 @@ def ez_pdf_claims(project: str, claim: str | None = None, check_text: str | None
               *(['--check-text', check_text] if check_text is not None else []), seconds=120)
 
 
+def ez_knowledge(project: str, limit: int = 20):
+    """Mapa de la base local: qué fuentes dejaron conocimiento, cuáles están cargadas sin extraer, qué se repite y
+    qué conviene cotejar. No es evidencia y su texto está recortado: para responder, recupera con ez_recall."""
+    return ez('knowledge', '--project', project, '--limit', limit, seconds=300)
+
+
 def ez_context(project: str = 'general', settings: dict | None = None):
     """Lee o guarda preferencias del proyecto (idioma, disciplina, objetivo, inclusiones, exclusiones, período)."""
     arguments = ['context', '--project', project]
@@ -340,7 +346,7 @@ def ez_doctor(run: str):
     return ez('doctor', str(run_folder(run)), seconds=120)
 
 
-TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_pdf, ez_pdf_claim, ez_pdf_claims, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
+TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_pdf, ez_pdf_claim, ez_pdf_claims, ez_knowledge, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
          ez_rescue, ez_draft, ez_verify, ez_export, ez_open_folder, ez_doctor)
 
 

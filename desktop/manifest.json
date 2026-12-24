@@ -64,6 +64,10 @@
       "description": "Recuperar propuestas locales y comprobar sus marcadores"
     },
     {
+      "name": "ez_knowledge",
+      "description": "Mapa de la base local: qué sabe el proyecto y dónde tiene huecos"
+    },
+    {
       "name": "ez_context",
       "description": "Preferencias del proyecto"
     },

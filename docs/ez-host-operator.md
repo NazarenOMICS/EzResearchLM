@@ -198,6 +198,17 @@ Nunca respondas con tu memoria como si fuera evidencia:
    estén en el corpus; si un artículo externo parece necesario, propón sumarlo con una
    investigación nueva.
 
+**Qué sabe la base.** Cuando la persona pregunta qué tiene cargado, por dónde seguir, o si su
+base cubre un tema, corre `ez knowledge --project <proyecto> --json`. Devuelve, por fuente,
+cuántas afirmaciones dejó y en qué páginas, cuáles están cargadas sin conocimiento extraído
+(`extracted: false`), qué afirmaciones se repiten entre investigaciones y cuáles conviene cotejar
+porque hablan de la misma página y dicen cosas distintas. No es evidencia y su texto está
+recortado: no cites nada de ahí, y para responder recupera la afirmación con `ez recall` o
+`ez status <corrida> --answer`, que comprueban sus PDFs. Los grupos de `worth_checking` son
+candidatos a cotejar, no contradicciones comprobadas: EZ compara palabras, no significados.
+Una fuente con `extracted: false` es el lugar donde preguntar rinde más, porque está cargada y
+nadie le preguntó nada todavía.
+
 **Otro día.** Corre `ez projects --json`, muéstrale sus proyectos (nombre, investigaciones,
 última actividad) y pregúntale en cuál sigue; lee `ez context --project <proyecto> --json` y
 retoma sin repetir la entrevista. Si pregunta dónde quedan sus cosas, la organización está en
