@@ -41,6 +41,14 @@ Before committing edits to long-lived Markdown or index files:
 3. Review `git diff --stat` and the full `git diff` before staging. Unexpected large deletions
    or mid-word endings are blockers.
 
+## How long a call took
+
+Every `external_result` carries `seconds`. Without it, the only way to tell the time spent waiting for
+NotebookLM from the time spent in EZ was the gap between two events, which holds both.
+`scripts/profile_notebook.py` reads a finished run's journal and splits its wall time into NotebookLM, the
+other external calls and what is outside the calls; on an older journal it falls back to the gap and says so,
+per run and per operation, instead of passing one measurement off as the other.
+
 ## Verifying a journal once per query
 
 `Store.state()` keeps the state it verified in this process, keyed by the size and time of the journal and of

@@ -1865,3 +1865,18 @@ import de `ez.cli`, lanzador y salida), unos 43 ms por PDF (1,28 s con 30) y ~1,
 los PDF son 1,15 s y es el tramo más grande. Con las 30 fuentes extraídas la cuenta da ~5,6 s de espera real.
 O sea que la meta de <2 s no se sostiene sin un proceso que quede abierto y guarde en memoria lo troceado,
 comprobando los PDF igual que hoy; sin eso, conviene revisar la meta. Nada de eso está construido.
+
+## 2026-12-24 — Cuánto tarda cada llamada, anotado en el journal
+
+Naza cambió la prioridad: la velocidad de la consulta le alcanza, lo que le pesa es el tiempo y los tokens que
+se gastan trabajando con NotebookLM. Para medirlo sin estimar, cada `external_result` ahora anota `seconds`, el
+tiempo que tardó esa llamada, también en las que corren en paralelo. `scripts/profile_notebook.py` lee el
+journal de una corrida terminada y separa su reloj en tres: lo que se esperó a NotebookLM, lo que se fue en las
+otras llamadas externas y lo que queda fuera de las llamadas, que es EZ y los turnos del agente anfitrión. Un
+journal viejo no trae `seconds` y entonces el tiempo de una llamada se toma como el hueco desde el evento
+anterior, que incluye lo que EZ hizo en el medio: la respuesta lo dice por corrida (`measured`, `estimated` o
+`mixed`) en vez de hacer pasar una cosa por la otra.
+
+Los tokens no están ahí y no son de EZ: lo que paga la cuenta es el contexto que el agente anfitrión reenvía en
+cada llamada, y eso solo lo registra el arnés. El perfilador devuelve las llamadas por operación para poder leer
+los dos registros al lado.
