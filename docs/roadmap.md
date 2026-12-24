@@ -1530,3 +1530,9 @@ anotada y puede haber otras que respondan.
 Así que `--terms` sale de `recall` y de `ez_recall`, y se queda en `ez pdf` y `ez_pdf`. Cuando
 `low_lexical_overlap` es verdadero, el `next_action` ya no pide traducir la pregunta: dice que el veredicto no
 mejora por eso, que no se tome como ausencia, y manda a leer la fuente con `ez pdf --terms`.
+
+El banco quedó en el repo como versión 3 del gold set, documentada en `gold_set_benchmark/CAMBIOS.md` como
+piden sus reglas, con los términos traducidos de cada pregunta en `terminos_recall_v3.csv` y un puntuador
+propio, `puntuar_recall_v3.py`, que cruza por id contra el banco viejo porque el CSV nuevo no trae la columna
+`pregunta` y no se toca el viejo para que la traiga. El informe de las dos mediciones está en
+`docs/evaluation/recall-v3-2026-12-24.md`.
