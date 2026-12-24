@@ -376,10 +376,10 @@ class LocateGradesWithoutLooseningTheGateTests(unittest.TestCase):
         self.assertIsNone(local_pdf.locate('Una frase que no está en ninguna página de este documento',
                                            self.PAGES, 1)['level'])
 
-    def test_a_constant_distance_between_cited_and_real_pages_is_reported_and_a_mixed_one_is_not(self):
-        same = [{'cited_page': 1, 'page': 4}, {'cited_page': 2, 'page': 5}, {'cited_page': 7, 'page': 10}]
-        self.assertEqual(local_pdf.page_offset(same), 3)
-        self.assertEqual(local_pdf.page_offset(same[:2]), 0)
-        self.assertEqual(local_pdf.page_offset(same + [{'cited_page': 3, 'page': 9}]), 0)
-        self.assertEqual(local_pdf.page_offset(same + [{'cited_page': 3, 'page': 3}]), 0)
-        self.assertEqual(local_pdf.page_offset([]), 0)
+    def test_a_space_that_is_missing_or_left_over_is_levelled_and_nothing_else_is(self):
+        pages = {1: 'Results.The synthetic blue counter changed from -2 to +3units in this fixture.'}
+        quote = 'The synthetic blue counter changed from -2 to +3 units in this fixture.'
+        self.assertEqual(local_pdf.locate(quote, pages, 1)['level'], 'spacing')
+        for changed in (quote.replace('-2', '2'), quote.replace('+3', '+4'), quote.replace('fixture.', 'fixture!'),
+                        quote.lower()):
+            self.assertIn(local_pdf.locate(changed, pages, 1)['level'], ('words_only', None), changed)

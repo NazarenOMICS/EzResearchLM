@@ -240,14 +240,9 @@ def extract(runs_root, project, selector, limit=None):
                 unchecked.append(dict(row, why='La cita no trae página y pasaje para poder cotejarla.'))
                 continue
             found.append(dict(row, quote=quote, **local_pdf.locate(quote, pages, page)))
-    # A PDF whose printed numbers are not its page numbers cites every passage off by the same amount: two of
-    # the pilot's six articles did (+3 and +6), so the offset is found once and the pages are read again.
-    offset = local_pdf.page_offset(found)
-    if offset:
-        found = [dict(row, **local_pdf.locate(row['quote'], pages, row['cited_page'], offset)) for row in found]
     for row in found:
         row = {key: value for key, value in row.items() if key != 'quote'}
-        if row['level'] in ('literal', 'format', 'spans_pages'):
+        if row['level'] in ('literal', 'format', 'spacing', 'spans_pages'):
             checked.append(row)
         else:
             why = {'another_page': 'El pasaje está en otra página del mismo PDF, no en la citada.',
@@ -257,20 +252,18 @@ def extract(runs_root, project, selector, limit=None):
     return {'kind': 'extraction', 'project': project, 'source': local_pdf.about(source), 'path': str(folder),
             'questions_asked': [q['id'] for q in questions], 'claims': len(answer.get('claims', [])),
             'passages_checked': checked, 'passages_unchecked': unchecked, 'applied': True,
-            'semantic_assessment': False, 'page_offset': offset,
+            'semantic_assessment': False,
             'levels': {level: sum(row.get('level') == level for row in found)
-                       for level in ('literal', 'format', 'spans_pages', 'another_page', 'words_only',
+                       for level in ('literal', 'format', 'spacing', 'spans_pages', 'another_page', 'words_only',
                                      None)},
             'must_do': ('Di lo que esta fuente aportó solo con sus marcadores y su cita. Un pasaje en '
-                        'passages_checked se encontró en la página que cita, literal, con el formato nivelado o '
-                        'empezando ahí y siguiendo en la página de al lado '
+                        'passages_checked se encontró en la página que cita: literal, con el formato nivelado, '
+                        'con los espacios ignorados o empezando ahí y siguiendo en la página de al lado '
                         '(espacios, cortes de palabra y comillas; los números y los signos no se tocan). Uno en '
                         'passages_unchecked no está comprobado ahí, aunque diga en qué otra página aparecen sus '
                         'palabras: si lo usas, dilo así y lee esa página con ez pdf --source. Encontrar el pasaje '
                         'no dice que responda la pregunta: eso lo juzgas tú al leerlo.'),
             'next_action': (f'Se comprobaron {len(checked)} pasajes de {len(checked) + len(unchecked)} en el PDF de '
                             'esta fuente'
-                            + (f'. Ojo: las páginas que cita están corridas {offset} respecto de las del PDF, así que '
-                               'al leer con ez pdf hay que sumar esa diferencia.' if offset else '.')
-                            + ' Sigue con la próxima fuente del plan (ez curate --plan) de a una, y detente si '
+                            + '. Sigue con la próxima fuente del plan (ez curate --plan) de a una, y detente si '
                             'NotebookLM pide iniciar sesión o avisa de un límite de uso.')}

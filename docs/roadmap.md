@@ -1602,3 +1602,15 @@ está en el corpus. Ahora una pregunta del contrato puede nombrar sus fuentes (`
 `notebook_questions`) y el motor la hace con esos `--source` y no con todo el notebook; si ninguna de las
 fuentes que nombra está lista, no pregunta sobre otras: falla y lo dice. La extracción acota así cada una de
 sus preguntas a la fuente que extrae.
+
+Recotejadas las mismas seis fuentes con el criterio estricto del repo, quedaban comprobadas 125 de 950, y el
+motivo no eran las mayúsculas ni la puntuación: de las 485 que bajaban de nivel, 367 diferían solo por un
+espacio que falta o sobra, porque NotebookLM pega palabras en los saltos de línea y de bloque («resistance in
+Mtb.Association of», «mRNAupregulation»). Ignorar todos los espacios pone 506 de las 950 en la página que
+citan sin tocar un solo número, signo, mayúscula ni punto, así que ese es el nivel `spacing` y cuenta como
+comprobado. Aflojar la puntuación rendía 28 citas y las mayúsculas ninguna, así que no se aflojan.
+
+`page_offset` se sacó: estaba construido sobre una hipótesis que la medición desmiente. No hay un desfase
+constante por fuente, sino 6 citas corridas por tres sobre 151 en un artículo, así que exigir unanimidad nunca
+disparaba y detectar por mayoría habría corrido las 506 que sí estaban bien. Cuando el texto está en otra
+página, `another_page` lo dice con su número.

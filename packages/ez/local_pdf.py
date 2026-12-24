@@ -243,6 +243,17 @@ def as_format(text):
     return ' '.join(re.sub(r'-[ \t]*\n[ \t]*', '', text).split())
 
 
+def as_spacing(text):
+    """The same text with no whitespace at all, because NotebookLM also joins words that the page separates.
+
+    Measured over the pilot's 950 citations: 367 of the 485 that failed differ only by a space that is missing
+    or left over («31 August 2022CITATIONWu Z», «resistance in Mtb.Association of», «mRNAupregulation»), and
+    ignoring every space puts 506 of them on the page they cite. Nothing else is levelled: a digit, a sign, a
+    letter's case and a point still have to match (2026-12-24).
+    """
+    return re.sub(r'\s+', '', as_format(text))
+
+
 def locate(quote, pages, cited_page, offset=0):
     """Where a quote sits, and how surely, without loosening what `literal` means.
 
@@ -257,6 +268,9 @@ def locate(quote, pages, cited_page, offset=0):
     wanted = as_format(quote)
     if wanted and as_format(page).find(wanted) >= 0:
         return {'level': 'format', 'page': cited_page + offset}
+    tight = as_spacing(quote)
+    if tight and as_spacing(page).find(tight) >= 0:
+        return {'level': 'spacing', 'page': cited_page + offset}
     # A passage that begins on the page it cites and runs into the next one is cited right: 29 of the pilot's
     # 340 unmatched citations were that. It only counts when the match starts before the page ends.
     following = pages.get(cited_page + offset + 1)
@@ -271,7 +285,7 @@ def locate(quote, pages, cited_page, offset=0):
         return {'level': None, 'page': None}
     for number in sorted(pages):
         text = pages[number] or ''
-        if literal(quote, text) or (wanted and as_format(text).find(wanted) >= 0):
+        if literal(quote, text) or (tight and as_spacing(text).find(tight) >= 0):
             return {'level': 'another_page', 'page': number}
     share, where = 0.0, None
     for number in sorted(pages):
@@ -283,17 +297,9 @@ def locate(quote, pages, cited_page, offset=0):
     return {'level': None, 'page': None, 'share': round(share, 2)}
 
 
-def page_offset(found):
-    """A constant distance between the page a source cites and the page its text sits on, if there is one.
-
-    Two of the six articles of the pilot were off by a fixed amount (+3 and +6), which is a PDF whose printed
-    numbers are not its page numbers, not a wrong citation.
-    """
-    distances = [row['page'] - row['cited_page'] for row in found if row.get('page') and row.get('cited_page')]
-    offsets = {value for value in distances if value}
-    if len(offsets) == 1 and len([d for d in distances if d]) >= 3 and not any(d == 0 for d in distances):
-        return offsets.pop()
-    return 0
+# A constant distance between the page a source cites and the page its text sits on was looked for and is not
+# there: in the pilot only 6 of Wu's 151 citations were off by +3, 3 by +1 and 2 by +7, while 506 were on the
+# page they cite, so there is nothing constant to correct. `another_page` says where the text is instead.
 
 
 def bibliography_overlap(pages, page, start, end):
