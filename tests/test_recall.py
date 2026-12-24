@@ -227,12 +227,36 @@ class FullTextRecallTests(unittest.TestCase):
         shown = value['hits'][0]
         self.assertEqual((shown['marker'], shown['text'], shown['passages'], shown['passage']['page']),
                          ('[EZ:r/qa1-1]', 'Afirmación.', 3, 2))
-        self.assertLess(len(shown['passage']['text']), 260)
+        # A 250-character clip could not be quoted literally, so the operator read the 73.5 KB of --full whole
+        # (2026-12-19). What fits in the budget now comes whole, and small PDF passages are no longer cut to four.
+        self.assertEqual(shown['passage']['text'], 'pasaje ' * 100)
+        self.assertFalse(shown['passage']['truncated'])
+        self.assertEqual(shown['passage']['omitted_characters'], 0)
         self.assertNotIn('path', shown)
-        self.assertEqual(len(value['pdf_passages']), 4)
+        self.assertEqual(len(value['pdf_passages']), 6)
+        self.assertEqual(value['omitted_pdf_passages'], 0)
         self.assertEqual(value['pdf_passages'][0]['citation'], 'Kim y Lee, 2020')
         self.assertNotIn('source', value['pdf_passages'][0])
         self.assertIn('--full', value['detail'])
+
+    def test_the_passages_shown_stay_inside_their_budget_and_say_what_they_cut(self):
+        from ez.cli import compact, PASSAGE_BUDGET
+        source = {'title': 'Un título', 'citation': 'Kim y Lee, 2020'}
+        long_passage = {'text': 'palabra ' * 2000, 'page': 2, 'source': source}
+        hits = [{'marker': f'[EZ:r/qa1-{n}]', 'citation': '(Kim y Lee, 2020)', 'text': 'Afirmación.',
+                 'question': 'q', 'passages': [long_passage]} for n in range(8)]
+        chunk = {'marker': '[EZ:pdf-ab-p1]', 'page': 1, 'in_references': False, 'text': 'x' * 4000, 'source': source}
+        value = compact({'kind': 'recall', 'hits': hits, 'pdf_passages': [chunk] * 6, 'evidence': 'partial'})
+        shown = sum(len(h['passage']['text']) for h in value['hits'])
+        shown += sum(len(p['text']) for p in value['pdf_passages'])
+        self.assertLessEqual(shown, PASSAGE_BUDGET + 1000)
+        self.assertEqual(len(value['pdf_passages']), 4)
+        self.assertEqual(value['omitted_pdf_passages'], 2)
+        for hit in value['hits']:
+            self.assertTrue(hit['passage']['truncated'])
+            self.assertGreater(hit['passage']['omitted_characters'], 0)
+            self.assertEqual(hit['passage']['omitted_characters'] + len(hit['passage']['text'].removesuffix(' …')),
+                             len(long_passage['text']))
 
     def test_draft_check_accepts_only_existing_pdf_pages(self):
         from ez.deliver import check_draft
@@ -476,10 +500,15 @@ class ReachIsNotAnAnswerTests(RecallHintTests):
         self.assertIn('no encontrado en lo consultado', must_do)
 
     def test_an_absent_verdict_has_nothing_to_point_at(self):
-        self.assertNotIn('must_do', self.payload(corpus_fit='absent'))
+        # Both cases carried no must_do until the second harness run (2026-12-19) asserted absence right after one of
+        # them; the obligation not to infer absence from word matching now travels with every recall.
+        self.assertIn('No afirmes ausencia', self.payload(corpus_fit='absent')['must_do'])
 
     def test_nor_does_a_search_that_retrieved_nothing(self):
-        self.assertNotIn('must_do', self.payload(corpus_fit='covered', hits=[], pdf_passages=[]))
+        empty = self.payload(corpus_fit='covered', hits=[], pdf_passages=[])['must_do']
+        self.assertIn('No afirmes ausencia', empty)
+        self.assertIn('ez pdf', empty)
+        self.assertNotIn('nombra el marcador', empty)
 
     def test_it_is_not_named_like_the_sentence_the_verification_has_the_operator_say(self):
         # Said word for word to the person it is gibberish: it tells the operator what to do (2026-12-12).

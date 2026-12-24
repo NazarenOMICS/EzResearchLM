@@ -1318,3 +1318,28 @@ ahora el lanzador con su ruta, con `.exe`, `.cmd` o `.bat`, y entre comillas, si
 contenga `ez-` con una llamada. Y la salida de `recall --full` pesó 73,5 KB, no entró en la respuesta y
 el operador la leyó entera del archivo: es el mismo arrastre que ya medimos en diciembre, por otra
 puerta.
+
+## Que un recall alcance, y que la obligación no dependa del veredicto (2026-12-24)
+
+Dos cambios que salen de las dos corridas del arnés sobre el corpus ya cargado, no de una suposición.
+
+**La obligación viaja en todos los recall.** La segunda corrida (3 turnos, 0,74 USD, cortada por un error
+de la API) dijo «esa formulación específica no tiene coincidencia en los 30 PDFs, el corpus no la
+menciona» justo después de un `recall` cuyo `must_do` venía vacío, porque la obligación existía solo con
+`covered` o `thin` y con coincidencias. La primera llamada de ese mismo turno sí lo traía. Como el
+operador cumple el `must_do` y pasa por alto las mismas palabras cuando están en `next_action`, ahora
+todo `recall` lleva `must_do`: donde no hay veredicto útil ni coincidencias, dice que no se afirme
+ausencia, que esto es coincidencia de palabras y no una lectura del corpus, que se diga qué palabras no
+aparecieron, y que para hablar de una fuente hay que leerla con `ez pdf --source`.
+
+**Los pasajes comparten un presupuesto de caracteres.** En la primera corrida el operador leyó entera la
+salida guardada de `recall --full`, 73,5 KB, y en diciembre eso mismo fue parte de los 94 M de tokens de
+arrastre. La causa es nuestra: la respuesta compacta recortaba cada pasaje a 250 caracteres, y con 250
+caracteres no se puede citar palabra por palabra, que es lo que pide la regla 1. Ahora los pasajes
+reparten un presupuesto de 20.000 caracteres: un pasaje de PDF viene entero mientras no pase de la mitad
+del presupuesto, más allá de los cuatro que se muestran siempre, y lo que queda se reparte entre los
+pasajes de las afirmaciones. Un pasaje con `truncated: false` se puede citar tal cual sin pedir nada más,
+y lo recortado se sigue contando en `omitted_passages`, `omitted_characters` y `omitted_pdf_passages`.
+
+Queda sin medir si esto baja las llamadas por turno: hay que volver a correr el arnés. Lo medido es el
+tamaño, no el arrastre, que depende de cuántas llamadas vengan después.

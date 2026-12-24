@@ -107,6 +107,10 @@ def claim_sources(references):
     return list(grouped.values())
 
 
+# Characters of passage text one compact recall may carry: enough that what it shows can be quoted as it stands.
+PASSAGE_BUDGET = 20000
+
+
 def compact(value, complete_claims=False, claim_access=False):
     """The answer without bulky detail; manual review keeps one complete passage per claim."""
     from collections import Counter
@@ -145,6 +149,17 @@ def compact(value, complete_claims=False, claim_access=False):
         # Each passage carried its whole source record: a recall weighed 31 to 39 KB, more than any other answer, and again
         # 14 to 18 KB after the audit fixes (2026-10-12). A passage names its work by id and citation; --full has the rest.
         clip = lambda text, size: text if len(text) <= size else text[:size].rsplit(' ', 1)[0] + ' …'
+        # A passage clipped to 250 characters cannot be quoted literally, which is what rule 1 asks for, so the
+        # operator went to --full and read a 73.5 KB file whole (harness run of 2026-12-19). The passages now share a
+        # character budget: a PDF passage comes whole while half the budget lasts, past the four always shown, and
+        # what is left of the budget is divided among the claims' passages. Omissions are still counted.
+        pdf_shown, pdf_used = [], 0
+        for passage in value.get('pdf_passages', []):
+            if len(pdf_shown) >= 4 and pdf_used + len(passage['text']) > PASSAGE_BUDGET // 2:
+                break
+            pdf_shown.append(passage)
+            pdf_used += len(passage['text'])
+        allowance = max(250, (PASSAGE_BUDGET - pdf_used) // max(1, len(value.get('hits', []))))
         value['hits'] = [dict({k: h[k] for k in ('marker', 'citation', 'context', 'text') if h.get(k)},
                               question=clip(h.get('question') or '', 120), passages=len(h.get('passages', [])),
                               delivery=h.get('delivery'),
@@ -153,20 +168,21 @@ def compact(value, complete_claims=False, claim_access=False):
                               **({'human_check': h['verification']['human_check']}
                                  if (h.get('verification') or {}).get('human_check') else {}),
                               **({'omitted_passages': len(h['passages']) - 1} if len(h.get('passages', [])) > 1 else {}),
-                              passage=next(({'page': p.get('page'), 'text': clip(p['text'], 250),
+                              passage=next(({'page': p.get('page'), 'text': clip(p['text'], allowance),
                                              'source': {'source_id': (p.get('source') or {}).get('source_id'),
                                                         'citation': short_citation(p.get('source') or {})},
-                                             'truncated': len(p['text']) > 250,
-                                             'omitted_characters': max(0, len(p['text']) - len(clip(p['text'], 250).removesuffix(' …')))}
+                                             'truncated': len(p['text']) > allowance,
+                                             'omitted_characters': max(0, len(p['text']) - len(clip(p['text'], allowance).removesuffix(' …')))}
                                             for p in h.get('passages', [])), None))
                          for h in value.get('hits', [])]
-        value['omitted_pdf_passages'] = max(0, len(value.get('pdf_passages', [])) - 4)
+        value['omitted_pdf_passages'] = max(0, len(value.get('pdf_passages', [])) - len(pdf_shown))
         value['pdf_passages'] = [dict({k: p[k] for k in ('marker', 'page', 'in_references', 'text')},
                                       source_id=p['source'].get('source_id'),
                                       citation=p['source'].get('citation'), title=clip(p['source'].get('title') or '', 90))
-                                 for p in value.get('pdf_passages', [])[:4]]
-        value['detail'] = ('Recortes cuantificados en omitted_passages, omitted_characters y omitted_pdf_passages. '
-                           'No uses evidencia omitida: amplía con --full (MCP: full=true) antes de responder.')
+                                 for p in pdf_shown]
+        value['detail'] = ('Un pasaje con truncated: false está entero y se puede citar palabra por palabra sin pedir nada '
+                           'más. Lo recortado está contado en omitted_passages, omitted_characters y '
+                           'omitted_pdf_passages: no uses evidencia omitida, amplíala con --full (MCP: full=true).')
     return value
 
 
@@ -735,14 +751,19 @@ def recall_command(root, args):
     # a marker, or the plain sentence that the corpus does not answer.
     # It is an instruction to the operator, not a sentence to relay, so it is not called must_tell: the
     # verification's must_tell is said word for word, and one name for both would mix them up.
-    must_do = ''
+    # The second harness run (2026-12-19) said «el corpus no la menciona» straight after a recall whose must_do was
+    # empty, because the obligation only existed for covered/thin with hits. The operator obeys must_do and skips the
+    # same words in next_action, so the obligation not to assert absence now exists on every recall.
+    pdf_route = ('léela con ez pdf "<pregunta>" --project ' + args.project + ' --source <id> y di solo «no encontrado '
+                 'en lo consultado», con las páginas que devolvió')
+    must_do = ('No afirmes ausencia: esto es coincidencia de palabras, no una lectura del corpus. Di qué palabras no '
+               'aparecieron, y si tienes que hablar de una fuente, ' + pdf_route + '.')
     if result.get('corpus_fit') in ('covered', 'thin') and (result['hits'] or result['pdf_passages']):
         must_do = ('El veredicto es sobre el alcance del corpus, no sobre la respuesta: nombra el marcador de la '
                    'afirmación o del pasaje que responde literalmente la pregunta, o dile a la persona que su corpus '
                    'no la responde. No presentes el veredicto como respuesta. Tampoco digas que una fuente no dice '
                    'algo: esto son coincidencias léxicas, no la lectura de esa fuente. Para hablar de una fuente, '
-                   'léela con ez pdf "<pregunta>" --project ' + args.project + ' --source <id> y di solo «no '
-                   'encontrado en lo consultado», con las páginas que devolvió.')
+                   + pdf_route + '.')
         hint = must_do + ' ' + hint
     if result.get('named_works_unresolved') and not result['named_works_absent']:
         # Added, not replacing the hint: «Smith 2019» alone must not hide what recall did find (2026-10-12).
