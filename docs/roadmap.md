@@ -1668,3 +1668,14 @@ respaldadas en vez de 22, y ya no quedan números inventados entre las que no re
 todo afirmación de ausencia: 9 de las 13 «en parte» y 1 de las 2 sin respaldo dicen que el trabajo no trae
 algo. Eso es el límite de la extracción, no un error de cotejo: lo que una página puede probar es lo que un
 trabajo dice, nunca lo que no dice.
+
+## 2026-12-24 — Antes del índice incremental, dónde se va la etapa de afirmaciones
+
+Con la base agrandada por la extracción, la etapa que más creció es la de afirmaciones (0,69 → 1,43 s con 695
+en vez de 177), y lo que hay adentro no es el puntaje sino la comprobación de identidad: cada referencia de
+cada afirmación vuelve a hashear su PDF, que es deliberado, porque un archivo reemplazado después de una
+entrega y en este mismo proceso tiene que caer. Lo que cuesta crece con las citas, y la extracción las
+multiplica: seis fuentes dejaron 1.131. Por eso `scripts/profile_recall.py` ahora cuenta esa comprobación
+aparte, con cuántas llamadas, cuántos archivos distintos, cuántos megabytes y cuántos segundos, antes de que
+nadie proponga cachearla. Medido sobre un proyecto sintético de 720 afirmaciones cortas la etapa entera son
+0,031 s, así que el volumen de afirmaciones por sí solo no explica nada: hay que medirlo sobre el corpus real.

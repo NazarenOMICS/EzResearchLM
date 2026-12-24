@@ -36,3 +36,28 @@ class ProfileRecallTests(unittest.TestCase):
         timing, counts = self.run_stages(pages=[])
         self.assertEqual(set(timing), STAGES)
         self.assertEqual((counts['paginas'], counts['pasajes']), (0, 0))
+
+
+class ThePdfChecksOfTheClaimsStageAreCountedTests(unittest.TestCase):
+    """Every reference of every claim has its PDF hashed again, on purpose, and extraction multiplies the
+    references: what that costs is counted apart before anyone proposes a cache for it."""
+
+    def test_the_calls_distinct_files_and_bytes_are_reported_without_any_text(self):
+        from ez import library, vault
+        from scripts.profile_recall import records_counting
+        one = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'pdf_path': 'x.pdf'}
+        two = dict(one, source_id='s2', content_sha256='cd' * 32)
+        claims = [{'references': [{'source': one}, {'source': one}]}, {'references': [{'source': two}]}]
+
+        def records(runs_root, project, issues=None, runs=None):
+            for claim in claims:
+                vault.check_claim_pdfs(claim, runs_root)
+            return [{'text': 'una afirmación', 'context': None, 'passages': []} for _ in claims]
+
+        counts = {}
+        with patch.object(library, 'verify_pdf', lambda *a, **k: None), patch.object(vault, 'records', records):
+            rows = records_counting(vault, counts, Path('/tmp/ez-profile-none/runs'), 'p', [])
+        self.assertEqual(len(rows), 2)
+        self.assertEqual((counts['comprobaciones_de_pdf'], counts['archivos_comprobados']), (3, 2))
+        self.assertEqual(counts['megabytes_hasheados'], 0.0)
+        self.assertGreaterEqual(counts['segundos_en_comprobar'], 0)

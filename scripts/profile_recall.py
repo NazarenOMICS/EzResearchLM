@@ -26,6 +26,34 @@ if importlib.util.find_spec('ez') is None:
 STARTED = time.perf_counter()
 
 
+def records_counting(vault, counts, runs_root, project, runs):
+    """`records`, with the PDF checks it makes counted: calls, distinct files and bytes hashed."""
+    from pathlib import Path
+    from unittest.mock import patch
+    from ez import library
+    seen, bytes_hashed, spent = [], 0, 0.0
+    real = library.verify_pdf
+
+    def counted(source, root=None):
+        nonlocal bytes_hashed, spent
+        start = time.perf_counter()
+        value = real(source, root)
+        spent += time.perf_counter() - start
+        seen.append(source.get('content_sha256'))
+        path = source.get('pdf_path')
+        if path and Path(path).exists():
+            bytes_hashed += Path(path).stat().st_size
+        return value
+
+    with patch.object(library, 'verify_pdf', counted):
+        rows = vault.records(runs_root, project, [], runs)
+    counts['comprobaciones_de_pdf'] = len(seen)
+    counts['archivos_comprobados'] = len(set(seen))
+    counts['megabytes_hasheados'] = round(bytes_hashed / 1e6, 1)
+    counts['segundos_en_comprobar'] = round(spent, 3)
+    return rows
+
+
 def stages(runs_root, project, question):
     """One pass of recall, stage by stage, with the same calls recall makes."""
     from ez import vault
@@ -42,7 +70,10 @@ def stages(runs_root, project, question):
         return value
 
     runs = clock('historial', lambda: history(Path(runs_root), project, limit=500))
-    rows = clock('afirmaciones', lambda: vault.records(runs_root, project, [], runs))
+    # Every reference of every claim has its PDF hashed again, on purpose: a file replaced after a delivery,
+    # in this same process, has to be caught. What that costs grows with the citations, and extraction
+    # multiplies them (1.131 for six sources), so it is counted apart before anyone proposes a cache.
+    rows = clock('afirmaciones', lambda: records_counting(vault, counts, runs_root, project, runs))
     sources = clock('fuentes', lambda: project_sources(runs_root, project, runs=runs))
     pages = {}
 
