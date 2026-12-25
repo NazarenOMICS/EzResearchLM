@@ -2235,3 +2235,22 @@ EZ; es del arnés, que contaba el nombre del comando y tiraba la ruta.
 Ahora guarda el lanzador de cada llamada en `calls.lanzadores`, y las llamadas a un `ez` que está fuera de la
 carpeta bajo prueba van aparte en `calls.ez_ajeno`, con su turno y su comando. Una corrida que mide lo que no
 quería medir se delata en su propio resumen, que es lo único que evita gastar la medición dos veces.
+
+
+## 2026-12-25 — Más de la mitad del costo de una corrida no es EZ
+
+Desglosada la corrida del arnés sobre la base llena (6,75 USD, 11 turnos), los cuatro pasos más caros suman
+3,55 USD, el **53 % de lo que gastó el operador**, y en los cuatro lo que pasó es que la caché se perdió entera
+y se volvió a escribir todo el contexto acumulado. Tres de ellos caen justo al comienzo de un turno, que es
+cuando el arnés retoma la sesión del operador.
+
+El síntoma que lo deja a la vista: el turno más caro de la corrida, 2,31 USD, hizo **una sola llamada**. O sea
+que el costo por turno mide sobre todo el tamaño del contexto y si la caché sobrevivió, no cuántas veces se
+llamó a EZ, así que la tabla de la línea base se lee con ese cuidado y la hipótesis de diciembre («lo que se
+paga es releer contexto») queda en pie pero con otra causa inmediata: no es EZ devolviendo mucho, es la sesión
+que se retoma.
+
+Lo que sí es de EZ y vuelve a aparecer: `recall --full` se pidió dos veces, 55 y 54 KB, el operador leyó el
+archivo entero las dos veces y nada de eso entró en su respuesta. Es el mismo arrastre anotado el 19 de
+diciembre por otra puerta, y ahora se paga doble, porque lo que se lee agranda el contexto que después se
+reescribe.
