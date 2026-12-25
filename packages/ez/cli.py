@@ -1176,6 +1176,20 @@ def main(argv=None):
     p.add_argument('--run', action='store_true', help='Extraer UNA fuente preguntándole a NotebookLM (un minuto por pregunta).')
     p.add_argument('--limit', type=int, help='Hacer solo las primeras preguntas del plan.')
     p.add_argument('--thin', type=int, metavar='N', help='Planear también las fuentes con N afirmaciones o menos.')
+    p = sub.add_parser('add', help='Agregar a un proyecto todos los PDFs de una carpeta, sin NotebookLM.')
+    p.add_argument('path', type=Path, help='Carpeta (con sus subcarpetas) o un PDF.'); p.add_argument('--project', required=True)
+    p = sub.add_parser('find', help='Buscar en los artículos del proyecto los pasajes que podrían responder una pregunta.')
+    p.add_argument('question'); p.add_argument('--project', required=True)
+    p.add_argument('--terms', action='append', metavar='FORMULACIÓN', help='La pregunta con las palabras y el idioma de los artículos (repetible).')
+    p.add_argument('--again', action='store_true', help='Buscar de nuevo una pregunta ya respondida.')
+    p = sub.add_parser('answer', help='Registrar la respuesta a una pregunta ya buscada: EZ comprueba cada frase en su página.')
+    p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--text')
+    p.add_argument('--quote', action='append', metavar='"MARCADOR: FRASE"', help='Frase exacta con el marcador de ez find (repetible).')
+    p.add_argument('--missing', help='Lo que los artículos no dicen.'); p.add_argument('--not-found', action='store_true')
+    p.add_argument('--search', action='append', metavar='BÚSQUEDA', help='Búsqueda para conseguir lo que falta, al menos una en inglés (repetible).')
+    p = sub.add_parser('check', help='Comparar lo escrito en cada respuesta con las frases que cita, para una segunda lectura.')
+    p.add_argument('--project', required=True)
+    p.add_argument('--verdict', action='append', metavar='"ID: fiel"', help='Lo que halló el lector: "<id>: fiel" o "<id>: no: <motivo>" (repetible).')
     p = sub.add_parser('recall', help='Recuperar afirmaciones entregadas y pasajes; la coincidencia no prueba suficiencia.')
     p.add_argument('question', nargs='+', help='Pregunta completa; no se consume una palabra como proyecto.'); p.add_argument('--project', help='Proyecto explícito; se elige automáticamente sólo si hay uno.')
     p.add_argument('--limit', type=int, default=8, help='Afirmaciones a devolver (8 por defecto).')
@@ -1272,6 +1286,20 @@ def main(argv=None):
                 result = local_pdf.proposals(root, args.project, args.claim, text)
             emit(result, args.json)
             return 4 if result.get('valid') is False else 0
+        if args.command == 'add':
+            from .adding import add
+            emit(add(root, args.project, args.path), args.json)
+            return 0
+        if args.command == 'check':
+            from .answers import check
+            emit(check(root, args.project, args.verdict), args.json)
+            return 0
+        if args.command in ('find', 'answer'):
+            from . import answers
+            emit(answers.find(root, args.project, args.question, args.terms, args.again) if args.command == 'find' else
+                 answers.answer(root, args.project, args.question, args.text, args.quote, args.missing, args.search,
+                                args.not_found), args.json)
+            return 0
         if args.command == 'curate':
             from .knowledge import extract, extraction_plan
             if args.plan == args.run:

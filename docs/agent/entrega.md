@@ -59,6 +59,43 @@ por sí solo la afirmación. La entrega directa conserva la respuesta de Noteboo
 citado, aunque la localización quede pendiente. Una afirmación verificada pasó el cotejo automático de respaldo. `ez verify` registra
 por separado el juicio que una persona hizo al leer el PDF.
 
+## Preguntarle a la bibliografía propia
+
+Sirve para una persona que ya tiene sus PDFs y pregunta a todos a la vez. No usa NotebookLM.
+
+1. `ez add <carpeta> --project <proyecto>` toma los PDFs de la carpeta y sus subcarpetas. Repetirlo
+   suma solo los nuevos. Un artículo entra con autor y año únicamente si la ficha de Crossref coincide
+   con el título y el DOI que imprime el PDF; si no, entra con su propio nombre y sale en
+   `without_record`: no le pongas autor ni año de memoria. `map` trae los temas (palabras clave que
+   imprimieron los autores), cómo trabajaron y `cited_but_not_here`, las obras que tres o más de sus
+   artículos citan y no están en la carpeta. El mapa cuenta palabras: no es evidencia. La búsqueda que se
+   ofrece es la de `suggested` en `ez answer`, escrita después de leer; `suggested_search` es de `ez recall`.
+2. `ez find "<pregunta>" --project <proyecto> --terms "<formulación>" --terms "<otra>"`, con las
+   formulaciones en el idioma de los artículos. Devuelve pasajes candidatos, no una respuesta. Si trae
+   `already_answered`, esa pregunta ya se respondió en otra conversación y EZ volvió a comprobar sus frases:
+   entrégala así, sin rehacerla (`--again` la busca de nuevo si la persona lo pide). `asked_before` trae las
+   parecidas con lo respondido: si una es la misma con otras palabras, pide `ez find` con ese texto y entrega
+   esa. `abstract_ends` dice qué halló cada artículo y
+   `about_it` trae los que tratan el tema según su título y resumen, aunque no haya salido un pasaje suyo:
+   recórrelos todos y abre los que puedan responder. Si uno contradice a otro, van los dos en la respuesta.
+3. Lee los pasajes y registra **uno** de tres resultados con `ez answer "<la misma pregunta>"`:
+   respondida (`--text "<afirmación> [1]. <otra> [2]."`, cada afirmación con el número de su frase, y un `--quote "[EZ:pdf-…-pN]: <frase exacta>"` por artículo, también los que
+   no coinciden entre sí), respondida en parte (suma `--missing` y `--search`) o no está
+   (`--not-found --missing "<qué falta>" --search "<búsqueda en inglés>"`).
+   La respuesta registrada trae `not_cited`, los cercanos al tema que no usaste: si alguno halló otra cosa,
+   regístrala de nuevo con su frase; una revisión o metaanálisis (`review`) sin citar se lee siempre. `searched_without_outcome` nombra las preguntas que buscaste y dejaste
+   sin registrar.
+4. EZ rechaza la frase que no está en esa página, la que sale de la lista de referencias y el número que
+   ninguna frase citada trae, y no acepta un «no está» sin dos formulaciones buscadas. **No comprueba que
+   la frase responda la pregunta**: eso lo juzgas tú al leerla, y se lo dices a la persona.
+5. Con lo ya registrado, corre `ez check --project <proyecto>`. Devuelve cada afirmación junto a su frase y el
+   comienzo del artículo, sin la pregunta. Si puedes iniciar un subagente, que los lea uno económico, sin contarle la conversación, y
+   registra lo que diga con `--verdict "<id>: fiel"` o `--verdict "<id>: no: <motivo>"`; si no puedes, léelos
+   tú. Corrige lo objetado con `ez answer` antes de entregarlo. La página dice qué no tiene segunda lectura.
+   Hazlo una vez para varias respuestas, no en cada una.
+6. Entrega la respuesta con artículo, página, frase y marcador. La página es la del PDF, que puede no
+   coincidir con la impresa. `page_link` abre todas sus preguntas, lo que falta y sus artículos.
+
 ## Pregunta puntual sobre un PDF existente
 
 Si lo ya entregado no responde y la persona pregunta por un PDF identificado del proyecto,

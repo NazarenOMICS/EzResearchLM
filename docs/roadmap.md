@@ -1792,6 +1792,44 @@ una sola corrida no ahorra nada**, porque lo fijo por corrida es 1 ms y suma 12 
 estaría en los megabytes, no en la cantidad. Y lo que pesa hoy no es la extracción sino los journals de
 investigación, que son cuatro quintos del costo y existían antes de todo esto.
 
+## 2026-12-25 — Preguntarle a la bibliografía propia: carpeta, mapa, frase con página y hueco con búsqueda
+
+`ez add`, `ez find` y `ez answer` atienden a quien ya tiene sus PDFs y no quiere una investigación nueva. El
+primer resultado sale de la lectura local, sin NotebookLM.
+
+Medido en Linux con 49 artículos de acceso abierto sobre un mismo tema: la carga entera, con el mapa, 6,2 s. Con 16
+preguntas en castellano y dos formulaciones en inglés cada una, el artículo buscado estuvo entre los candidatos en 20
+de 21 casos. Las preguntas y sus formulaciones las escribió Claude, que también construyó la búsqueda, así que ese
+número es optimista. La consulta a Crossref se probó con datos simulados: el entorno no tenía salida a ese servicio.
+
+El veredicto no lo calcula EZ, porque está medido que la coincidencia de palabras no separa una pregunta respondida de
+una vecina. Lo registra el agente después de leer, y EZ rechaza lo que puede demostrar falso: frase que no está en la
+página, frase de la lista de referencias, número sin frase, «no está» sin dos búsquedas. Queda sin medir cuántas veces
+el agente registra como respondida una pregunta que no lo está.
+
+El mapa no usa modelo: los temas son palabras clave impresas y las obras que faltan salen de comparar títulos en las
+listas de referencias. Queda previsto `source_kind` para separar un protocolo propio de un artículo; no está construido.
+
+La comparación chica contra un agente común está en `docs/evaluation/bibliografia-propia-2026-12-25.md`. Mostró un error
+serio, corregido el mismo día: EZ citó la introducción de un artículo que contaba resultados ajenos a favor y no dijo que
+ese mismo artículo halló lo contrario. Desde entonces `ez find` entrega el final del resumen de cada artículo candidato, y una
+pregunta ya respondida sobre los mismos artículos se sirve guardada, sin volver a buscar.
+
+Segunda tanda, el mismo día, con 306 artículos, 18 preguntas y tres corridas por caso, corregidas a ciegas. EZ no contestó
+mejor que un agente común y callaba resultados contrarios en 4 de 35 respuestas, porque la búsqueda por pasajes no llegaba a
+esos artículos. `ez find` suma ahora los 15 más cercanos por título y resumen (`about_it`), la respuesta nombra los que no
+cita (`not_cited`, con aviso si es una revisión) y las preguntas buscadas sin registrar. Una pregunta ya respondida se sirve
+guardada aunque vengan formulaciones; `--again` la busca de nuevo. `ez check` entrega cada afirmación con su frase y el
+comienzo del artículo a un segundo lector. En Windows con Crossref real, 8 de 30 PDFs entraban sin autor: se corrigieron
+tres causas y, repetido ahí, entraron 29 de 30.
+
+Tercera tanda, sobre las obras que muchos citan y no están en la carpeta. La lista salía vacía con referencias numeradas,
+las de medicina y biología: buscaba solo «(año). Título.». Ahora reconoce el título en cualquier estilo, cuenta una obra
+solo donde su título está entero, une la que va con y sin subtítulo y no da por faltante lo que aparece en el comienzo de
+un artículo de la carpeta. Contra las referencias estructuradas de tres carpetas (306, 54 y 36 artículos) no puso ninguna
+que ya estuviera ni repitió ninguna. Un agente común hace la misma lista igual de bien; EZ la hace en segundos y sin
+gastar tokens. Se probó reconocer también títulos de menos de 25 letras y se descartó: sumó una obra en tres carpetas.
+
 ## 2026-12-24 — De qué están hechos los megabytes del journal
 
 Leídos los journals línea por línea, sin `Store`: en los dos tipos de corrida, el 91 a 99 % de los bytes está

@@ -435,6 +435,11 @@ def verify_identity(path, record, provider=None):
 
 
 
+# A first page may print its own DOI at the foot of its first column, past the header (5 of 30 articles, 2026-12-25).
+HEADER, FIRST_PAGE = 4000, 6000
+DOI_AT_LINE_END = re.compile(r'(10\.\d{4,9}/(?:[^\s<>]*[/-])?)[ \t]*\r?\n[ \t]*(?=\w)')
+
+
 def header_identity(text, metadata, record, provider=None):
     """Conservative identity: the complete title plus one stable identifier of the same work.
 
@@ -453,7 +458,9 @@ def header_identity(text, metadata, record, provider=None):
             return 'needs_review'
         # A DOI broken across lines ("https://doi.org/10.1128/" + "mBio.02213-16") is joined back; only after "/" or "-",
         # since a line ending in "." is usually the sentence's own period.
-        identity_text = re.sub(r'(10\.\d{4,9}/(?:[^\s<>]*[/-])?)[ \t]*\r?\n[ \t]*(?=\w)', r'\1', text[:4000]) + '\n' + metadata
+        joined = DOI_AT_LINE_END.sub(r'\1', text)
+        window = HEADER if re.search(r'10\.\d{4,9}/', joined[:HEADER] + '\n' + metadata) else FIRST_PAGE
+        identity_text = joined[:window] + '\n' + metadata
         doi = normalize_doi(record.get('doi'))
         listed = [value.rstrip('.,;:)]}') for value in re.findall(r'10\.\d{4,9}/[^\s<>\x27\x22]+', identity_text)]
         found_dois = set(listed)

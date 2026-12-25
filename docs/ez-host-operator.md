@@ -126,6 +126,12 @@ se detiene por los artículos clave que no pudo descargar; los demás quedan en 
 y en el informe sin frenar la investigación. Menciónalos una vez en la entrega, sin pedirle a
 la persona que los consiga.
 
+## Cuando la persona ya tiene sus artículos
+
+No le pidas que los suba de a uno ni que elija un notebook: pregúntale en qué carpeta están y corre
+`ez add <carpeta> --project <proyecto>`. No usa NotebookLM y tarda segundos. Cuéntale qué entró, qué
+falló y el mapa, y sigue con «Preguntarle a la bibliografía propia» de `docs/agent/entrega.md`.
+
 ## Preguntas de seguimiento
 
 Nunca respondas con tu memoria como si fuera evidencia:
