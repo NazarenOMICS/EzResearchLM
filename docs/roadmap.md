@@ -2269,3 +2269,17 @@ el script dice con qué ruta llamarlo. Sin `-AddToPath` no se toca ninguna varia
 
 Queda sin correr en Windows: el instalador de PowerShell nunca se ejecutó de punta a punta, y esto hay que
 probarlo en una carpeta nueva, no sobre la instalación de Naza.
+
+
+## 2026-12-25 — La página que se cita tiene que ser la página donde está el texto
+
+Leídas a mano sobre los artículos reales, 13 citas servidas por EZ: las 13 son texto real de su artículo, y
+**5 están una página corrida**. La página que lleva una afirmación es la que dio NotebookLM, el cotejo ya sabía
+dónde está el texto, y esa diferencia no llegaba nunca a lo que `ez recall` sirve, porque el cotejo es un
+informe de su propia corrida. Una tesista citaría la página equivocada.
+
+Ahora cada pasaje de lo que se sirve, que son un puñado, se busca en su propio PDF: la respuesta trae
+`page_found` y `page_level` al lado de `page`, más `continues_on` cuando el pasaje empieza en la página citada y
+sigue en la siguiente. Nada se reescribe, porque lo que dijo la fuente es parte del registro, y el `next_action`
+avisa cuántos pasajes no coinciden y manda citar `page_found`. El barrido del árbol de corridas sigue siendo uno
+solo: las fuentes que ya buscaba `recall` son las que se usan acá.

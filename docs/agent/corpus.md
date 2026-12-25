@@ -164,6 +164,12 @@ leyendas de figura, donde NotebookLM lee en otro orden que la extracción local.
 falsos, pero sí significa que no se cotejaron: si usas uno, dilo así y lee la página con `ez pdf --source`.
 Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
 
+Cada pasaje que `ez recall` sirve trae, además de la página que su fuente citó (`page`), la página donde el
+texto está de verdad (`page_found`) y con qué nivel se encontró (`page_level`), y `continues_on` cuando empieza
+ahí y sigue en la siguiente. La página citada no se pisa, porque lo que dijo la fuente es parte del registro,
+pero **se cita `page_found`**: de 13 citas leídas a mano sobre los artículos reales, 5 estaban una página
+corrida, así que una tesis las citaría mal. Cuando alguna no coincide, el `next_action` de recall lo dice.
+
 Cada afirmación que dejó una extracción queda marcada con `from_extraction`, por el `plan.extraction` de su
 contrato o por la pregunta con que `ez curate --run` abre la corrida, para que las corridas hechas antes de
 que ese campo existiera también se reconozcan, y `ez recall` informa cuántas

@@ -814,6 +814,13 @@ def recall_command(root, args):
         hint += (' No se pudo identificar de forma inequívoca: ' + ', '.join(result['named_works_unresolved']) + '. '
                  'Puede ser un autor, una sigla o un término técnico con año; no declares presencia ni ausencia sin '
                  'identificarlo.')
+    moved = [p for hit in result['hits'] for p in hit.get('passages', [])
+             if p.get('page_found') and p['page_found'] != p.get('page')]
+    if moved:
+        # Of 13 citations read by hand on the real articles, 5 were one page off (2026-12-25): the page a claim
+        # carries is the one the source gave, and a thesis would cite it as it stands.
+        hint += (' Hay ' + str(len(moved)) + ' pasaje(s) cuyo texto está en otra página que la citada: cita '
+                 'page_found, no page, y dilo así si la diferencia importa.')
     if result['pdf_passages']:
         hint += pdf_hint
     if result.get('low_lexical_overlap'):

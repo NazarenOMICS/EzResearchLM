@@ -136,6 +136,44 @@ def records(runs_root, project, integrity_issues=None, runs=None, verify=True):
     return found
 
 
+def locate_pages(runs_root, hits, sources, integrity_issues=None):
+    """Where each served passage really sits, beside the page its source cited.
+
+    The page a claim carries is the one NotebookLM gave, and the cotejo of 2026-12-25 showed what that costs the
+    person: of 13 citations read by hand on the real articles, 5 were one page off, so a thesis would cite the
+    wrong page. The cotejo knew it and the claim did not, because it is a report of its own run and nothing of it
+    reached what `recall` serves.
+
+    So each passage of what is actually served, at most a handful, is looked for in its own PDF, and the answer
+    carries `page_found` and `page_level` beside `page`. Nothing is rewritten: the page the source cited stays,
+    and the found one sits next to it, because what the source said is part of the record.
+    """
+    from . import local_pdf
+    from .contracts import ContractError
+    cached = {}
+    for hit in hits:
+        for passage in hit.get('passages', []):
+            source_id = (passage.get('source') or {}).get('source_id')
+            page, text = passage.get('page'), passage.get('text') or ''
+            if not source_id or not page or len(text.split()) < 6 or source_id not in sources:
+                continue
+            if source_id not in cached:
+                try:
+                    cached[source_id] = dict(enumerate(page_cache(runs_root, sources[source_id]), 1))
+                except (ContractError, OSError) as exc:
+                    cached[source_id] = None
+                    if integrity_issues is not None:
+                        integrity_issues.append({'source_id': source_id, 'problem': str(exc)})
+            pages = cached[source_id]
+            if not pages:
+                continue
+            where = local_pdf.locate(text, pages, page)
+            passage['page_level'] = where['level']
+            passage['page_found'] = where.get('page')
+            if where.get('continues_on'):
+                passage['continues_on'] = where['continues_on']
+
+
 def words(text):
     from .words import plain_words
     return [w for w in plain_words(text) if len(w) > 2]
@@ -501,6 +539,8 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         touched |= topic_words(' '.join([hit['text'], hit['context'] or ''] + [p['text'] for p in hit['passages']]))
     coverage = round(len(asked & touched) / len(asked), 2) if asked else 0.0
     sources = project_sources(runs_root, project, runs=runs)
+    # The run tree is swept once, so the sources found here are the ones the located pages use too.
+    locate_pages(runs_root, hits, {s['source_id']: s for s in sources}, integrity_issues)
     # A named work counts as the other words did, so «Smith 2019» looked answered by claims from other works (2026-10-11).
     known = sources + [p['source'] for r in rows for p in r['passages']]
     absent_works = [label for label, is_work in named_works(question) if label.startswith('10.') and not any(is_work(s) for s in known)]

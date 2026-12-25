@@ -122,6 +122,32 @@ class TheSameFamilyAndNotTheSameSuffixTests(unittest.TestCase):
         self.assertTrue(vault.kin('micobacterias', self.VOCABULARY))
 
 
+class ThePageServedIsTheOneTheTextIsOnTests(unittest.TestCase):
+    """Of 13 citations read by hand on the real articles, 5 were one page off (2026-12-25). The cotejo knew it
+    and the claim did not, because the page a claim carries is the one the source gave."""
+
+    def test_a_passage_carries_where_its_text_really_is(self):
+        pages = ['', '', '', '',
+                 'Nothing of the result is on this page of the synthetic fixture, only its methods.',
+                 'The synthetic blue counter rose to 93.7 per cent in the treated plates of the fixture.']
+        hits = [{'passages': [{'text': 'The synthetic blue counter rose to 93.7 per cent in the treated plates',
+                               'page': 5, 'source': {'source_id': 's1'}}]}]
+        with patch('ez.vault.page_cache', return_value=pages):
+            vault.locate_pages(Path('.'), hits, {'s1': {'source_id': 's1'}})
+        passage = hits[0]['passages'][0]
+        # The page the source gave stays, and the one the text is on sits beside it.
+        self.assertEqual((passage['page'], passage['page_found'], passage['page_level']), (5, 6, 'another_page'))
+
+    def test_a_pdf_that_cannot_be_read_leaves_the_passage_as_it_came(self):
+        hits = [{'passages': [{'text': 'A passage of at least six words in this fixture', 'page': 2,
+                               'source': {'source_id': 's1'}}]}]
+        issues = []
+        with patch('ez.vault.page_cache', side_effect=OSError('no such file')):
+            vault.locate_pages(Path('.'), hits, {'s1': {'source_id': 's1'}}, issues)
+        self.assertNotIn('page_found', hits[0]['passages'][0])
+        self.assertEqual(issues[0]['source_id'], 's1')
+
+
 class AWordTheCorpusDoesNotHoldKeepsItFromSayingCoveredTests(unittest.TestCase):
     """With the base full, «germinación de semillas» and «spike del SARS-CoV-2» both read as covered, because the
     words that were present happened to be the longest ones (bank version 3, 2026-12-25)."""
