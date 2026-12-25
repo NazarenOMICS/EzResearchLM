@@ -146,3 +146,71 @@ class SetupCommandsDoNotDependOnTheFolder(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class EveryCommandIsSpelledAsItMustBeTypedTests(unittest.TestCase):
+    """The install was fine and install.json pointed at the right path, but the environment's folder was not on
+    Windows' PATH, so a new terminal answered that `ez` does not exist and the machine's own owner could not run
+    it (2026-12-24)."""
+
+    def test_the_bare_name_is_kept_when_it_resolves_to_this_install(self):
+        from ez.setup import spelled
+        self.assertEqual(spelled('ez setup --login', 'ez'), 'ez setup --login')
+
+    def test_otherwise_the_full_path_replaces_the_name(self):
+        from ez.setup import spelled
+        self.assertEqual(spelled('ez setup --login', '& "C:\\Users\\A\\EZ\\.venv\\Scripts\\ez.exe"'),
+                         '& "C:\\Users\\A\\EZ\\.venv\\Scripts\\ez.exe" setup --login')
+
+    def test_a_command_that_is_not_ez_is_left_alone(self):
+        from ez.setup import spelled
+        self.assertEqual(spelled('open the inbox_link', '& "C:\\EZ\\ez.exe"'), 'open the inbox_link')
+
+    def test_every_onboarding_step_carries_the_form_the_person_must_type(self):
+        from ez.setup import onboarding
+        steps = onboarding({}, prefix='& "C:\\EZ\\ez.exe"')
+        self.assertTrue(steps)
+        for step in steps:
+            self.assertTrue(step['command'].startswith('& "C:\\EZ\\ez.exe" '), step['command'])
+
+    def test_the_path_is_quoted_so_a_folder_with_spaces_still_runs(self):
+        from ez.setup import spelled
+        spelled_out = spelled('ez setup --check', '& "C:\\Mis documentos\\EZ\\ez.exe"')
+        self.assertIn('"C:\\Mis documentos\\EZ\\ez.exe"', spelled_out)
+
+
+class TheInstallIsOneCommandTests(unittest.TestCase):
+    """Five lines with a trap the file itself documented: in a test (2026-10-19) the environment was created in
+    the folder above because the terminal was not in the clone. Checked by reading the scripts, because neither
+    PowerShell nor a clean Windows is available here."""
+
+    def scripts(self):
+        from ez.paths import runtime_root
+        root = runtime_root()
+        return ((root / 'scripts/install.ps1').read_text(encoding='utf-8'),
+                (root / 'scripts/install.sh').read_text(encoding='utf-8'))
+
+    def test_the_environment_is_created_inside_the_clone(self):
+        windows, unix = self.scripts()
+        self.assertLess(windows.index('Push-Location $Folder'), windows.index('python -m venv .venv'))
+        self.assertLess(unix.index('cd "$folder"'), unix.index('python3 -m venv .venv'))
+
+    def test_the_lock_is_honoured_so_the_install_is_the_measured_one(self):
+        for script in self.scripts():
+            self.assertIn('-c requirements.lock', script)
+
+    def test_it_ends_by_saying_how_to_call_ez_on_this_machine(self):
+        windows, unix = self.scripts()
+        self.assertIn('NO está en el PATH', windows)
+        self.assertIn('setup --check', windows)
+        self.assertIn('no está en el PATH', unix)
+
+    def test_the_path_is_only_touched_when_it_is_asked_for(self):
+        windows, _ = self.scripts()
+        self.assertIn('[switch]$AddToPath', windows)
+        self.assertLess(windows.index('if ($AddToPath)'), windows.index("SetEnvironmentVariable('Path'"))
+
+    def test_it_refuses_a_folder_that_holds_something_else(self):
+        windows, unix = self.scripts()
+        self.assertIn('no está vacía', windows)
+        self.assertIn('no está vacía', unix)

@@ -1964,3 +1964,19 @@ del anfitrión, no EZ, y NotebookLM no gasta tokens de ella) y en `basis` de dó
 medido separado de lo dividido: 3,02 USD en 16 llamadas sobre el corpus ya cargado, 56,68 en 182 llamadas para
 tres investigaciones desde cero, y el rango por investigación es esa corrida dividida entre tres. El `text` que
 el agente le lee a la persona lo nombra, y `docs/agent/corpus.md` le prohíbe omitirlo.
+
+## 2026-12-25 — Una instalación de un comando, y los comandos escritos como hay que tipearlos
+
+Segundo y tercer punto del recorrido del tesista. `scripts/install.ps1` y `scripts/install.sh` instalan con un
+solo comando: se paran dentro del clon (que es donde fallaba el instructivo de cinco líneas), instalan con
+`requirements.lock`, escriben el puntero y terminan diciendo el comando exacto con el que se llama a EZ en esa
+máquina; con `-AddToPath` agregan la carpeta al PATH del usuario, y sin eso no tocan ninguna variable. Se
+escribieron leyendo, no corriendo: acá no hay PowerShell ni un Windows limpio, así que sus pruebas leen los
+scripts y la primera corrida de verdad está pendiente.
+
+Y el problema de fondo, confirmado en la máquina real porque su dueño no pudo correr `ez`: la carpeta del
+entorno no queda en el PATH, así que una terminal nueva dice que `ez` no existe aunque la instalación esté
+perfecta y `install.json` apunte bien. `ez setup --check` ahora devuelve `ez_command`, la forma exacta de
+llamarlo acá (con `&` adelante en PowerShell), los pasos del onboarding vienen escritos con esa forma, y cuando
+no es `ez` a secas se agrega `ez_command_note` para que el agente no mande a la persona a un nombre que su
+terminal no conoce.

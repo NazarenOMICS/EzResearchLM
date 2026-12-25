@@ -16,8 +16,30 @@ usuario; no usa Anna's Archive ni instala un navegador para eludir restricciones
 ## Dónde se instala
 
 Si existe `~/.ezresearch/install.json`, EZ ya está instalado y ese archivo dice dónde está
-su `ez`. Si no, el agente te pregunta dónde instalarlo (propone `Documents\EZresearchLM`),
-clona el repositorio ahí y prepara un entorno separado dentro del clon:
+su `ez`. Si no, es un solo comando, que clona el repositorio en `Documents\EZresearchLM`,
+prepara el entorno dentro del clon, escribe el puntero de instalación y termina diciendo con
+qué comando exacto se llama a EZ en esa máquina:
+
+```powershell
+irm https://raw.githubusercontent.com/NazarenOMICS/EzResearchLM/main/scripts/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+En macOS o Linux, `bash scripts/install.sh`. Con `-AddToPath` (o agregando la carpeta a mano)
+podés escribir `ez` a secas; sin eso, la carpeta del entorno **no queda en el PATH** y una
+terminal nueva responde que `ez` no existe, aunque la instalación esté perfecta. Entonces hay
+que llamarlo con su ruta completa, en PowerShell con `&` adelante:
+
+```powershell
+& "$env:USERPROFILE\Documents\EZresearchLM\.venv\Scripts\ez.exe" setup --check
+```
+
+`ez setup --check --json` devuelve esa forma exacta en `ez_command`, así que el agente puede
+mostrarte los comandos como se escriben en tu máquina y no con el nombre pelado.
+
+A mano son cinco líneas, y hay que correrlas dentro de la carpeta del clon (`Set-Location`):
+en una prueba (2026-10-19) el entorno se creó en la carpeta de arriba porque la terminal no
+estaba en el clon.
 
 ```powershell
 git clone https://github.com/NazarenOMICS/EzResearchLM.git "$env:USERPROFILE\Documents\EZresearchLM"
@@ -28,11 +50,9 @@ python -m venv .venv
 .\.venv\Scripts\ez.exe setup
 ```
 
-Corre cada línea dentro de la carpeta del clon (`Set-Location`): en una prueba (2026-10-19) el
-entorno se creó en la carpeta de arriba porque la terminal no estaba en el clon. `pip install`
-tarda uno a tres minutos y `ez setup --install-notebooklm` varios más, porque descarga también
-el navegador del inicio de sesión (Chromium, unos 200 MB): dale a cada llamada tu espera más
-larga, nunca menos de 300 s.
+`pip install` tarda uno a tres minutos y `ez setup --install-notebooklm` varios más, porque
+descarga también el navegador del inicio de sesión (Chromium, unos 200 MB): dale a cada
+llamada tu espera más larga, nunca menos de 300 s.
 
 `ez setup` escribe `~/.ezresearch/install.json`, así un chat nuevo encuentra EZ sin
 preguntarte. La bienvenida aparece con `.\.venv\Scripts\ez.exe`; la guía completa, con
