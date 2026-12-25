@@ -219,6 +219,35 @@ class TheInstallIsOneCommandTests(unittest.TestCase):
         # And failing to write the PATH never leaves the install half done.
         self.assertLess(windows.index("SetValue('Path'"), windows.index('No se pudo escribir el PATH'))
 
+    def test_the_version_check_survives_windows_powershell(self):
+        # Windows PowerShell 5.1 le saca las comillas dobles al código que le pasa a Python, así que el chequeo
+        # de versión moría con SyntaxError antes de instalar nada y la persona veía «You cannot call a method on
+        # a null-valued expression» (primera corrida real en Windows, 2026-12-25).
+        windows, _ = self.scripts()
+        check = [line for line in windows.splitlines() if 'sys.version_info' in line]
+        self.assertTrue(check)
+        for line in check:
+            self.assertNotIn('"', line, line)
+
+    def test_the_file_carries_a_bom_so_the_accents_survive(self):
+        # Sin BOM, Windows PowerShell 5.1 lo lee con otra codificación y los acentos salen rotos («ayÃºdame»).
+        from ez.paths import runtime_root
+        self.assertTrue((runtime_root() / 'scripts/install.ps1').read_bytes().startswith(b'\xef\xbb\xbf'))
+
+    def test_a_user_without_a_path_of_their_own_is_not_an_error(self):
+        # GetValueKind tira cuando el valor no existe, y después el script igual mandaba a escribir «ez» a secas.
+        windows, _ = self.scripts()
+        self.assertIn("[string]$key.GetValue('Path'", windows)
+        self.assertIn("elseif ($raw)", windows)
+        self.assertLess(windows.index("SetValue('Path'"), windows.index('Mientras tanto, llámalo con su ruta'))
+
+    def test_windows_is_told_that_the_path_changed(self):
+        # Escribir el registro no avisa a nadie: sin esto una terminal nueva puede no ver «ez» hasta cerrar
+        # sesión, y SetEnvironmentVariable, que sí avisa, expande los «%…%».
+        windows, _ = self.scripts()
+        self.assertIn('WM_SETTINGCHANGE', windows)
+        self.assertLess(windows.index("SetValue('Path'"), windows.index('Announce-Path\n'))
+
     def test_it_refuses_a_folder_that_holds_something_else(self):
         windows, unix = self.scripts()
         self.assertIn('no está vacía', windows)

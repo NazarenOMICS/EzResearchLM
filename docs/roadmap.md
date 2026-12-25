@@ -2309,3 +2309,28 @@ dice el artículo con DOI …?» saliera `absent` sobre un corpus en inglés sin
 tiene exactamente la misma cobertura. Es el mismo límite que R23, R24 y R28: el veredicto léxico no distingue
 una pregunta vecina de una respondida, y lo que queda es el procedimiento, o sea lo que `must_do` le obliga a
 hacer al operador antes de hablar.
+
+
+## 2026-12-25 — El instalador de Windows no instalaba nada, y recién se vio corriéndolo
+
+Primera corrida de `scripts/install.ps1` en una Windows de verdad, en carpeta nueva y sin tocar ninguna
+instalación: **se cortaba en el primer chequeo y no llegaba a instalar nada**. Windows PowerShell 5.1, que es el
+que trae Windows y el que usa el comando de `SETUP.md`, le saca las comillas dobles al código que le pasa a
+Python, así que `print("%d.%d" % sys.version_info[:2])` llegaba sin comillas y Python cortaba con
+`SyntaxError`; la persona veía ese error y después «You cannot call a method on a null-valued expression», que no
+dice qué hacer. El chequeo ahora se escribe sin comillas dobles adentro.
+
+Con eso corregido el resto termina en 81 segundos y 54 MB (entorno 29 s, pip 17, EZ y dependencias 32 con la
+caché vacía), el PATH queda bien, una segunda corrida no duplica la entrada y el `ez` instalado arranca. Tres
+cosas más que salieron de esa corrida y que estaban rotas de otra manera: el archivo no tenía BOM, así que
+PowerShell 5.1 lo leía con otra codificación y los acentos salían rotos («ayÃºdame»); un usuario sin PATH propio
+hacía fallar la lectura del tipo del valor y, peor, igual terminaba mandándolo a escribir `ez` a secas, que no
+podía andar; y escribir el PATH en el registro no le avisa a Windows, así que una terminal nueva podía seguir sin
+encontrar `ez` hasta cerrar sesión, cosa que ahora se avisa con `WM_SETTINGCHANGE` (`SetEnvironmentVariable`, que
+avisa solo, sigue descartado porque expande los `%…%`).
+
+Falta todavía, y se dice para no darlo por probado: la escritura en el PATH real con una terminal nueva, que
+pide el permiso de la persona porque le deja una carpeta en su configuración; `ez setup --install-notebooklm`; y
+un Windows limpio, porque la máquina donde se corrió ya tenía Git y Python. Aparte, el comando de `SETUP.md` baja
+el script de `main`, donde todavía no está: hasta que esta rama se fusione, ese comando no puede funcionar.
+
