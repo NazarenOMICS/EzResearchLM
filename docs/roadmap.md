@@ -2050,3 +2050,31 @@ en su propia `note`, y no afirma que esos artículos existan; los artículos nue
 `ez research`. Expandir la búsqueda con esos términos sigue descartado con datos: medido dos veces contra el
 banco v3 bajaba el acierto de 0,812 a 0,750.
 
+## 2026-12-25 — Tres arreglos que salieron de la extracción de cinco fuentes
+
+Medido en Naza-PC: cinco fuentes nuevas en 15 minutos, 458 afirmaciones y 970 citas, 554 comprobadas (57 %,
+contra 48 % del segundo piloto con estas mismas reglas), ninguna cita a otra fuente y 175 s por fuente contra
+214. Respaldo semántico sobre 30 al azar, dos lectores que coincidieron en 29: 18 respaldadas, 11 en parte y 1
+no. Sin las afirmaciones de ausencia, 18 de 24.
+
+1. **Decir que un trabajo no trae algo.** De las 6 afirmaciones de ausencia de la muestra EZ marcaba 1: las
+   frases fijas solo tenían las formas «no se …», así que «no reporta», «no presenta», «no detalla» y «no
+   incluye» pasaban. `asserts_absence` suma los verbos de REPORTAR en negativo, con o sin «se», y deja afuera a
+   propósito los de OBSERVAR (observar, detectar, encontrar, hallar, diferir), porque «no se observaron
+   diferencias» es un resultado del trabajo, que su página puede sostener, y «no reporta la desviación» no lo
+   es. Sobre las 458 marca 64 contra 30, con alrededor de una de más. Sigue siendo un piso, no un filtro, y hay
+   que probarlo contra otra muestra.
+2. **El perfilador sumaba llamadas simultáneas.** Con las preguntas de a dos, sumar duraciones contaba dos veces
+   los mismos segundos: una corrida de 835,8 s de reloj daba 1.110,3 s dentro de las llamadas y −274,5 fuera.
+   Cada `external_result` guarda ahora `started_at`, el perfilador une los intervalos en vez de sumarlos, deja la
+   suma vieja en `added_seconds` y lo ahorrado en `overlapped_seconds`, y el tiempo fuera de las llamadas no
+   puede quedar negativo. Control: 731,5 s de NotebookLM y 104,3 s fuera, que es lo contado a mano.
+3. **`extracted` no servía para saber qué falta.** Daba verdadero con una sola afirmación previa, así que las 30
+   fuentes de un proyecto real figuraban como extraídas. Ahora cuenta solo si la afirmación la dejó una
+   extracción (`from_extraction`), `ez knowledge` trae `claims_from_extraction` por fuente y
+   `sources_not_extracted` aparte de `sources_without_claims`, y el plan de extracción vuelve a encontrar lo que
+   falta.
+
+Lo que se puede afirmar hoy, y nada más: EZ muestra el pasaje y la página. No que cada afirmación esté
+respaldada, porque aun con todos sus pasajes comprobados 3 de 13 lo estaban solo en parte.
+

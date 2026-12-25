@@ -192,12 +192,14 @@ class Engine:
         remaining = self.contract['budgets']['run_seconds'] - self.used_before - (time.monotonic() - self.started)
         if remaining <= 0:
             raise Pause('budget_exhausted', 'Se agotó el presupuesto de tiempo de la corrida.', 3)
-        started = time.monotonic()
+        started, at = time.monotonic(), now()
         result = self.runner(argv, timeout=min(seconds, remaining), cwd=self.folder)
         # How long the call took, so that the time spent waiting for NotebookLM can be told from the time spent
-        # in EZ without guessing it from the gap between two events (2026-12-24).
+        # in EZ without guessing it from the gap between two events (2026-12-24). `started_at` goes with it
+        # because two calls at once overlap, and adding their durations counted the same seconds twice: the
+        # profiler read 836 s of wall time as more than 836 s inside the calls (2026-12-25).
         self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
-                                              'action': call_action(argv),
+                                              'action': call_action(argv), 'started_at': at,
                                               'exit_code': result.returncode, 'reason': result.reason,
                                               'seconds': round(time.monotonic() - started, 3)})
         return result
@@ -209,16 +211,18 @@ class Engine:
         if remaining <= 0:
             raise Pause('budget_exhausted', 'Se agotó el presupuesto de tiempo de la corrida.', 3)
         def timed(argv):
-            started = time.monotonic()
+            started, at = time.monotonic(), now()
             result = self.runner(argv, timeout=min(seconds, remaining), cwd=self.folder)
-            return result, round(time.monotonic() - started, 3)
+            return result, round(time.monotonic() - started, 3), at
 
         with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as pool:
             timings = list(pool.map(timed, commands))
-        results = [result for result, _ in timings]
-        for argv, (result, elapsed) in zip(commands, timings):
+        results = [result for result, _, _ in timings]
+        for argv, (result, elapsed, at) in zip(commands, timings):
+            # These calls ran at the same time and their events are written afterwards, so each one carries when
+            # it started: without that, the profiler adds overlapping seconds (2026-12-25).
             self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
-                                                  'action': call_action(argv),
+                                                  'action': call_action(argv), 'started_at': at,
                                                   'exit_code': result.returncode, 'reason': result.reason,
                                                   'seconds': elapsed})
         return results

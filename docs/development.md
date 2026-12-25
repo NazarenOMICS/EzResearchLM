@@ -134,3 +134,9 @@ fuentes y recién entonces entrega la lista de lo que falta subir, así que el e
 siendo una sola pasada. Cada tanda queda marcada como pendiente en el manifiesto antes de salir, y las pausas de
 acceso, instalación o cuota limpian esa marca solo en las fuentes que todavía no tienen id.
 
+`knowledge.asserts_absence(text, extra=())` decide si una afirmación dice que el trabajo no trae algo, que es lo
+que ninguna página puede probar. Suma los verbos de reportar en negativo (`ABSENCE_VERBS`, con o sin «se») a las
+frases fijas de `ABSENCE_PHRASES`, y deja afuera los de observar, porque esos expresan un resultado del trabajo.
+`profile_notebook.py` une los intervalos de las llamadas (`started_at` + `seconds`) en vez de sumar duraciones,
+porque dos llamadas simultáneas comparten segundos.
+
