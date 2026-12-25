@@ -12,6 +12,9 @@
 4. Los errores de traducción o paráfrasis ahora se pueden detectar. Un segundo lector económico encontró los 30 errores
    puestos a propósito (15 por lectura, dos lecturas) y objetó 2 de 30 afirmaciones correctas. Lo que nadie revisó
    aparece marcado en la página.
+5. La lista de obras muy citadas que no están en la carpeta es confiable después de corregirla: no puso ninguna que ya
+   estuviera. Un agente común hace la misma lista igual de bien, en unos 2 minutos y 137.000 tokens. EZ la entrega en
+   segundos y sin gastar tokens, sin que haya que pedirla.
 
 ## Comparación con 306 artículos
 
@@ -81,6 +84,49 @@ acertada: la respuesta decía «no solo en procedimientos» y la frase no.
 
 Los errores los escribió Claude y son claros. Uno sutil puede pasar.
 
+## Las obras que muchos citan y no tienes
+
+EZ arma esta lista leyendo las referencias de todos los artículos de la carpeta. Se comparó con las referencias
+estructuradas que publica PubMed Central de los mismos artículos, no con el PDF.
+
+La primera versión solo reconocía títulos precedidos por el año entre paréntesis. En los 133 artículos de la carpeta grande
+que usan otro estilo, los numerados entre ellos, encontró 0 obras de 188. Se rehízo para leer cualquier estilo y se probó en
+otras dos carpetas, de medicina, donde la mayoría de las listas son numeradas.
+
+| | Práctica de recuperación (306) | Apnea del sueño (54) | Dolor lumbar (36) |
+|---|---:|---:|---:|
+| De las 12 obras más citadas, reconoce ahora | 12 | 12 | 11 |
+| Reconocía antes | 12 | 9 | 3 |
+| De las 12 que muestra, están de verdad entre las más citadas | 11 | 12 | 10 |
+| Que ya estaban en la carpeta | 0 | 0 | 0 |
+| Repetidas | 0 | 0 | 0 |
+| Citas contadas en esas 12, contra las reales | 619 y 643 | 108 y 108 | 101 y 94 |
+| Tiempo, con los PDFs ya cargados | 4 s | 0,6 s | 0,7 s |
+
+La carpeta de dolor lumbar se corrió primero sin ajustar nada para ella y ya reconocía 10 de 12. Después se ajustó la regla
+mirando también esa carpeta, así que los números finales de las tres son algo optimistas. En 40 carpetas al azar de 30 y 60
+artículos tomadas de la grande hubo una obra repetida y ninguna que ya estuviera, sobre 480 listadas; 6 tenían dos citas reales
+y no tres. «Entre las más citadas» incluye los empates en el puesto 12.
+
+La obra más citada que falta en la carpeta de dolor lumbar, «Non-specific low back pain» (13 citas), no aparece: el título es
+corto y se confunde con la frase suelta. EZ prefiere callar una obra a dar por faltante una que está, y la página lo avisa.
+
+Pertinencia: las 36 obras mostradas tratan el tema de su carpeta o son un instrumento o una clasificación que ese campo usa.
+Lo juzgué yo por el título, sin un segundo lector. Ser muy citada no la hace necesaria para una tesis en particular.
+
+Un agente común hace la misma lista igual de bien. Con Sonnet y el encargo de cuidar repetidas y presentes:
+
+| | Agente común, 54 artículos (3 corridas) | EZ, 54 | Agente común, 306 (1 corrida) | EZ, 306 |
+|---|---:|---:|---:|---:|
+| Entre las más citadas, de 12 | 12, 12 y 12 | 12 | 10 | 11 |
+| Ya en la carpeta o repetidas | 0 | 0 | 0 | 0 |
+| Citas atribuidas a un artículo que no la cita | 1, 1 y 1 | 2 | 37 | 12 |
+| Tiempo | 123 s de promedio | 0,6 s | 318 s | 4 s |
+| Tokens | 137.377 de promedio | 0 | 127.117 | 0 |
+
+La diferencia es de costo y de esfuerzo, no de calidad: la lista sale sola al cargar la carpeta y se actualiza al sumar
+artículos. Con una sola corrida en la carpeta grande, el 10 contra 11 no dice nada.
+
 ## Autor y año, y Windows
 
 En Naza-PC, con Windows y Crossref real, sobre 30 PDFs: 23 s de carga, 2 s por búsqueda, pasan los tests, y los acentos y los
@@ -98,8 +144,8 @@ En Linux, 306 PDFs se cargan en 37 a 45 s con fichas simuladas, una búsqueda ta
 
 ## Qué no permite afirmar
 
-1. Las preguntas las escribió Claude, que también construyó EZ, y son de un solo tema. Tres corridas por caso no alcanzan
-   para dar por real una diferencia chica.
+1. Las preguntas las escribió Claude, que también construyó EZ, y son de un solo tema (la lista de obras faltantes
+   se probó en tres). Tres corridas por caso no alcanzan para dar por real una diferencia chica.
 2. El agente común tenía terminal. No se midió un chat con PDFs adjuntos ni NotebookLM, que es lo que usa la mayoría del
    público buscado.
 3. No se probó con PDFs escaneados ni con la bibliografía de un tesista.
@@ -109,5 +155,5 @@ En Linux, 306 PDFs se cargan en 37 a 45 s con fichas simuladas, una búsqueda ta
 
 Que toda frase citada está en su página, porque si no, no entra. Que lo preguntado queda guardado, se vuelve a comprobar y
 sale más rápido la próxima vez. Que muestra qué artículos cercanos no usó y qué afirmaciones nadie revisó. Que arma un mapa
-con las obras que varios artículos citan y no están en la carpeta, sin gastar tokens. No se puede decir que contesta mejor
-que un agente común.
+con las obras que varios artículos citan y no están en la carpeta, sin gastar tokens ni tener que pedirlo.
+No se puede decir que contesta mejor que un agente común, ni que su lista de obras faltantes sea más exacta.

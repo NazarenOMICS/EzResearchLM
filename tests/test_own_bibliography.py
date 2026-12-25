@@ -265,7 +265,7 @@ class MapTests(unittest.TestCase):
     def test_the_work_is_found_in_any_reference_style(self):
         title = 'A fictional classic about counters of every colour'
         lists = {'apa': f'Example, A. (2011). {title}. Imaginary Journal, 1, 1-9.',
-                 'vancouver': f'1. Example A, Other B. {title.replace("counters of", "counters\r\nof")}. Imag J. 2011;1:1-9.',
+                 'vancouver': '1. Example A, Other B. ' + title.replace('counters of', 'counters\r\nof') + '. Imag J. 2011;1:1-9.',
                  'ieee': f'[1] A. Example and B. Other, “{title},” Imag. J., vol. 1, 2011.',
                  'colon': f'1) Example A, Other B: {title}. Imag J, 2011, 1: 1-9.'}
         self.assertEqual(absent_works(lists, []), [{'title': title, 'year': 2011, 'cited_by': sorted(lists)}])
