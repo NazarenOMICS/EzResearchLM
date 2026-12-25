@@ -41,6 +41,32 @@ def page_texts(source, limit=None):
             document.close()
 
 
+def selected_page_texts(source, numbers=None):
+    """(Page count, {1-based page: text}); extract only explicit pages when supplied."""
+    from .contracts import ContractError
+    with _LOCK:
+        document = _document(source)
+        try:
+            total = len(document)
+            chosen = list(range(1, total + 1)) if numbers is None else numbers
+            if not total or any(type(n) is not int or not 1 <= n <= total for n in chosen):
+                raise ContractError('Página fuera del PDF; usa números de página físicos desde 1.')
+            texts = {}
+            for number in chosen:
+                page = document[number - 1]
+                try:
+                    textpage = page.get_textpage()
+                    try:
+                        texts[number] = clean(textpage.get_text_range())
+                    finally:
+                        textpage.close()
+                finally:
+                    page.close()
+            return total, texts
+        finally:
+            document.close()
+
+
 def metadata(source):
     """Complete document information as a dict of strings, read with pypdf.
 

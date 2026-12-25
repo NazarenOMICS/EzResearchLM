@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Simulated end-to-end test: an agent playing a thesis student talks to an agent operating EZ.
 
-Both sides are Claude Code sessions in print mode (`claude -p --output-format json`), resumed
+Both sides are Claude Code sessions in print mode (`claude -p --output-format stream-json`), resumed
 turn after turn. The operator runs in the EZ checkout and follows AGENTS.md as with a real
 person; the student has no tools and only writes messages. The script relays every message,
 and records per turn the text, wall time, tokens and cost reported by Claude Code.
@@ -11,9 +11,12 @@ NotebookLM login done, and Claude Code signed in. Both sessions spend the accoun
 
     python scripts/simulate_user.py --question "..." --out sim-runs/caso1 [--max-turns 30]
 
-It writes `transcript.jsonl` (one line per turn) and `summary.json` in --out. It never reads
+It writes `transcript.jsonl` (one line per turn) and `summary.json` in --out. Each operator turn
+records the tools it called, with the shell command of each, and `summary.json` counts them per turn
+and per `ez` command: a call resends the whole context, so the calls are where the cost goes. The
+results of those calls are never recorded, because they carry the text of the claims. It never reads
 cookies or credentials, and it does not judge citations: `summary.json` only counts what the
-transcripts show (turns, time, tokens, `[EZ:` markers, error lines). Citation checks remain
+transcripts show (turns, time, tokens, calls, `[EZ:` markers, error lines). Citation checks remain
 EZ's own (`ez continue <run> --verify`), which the student asks for before ending.
 """
 from __future__ import annotations
@@ -31,6 +34,26 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 END = '[FIN]'
 MARKER = re.compile(r'\[EZ:[^\]]+\]')
+# A marker that names nothing is a false citation, and in the run of 2026-12-19 one went out elided as
+# «[EZ:pdf-...]» and was caught by eye. These shapes are the ones EZ issues; anything else is malformed.
+MARKER_KINDS = (('claim', re.compile(r'^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$')),
+                ('pdf_page', re.compile(r'^pdf-[0-9a-f]{12}-p\d+$')),
+                ('local_proposal', re.compile(r'^local-[0-9a-f]{24}$')),
+                ('claim_same_run', re.compile(r'^[A-Za-z0-9_-]+$')))
+
+
+def marker_kinds(text):
+    """Every marker of a text by shape, and the malformed ones by their own id: counts, never passages."""
+    kinds, malformed = {}, []
+    for marker in sorted(set(MARKER.findall(text or ''))):
+        for name in (m.strip() for m in marker[4:-1].split(',') if m.strip()):
+            kind = next((label for label, shape in MARKER_KINDS if shape.match(name)), None)
+            if name.startswith(('pdf-', 'local-')) and kind not in ('pdf_page', 'local_proposal'):
+                kind = None  # a page or proposal marker that does not keep its shape names nothing
+            kinds[kind or 'malformado'] = kinds.get(kind or 'malformado', 0) + 1
+            if kind is None:
+                malformed.append(name)
+    return kinds, malformed
 
 STUDENT_PROMPT = """Sos {persona}. Estás probando EZ, un asistente que busca papers sobre tu pregunta,
 los carga en tu NotebookLM y te entrega lo que dicen con cita, pasaje y página. Le escribís a EZ
@@ -60,8 +83,46 @@ OPERATOR_NOTE = ("En esta sesión no hay herramienta de preguntas: cuando tengas
                  "La persona lee tu respuesta y contesta en el próximo turno.")
 
 
+# PowerShell calls it as `& "C:\\...\\ez.exe" pdf`, and that is how the first measured run on Windows
+# counted six `ez pdf` calls as unknown ones (2026-12-19): the launcher's path and suffix are part of the token.
+EZ_CALL = re.compile(r'''(?:^|[\s"'(])(?:[^\s"']*[/\\])?ez(?:\.exe|\.cmd|\.bat)?["']?\s+([a-z][a-z-]*)''')
+COMMAND_KEPT = 300  # characters of a shell command; enough for an `ez` command with its flags
+
+
+def read_stream(stdout):
+    """The final result of a turn and the tools it called, from a `stream-json` transcript.
+
+    Only the calls are kept, never their results: a result carries the text of claims, and this harness
+    does not print that. The baseline could not say where the 31 calls of the delivery turn went, because
+    only the final text of each turn was recorded (2026-12-08); a call resends the whole context, which is
+    what the account pays for, so the calls are the measurement.
+    """
+    result, calls = None, []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue  # a line that is not an event (a warning, a progress line) is not the turn's result
+        if not isinstance(event, dict):
+            continue
+        if event.get('type') == 'result':
+            result = event
+        elif event.get('type') == 'assistant':
+            for block in (event.get('message') or {}).get('content') or []:
+                if isinstance(block, dict) and block.get('type') == 'tool_use':
+                    call = {'tool': block.get('name')}
+                    command = (block.get('input') or {}).get('command') if isinstance(block.get('input'), dict) else None
+                    if isinstance(command, str):
+                        call['command'] = command[:COMMAND_KEPT]
+                    calls.append(call)
+    return result, calls
+
+
 def claude_turn(binary, message, *, cwd, session, extra, timeout):
-    command = [binary, '-p', '--output-format', 'json', *extra]
+    command = [binary, '-p', '--output-format', 'stream-json', '--verbose', *extra]
     if session:
         command += ['--resume', session]
     started = time.monotonic()
@@ -71,23 +132,58 @@ def claude_turn(binary, message, *, cwd, session, extra, timeout):
     except subprocess.TimeoutExpired:
         return {'error': 'timeout', 'seconds': round(time.monotonic() - started, 1)}
     seconds = round(time.monotonic() - started, 1)
-    try:
-        data = json.loads(done.stdout)
-    except ValueError:
+    data, calls = read_stream(done.stdout)
+    if data is None:
         return {'error': 'not_json', 'exit': done.returncode, 'stderr': done.stderr[-2000:], 'seconds': seconds}
     usage = data.get('usage') or {}
     return {'text': data.get('result') or '', 'session': data.get('session_id'), 'seconds': seconds,
             'is_error': bool(data.get('is_error')), 'cost_usd': data.get('total_cost_usd'),
-            'tool_turns': data.get('num_turns'),
+            'tool_turns': data.get('num_turns'), 'calls': calls,
             'tokens': {key: usage.get(key, 0) for key in ('input_tokens', 'cache_creation_input_tokens',
                                                          'cache_read_input_tokens', 'output_tokens')}}
 
 
+def resolve_markers(runs_root, project, texts):
+    """Whether each marker the operator wrote names something that exists, and whose evidence still checks out.
+
+    A well formed marker can still name no claim, and that is a false citation with the look of a citation.
+    The claims come from the same verified path recall uses, which drops a claim whose PDFs no longer check,
+    and the page markers from the project's own PDFs. Counts and identifiers only, never a passage.
+    """
+    from ez.vault import pdf_chunks, records
+    from ez.library import project_sources
+    claims = {row['key'] for row in records(runs_root, project)}
+    claims |= {row['claim_id'] for row in records(runs_root, project)}
+    pages = {chunk['marker'][4:-1] for chunk in pdf_chunks(runs_root, project, project_sources(runs_root, project))}
+    names, missing = set(), []
+    for text in texts:
+        for marker in sorted(set(MARKER.findall(text or ''))):
+            names |= {m.strip() for m in marker[4:-1].split(',') if m.strip()}
+    for name in sorted(names):
+        if name not in claims and name not in pages and not name.startswith('local-'):
+            missing.append(name)
+    return {'comprobados': len(names), 'sin_respaldo': missing,
+            'nota': 'local-… no se comprueba aquí: vive en el registro de propuestas del proyecto.'}
+
+
 def summarize(rows, reason):
     summary = {'ended': reason, 'turns': len(rows), 'seconds': {}, 'cost_usd': {}, 'tokens': {},
-               'ez_markers': 0, 'errors': []}
+               'ez_markers': 0, 'marcadores': {'por_forma': {}, 'malformados': []}, 'errors': [],
+               'calls': {'total': 0, 'por_comando_ez': {}, 'por_turno': []}}
     for row in rows:
         side = row['side']
+        if side == 'operator':
+            calls = row.get('calls') or []
+            summary['calls']['total'] += len(calls)
+            commands = {}
+            for call in calls:
+                match = EZ_CALL.search(call.get('command') or '')
+                name = ('ez ' + match.group(1)) if match else (call.get('tool') or 'desconocida')
+                commands[name] = commands.get(name, 0) + 1
+                summary['calls']['por_comando_ez'][name] = summary['calls']['por_comando_ez'].get(name, 0) + 1
+            summary['calls']['por_turno'].append({'turno': row['turn'], 'llamadas': len(calls),
+                                                  'segundos': row.get('seconds'), 'cost_usd': row.get('cost_usd'),
+                                                  'comandos': commands})
         summary['seconds'][side] = round(summary['seconds'].get(side, 0) + row.get('seconds', 0), 1)
         summary['cost_usd'][side] = round(summary['cost_usd'].get(side, 0) + (row.get('cost_usd') or 0), 4)
         tokens = summary['tokens'].setdefault(side, {})
@@ -95,6 +191,10 @@ def summarize(rows, reason):
             tokens[key] = tokens.get(key, 0) + (value or 0)
         if side == 'operator':
             summary['ez_markers'] += len(set(MARKER.findall(row.get('text', ''))))
+            kinds, malformed = marker_kinds(row.get('text', ''))
+            for kind, count in kinds.items():
+                summary['marcadores']['por_forma'][kind] = summary['marcadores']['por_forma'].get(kind, 0) + count
+            summary['marcadores']['malformados'] += [{'turno': row['turn'], 'marcador': name} for name in malformed]
         if row.get('error') or row.get('is_error'):
             summary['errors'].append({'turn': row['turn'], 'side': side, 'error': row.get('error') or 'is_error'})
     return summary
@@ -140,6 +240,13 @@ def simulate(args, turn=claude_turn):
             side = 'operator' if side == 'student' else 'student'
     summary = summarize(rows, reason)
     summary.update(question=args.question, sessions=sessions)
+    if getattr(args, 'project', None):
+        try:
+            from ez.paths import data_root
+            summary['marcadores']['respaldo'] = resolve_markers(
+                getattr(args, 'runs_root', None) or data_root(), args.project, [row['text'] for row in rows if row['side'] == 'operator'])
+        except Exception as exc:  # the measurement must never lose a transcript that already cost money
+            summary['marcadores']['respaldo'] = {'error': f'{type(exc).__name__}: {exc}'}
     (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding='utf-8')
     return summary
 
@@ -155,6 +262,8 @@ def main(argv=None):
     parser.add_argument('--permission-mode', default='dontAsk')
     parser.add_argument('--allowed-tools', default='Bash,Read,Grep,Glob',
                         help='Tools the operator may use without asking (with --permission-mode dontAsk).')
+    parser.add_argument('--project', help='Proyecto de EZ, para comprobar que cada marcador nombre algo que existe.')
+    parser.add_argument('--runs-root', type=Path, help='Raíz de corridas, si no es la de la instalación.')
     parser.add_argument('--model', help='Model of the student.')
     parser.add_argument('--operator-model', help='Model of the operator.')
     parser.add_argument('--claude-bin', help='Claude Code executable (default: claude on PATH).')

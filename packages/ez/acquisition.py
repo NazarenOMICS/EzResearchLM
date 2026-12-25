@@ -17,6 +17,8 @@ from bs4 import BeautifulSoup
 
 from .contracts import now, digest
 from .pdf import validate_pdf
+# Re-exported: they used to live here, and callers that already load this module keep importing them from it.
+from .words import normalize_doi, plain_words  # noqa: F401
 from .state import atomic_json
 
 
@@ -378,9 +380,6 @@ class Retriever:
                     attempts=self.history, routes_consulted=self.consulted)
 
 
-def normalize_doi(value):
-    value = str(value or '').lower().strip()
-    return re.sub(r'^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)', '', value).strip().rstrip('.')
 
 
 def archive_pdf(data, record):
@@ -434,11 +433,6 @@ def verify_identity(path, record, provider=None):
         return 'needs_review'
 
 
-def plain_words(value):
-    """Lowercase ASCII words; drops markup, accents and symbols such as Greek letters."""
-    value = re.sub(r'<[^>]+>', ' ', str(value or ''))
-    value = unicodedata.normalize('NFKD', unicodedata.normalize('NFKC', value)).encode('ascii', 'ignore').decode().casefold()
-    return re.findall(r'[a-z0-9]+', value)
 
 
 def header_identity(text, metadata, record, provider=None):

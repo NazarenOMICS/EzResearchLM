@@ -1,4 +1,5 @@
 """Neutral offline reproductions of the c3e66c7 audit; all IO uses temporary homes."""
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -161,3 +162,112 @@ class AuditRegressions(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ReadingTheCorpusDoesNotLoadAnHttpClient(unittest.TestCase):
+    """`recall` imported `acquisition` for two normalisations and dragged requests and bs4: 0,57 s of a
+    4,6 s call on Windows (2026-12-13)."""
+    def test_the_modules_recall_uses_do_not_import_requests_or_beautifulsoup(self):
+        import subprocess
+        import sys
+        code = ('import sys, ez.vault, ez.library, ez.cli, ez.workspace, ez.pages;'
+                "print(','.join(m for m in ('requests', 'bs4', 'ez.acquisition') if m in sys.modules))")
+        done = subprocess.run([sys.executable, '-c', code], capture_output=True, encoding='utf-8',
+                              env={**os.environ, 'PYTHONPATH': os.pathsep.join(sys.path)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), '')
+
+
+class StoredPdfsAreScannedOnce(unittest.TestCase):
+    """Per-hash globbing cost 0,111 s per source, 3,2 s of a 27 s recall over 29 sources (2026-12-13)."""
+    def tree(self, temp):
+        root = Path(temp) / 'runs'
+        for n, run in enumerate(('ez-a', 'ez-b')):
+            folder = root / run / 'pdfs'
+            folder.mkdir(parents=True)
+            (folder / f'{chr(97 + n) * 64}.pdf').write_bytes(b'%PDF-1.4 ' + bytes([n]))
+        deep = root / 'ez-c' / 'sources' / 'pdfs'
+        deep.mkdir(parents=True)
+        (deep / ('c' * 64 + '.pdf')).write_bytes(b'%PDF-1.4 deep')
+        return root
+
+    def test_the_copy_that_answered_is_hashed_first_the_next_time(self):
+        import tempfile
+        from hashlib import sha256
+        from ez import library
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'runs'
+            data = b'%PDF-1.4 el mismo contenido en dos corridas'
+            expected = sha256(data).hexdigest()
+            copies = []
+            for run in ('ez-a', 'ez-b', 'ez-c'):
+                folder = root / run / 'pdfs'
+                folder.mkdir(parents=True)
+                path = folder / (expected + '.pdf')
+                path.write_bytes(data)
+                copies.append(path)
+            library._STORED.clear(); library._DIGESTS.clear(); library._RESOLVED.clear()
+            source = {'content_sha256': expected}
+            self.assertEqual(library.locate_pdf(source, root), copies[0])
+            hashed = len(library._DIGESTS)
+            for _ in range(5):
+                library.locate_pdf(source, root)
+            self.assertEqual(len(library._DIGESTS), hashed)  # the other copies are never hashed
+
+    def test_a_replaced_file_is_still_caught_after_it_answered_once(self):
+        import tempfile
+        from hashlib import sha256
+        from ez import library
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'runs'
+            folder = root / 'ez-a' / 'pdfs'
+            folder.mkdir(parents=True)
+            data = b'%PDF-1.4 el articulo verdadero'
+            expected = sha256(data).hexdigest()
+            path = folder / (expected + '.pdf')
+            path.write_bytes(data)
+            library._STORED.clear(); library._DIGESTS.clear(); library._RESOLVED.clear()
+            source = {'content_sha256': expected}
+            self.assertEqual(library.locate_pdf(source, root), path)
+            import os
+            path.write_bytes(b'%PDF-1.4 otro articulo, del mismo tamano')
+            os.utime(path, (0, 0))
+            self.assertIsNone(library.locate_pdf(source, root))
+
+    def test_one_scan_answers_for_every_hash(self):
+        import tempfile
+        from ez import library
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.tree(temp)
+            library._STORED.clear()
+            index = library.stored_pdfs(root)
+            self.assertEqual(sorted(index), ['a' * 64, 'b' * 64, 'c' * 64])
+            self.assertEqual([p.name for p in index['c' * 64]], ['c' * 64 + '.pdf'])
+
+    def test_the_tree_is_walked_once_and_not_once_per_hash(self):
+        import tempfile
+        from unittest.mock import patch
+        from ez import library
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.tree(temp)
+            library._STORED.clear()
+            real = Path.glob
+            calls = []
+            with patch.object(Path, 'glob', lambda self, pattern: calls.append(pattern) or real(self, pattern)):
+                for sha in ('a' * 64, 'b' * 64, 'c' * 64, 'a' * 64):
+                    library.stored_pdfs(root).get(sha)
+            self.assertEqual(calls, ['*/*/*.pdf', '*/*/*/*.pdf'])
+
+    def test_a_source_is_still_found_by_its_hash_when_its_path_moved(self):
+        import tempfile
+        from ez import library
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.tree(temp)
+            library._STORED.clear()
+            library._DIGESTS.clear()
+            data = (root / 'ez-c' / 'sources' / 'pdfs' / ('c' * 64 + '.pdf')).read_bytes()
+            from hashlib import sha256
+            source = {'content_sha256': sha256(data).hexdigest(), 'pdf_path': str(Path(temp) / 'gone.pdf')}
+            (root / 'ez-c' / 'sources' / 'pdfs' / (source['content_sha256'] + '.pdf')).write_bytes(data)
+            library._STORED.clear()
+            self.assertIsNotNone(library.locate_pdf(source, root))

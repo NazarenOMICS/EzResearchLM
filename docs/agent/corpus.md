@@ -81,13 +81,18 @@ defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
    préstamo interbibliotecario, pedido a los autores) y el enlace a la bandeja. Espera su
    respuesta: si los deja en la bandeja, continúa; si no, `ez continue --skip-missing`.
 2. **`NEEDS_USER_PDFS`**, después de descargar, solo aparece si falta algún artículo clave
-   (`[clave]` en `pdf-request.md`): muestra esos como lista (título, año y enlace) y pregúntale
+   (`[clave]` en `pdf-request.md`) que no te hayan pedido ya en `NEEDS_KEY_PDFS`: por los que ya
+   pasaron por esa lista no se frena otra vez, aunque sigan figurando en `pdf-request.md` y en el
+   informe. Muestra los nuevos como lista (título, año y enlace) y pregúntale
    si tiene alguno; si no, `--skip-missing`. Los que no son clave quedan listados en
    `pdf-request.md` y en el informe sin detener la investigación: no se los pidas uno por uno;
    menciónalos en la entrega y ofrece sumarlos después con `ez research --update` si los consigue.
-3. Cada descarga fallida informa en `corpus_exclusions[].routes` qué rutas se probaron. Si
-   aparece `unpaywall (missing_email)`, pide un correo de contacto y guárdalo con
-   `ez setup --unpaywall-email`.
+3. Cada descarga fallida informa en `corpus_exclusions[].routes` qué rutas se probaron; la
+   respuesta compacta trae solo cuántas fueron (`routes_tried`) y la lista entera está en
+   `--full`. Si aparece `unpaywall (missing_email)`, pide un correo de contacto y guárdalo con
+   `ez setup --unpaywall-email`. La respuesta compacta lista las primeras quince exclusiones
+   accionables; de las demás trae su DOI o su identificador en `omitted_exclusion_ids`, así que
+   puedes decir si un artículo concreto quedó afuera sin pedir `--full`.
 4. Un PDF puntual: `ez rescue <corrida> --source <id> --import <pdf>`. Una carpeta:
    `ez rescue <corrida> --import-folder <carpeta>`, que asigna cada PDF a su fuente por título
    e identificadores impresos y lista los que no pudo asignar.
@@ -95,8 +100,10 @@ defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
 ## Identidad (`NEEDS_IDENTITY_CONFIRMATION`)
 
 EZ tomó de la bandeja o descargó PDFs cuya identidad no pudo confirmar solo
-(`identity_review`, con la ruta de cada PDF). Abre la primera página, coteja título, autores y
-DOI, y confirma juntos los que coincidan con
+(`identity_review`). Cada entrada trae en `header` el comienzo de la primera página del PDF y los
+DOI que aparecen ahí (`dois_in_page`): coteja título, autores y DOI contra eso. **No abras el PDF**
+salvo que falte el `header` o no alcance para decidir: un PDF entero puede pesar cientos de miles de
+tokens y después viaja en cada llamada que hagas. Confirma juntos los que coincidan con
 `ez rescue <corrida> --confirm-identity --source id1,id2 --reviewer host_agent` (no atribuyas a
 la persona un cotejo que hiciste tú). Si uno es clave (`key`), díselo. Los que no coincidan
 quedan fuera con `ez continue --skip-missing`. La validación estructural no prueba identidad;
@@ -113,3 +120,66 @@ fuentes de un notebook de EZ a mano.
 La identidad confirmada del PDF no equivale a verificar una afirmación. Un marcador válido solo
 identifica un registro; el pasaje debe haberse localizado y la afirmación debe pasar el cotejo
 automático antes de llamarla verificada.
+
+## Extracción por fuente (`ez curate`)
+
+Una fuente cargada no deja conocimiento en la base hasta que alguien le pregunta algo. `ez curate
+--project <proyecto> --plan` arma, sin preguntar nada y sin gastar un token, las seis preguntas que se le
+harían a cada fuente que todavía no dejó ninguna afirmación, y estima cuántas preguntas y cuántos minutos
+son. Muéstraselas a la persona antes de ejecutar: las preguntas son suyas y puede corregirlas.
+
+Cuidado con qué quiere decir «extraída»: solo que la fuente dejó al menos una afirmación en alguna
+investigación anterior, que es una vara baja. En el corpus real 29 de 30 fuentes la pasaban y el plan listaba
+una sola. Con `--thin N` entran también las fuentes con N afirmaciones o menos, ordenadas de menos a más, que
+es lo que conviene para una muestra.
+
+`ez curate --project <proyecto> --source <id> --run` extrae **una sola** fuente: le hace esas preguntas a
+NotebookLM, como un minuto cada una, y después coteja cada pasaje citado contra la página del PDF que
+nombra. `passages_checked` son los pasajes que se encontraron en la página que citan, sea literalmente (`literal`) o
+con el formato nivelado (`format`: saltos de línea, palabras cortadas por un guion, comillas tipográficas y
+guiones largos), con los espacios ignorados (`spacing`, porque NotebookLM también pega palabras que la página
+separa: «resistance in Mtb.Association of»), o empezando ahí y siguiendo en la página de al lado
+(`spans_pages`, que dice en `continues_on` dónde termina). Un pasaje que está entero en la página siguiente no
+cuenta: ese es `another_page`. Los números, los signos, las mayúsculas y la puntuación **no** se nivelan: un
+`-2` que dice `2` no es el mismo pasaje. `passages_unchecked` son los que no están comprobados ahí, con su
+nivel y su motivo: `another_page` dice en qué otra página del mismo PDF aparece, y `words_only` que en esa
+página están casi todas sus palabras pero no el pasaje tal cual, que es lo que pasa con columnas, tablas y
+leyendas de figura, donde NotebookLM lee en otro orden que la extracción local. Nada de eso los convierte en
+falsos, pero sí significa que no se cotejaron: si usas uno, dilo así y lee la página con `ez pdf --source`.
+Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
+
+Cada afirmación que dejó una extracción queda marcada con `from_extraction`, por el `plan.extraction` de su
+contrato o por la pregunta con que `ez curate --run` abre la corrida, para que las corridas hechas antes de
+que ese campo existiera también se reconozcan, y `ez recall` informa cuántas
+son en `claims_from_extraction`. Cuentan para el veredicto de cobertura como cualquier otra, y
+medido sobre el corpus real da lo mismo: con las 530 extraídas cargadas el banco acierta 0,812, igual que con
+las 177 originales, y los cinco errores graves son los mismos cinco. El puntuador del banco v3 toma
+`--sin-extraidas` para volver a comprobarlo cuando la base crezca.
+
+Aparte van también las que traen un número que no está en ninguno de sus pasajes ni en sus páginas:
+`claims_with_numbers_off_the_page`, con los números. Se comparan contra la unión de todo lo que la afirmación
+cita, no contra cada cita por separado, porque una afirmación con varias citas toma sus números de varias. Las tres afirmaciones que un lector juzgó sin respaldo en
+la muestra del piloto eran de ese tipo, y las tres citaban la leyenda de una figura suplementaria, que el texto
+extraído del PDF no trae.
+
+Aparte van las afirmaciones que dicen que el trabajo **no** trae algo: `claims_asserting_absence`. Una página
+no prueba una ausencia, así que esas no se cotejan ni se cuentan como comprobadas, por más que traigan un
+pasaje literal. En la muestra del piloto, 6 de las 15 afirmaciones que un lector juzgó «respalda en parte» eran
+de ese tipo.
+
+Un desfase constante de páginas por fuente se buscó y no existe: en el piloto, 506 citas estaban en la página
+que citan y solo 6 corridas por tres, así que cuando el texto está en otra página lo dice `another_page` con
+su número, y no hay ninguna corrección automática que aplicar.
+
+Si el proyecto no tiene tema declarado en su contexto, la pregunta por el tema no se hace: no se le pregunta
+a NotebookLM por el nombre interno del proyecto, que es un identificador y no un tema. El plan lo avisa con
+`subject_missing`; preguntale a la persona de qué trata y guardalo con
+`ez context --project <proyecto> --set goal "<el tema en sus palabras>"`.
+
+Cada pregunta se le hace a NotebookLM acotada a esa sola fuente, no solo pidiéndoselo en el texto: pedirlo en
+el texto no alcanza. En el piloto, preguntando sobre todo el notebook, 25 de 34 citas a otra obra salieron de
+otro trabajo del mismo autor que está en el corpus.
+
+De a una fuente por vez, a propósito. Si NotebookLM pide iniciar sesión o avisa de un límite de uso,
+detente y avisa en lugar de insistir. Nada de esto carga, cambia ni borra una fuente en el notebook de la
+persona.

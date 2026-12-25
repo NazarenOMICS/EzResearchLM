@@ -140,6 +140,45 @@ class DirectDeliveryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('--verify', material['unverified'])
 
+    def test_draft_loads_local_registry_only_for_local_markers_and_only_once(self):
+        from ez import local_pdf
+        from local_pdf_fixture import fixture, QUOTE
+        self.assertEqual(self.run_engine()[0], 0)
+        project = read_json(self.folder / 'research-contract.json').get('context', {}).get('project') or 'general'
+        root = Path(self.temp.name)
+        fixture(root, project=project, source_id='local-source')
+        proposal = local_pdf.register(root, project, 'local-source', 'What changed?', 'Synthetic proposal.', 2, QUOTE)
+        marker = proposal['proposal']['marker']
+        draft = root / 'draft.md'
+        draft.write_text('[EZ:qa1-1] ' + marker + ' ' + marker, encoding='utf-8')
+        with patch('ez.local_pdf.load_claims', wraps=local_pdf.load_claims) as load:
+            code, result = self.cli('draft', str(self.folder), '--check', str(draft))
+        self.assertEqual((code, result['valid']), (0, True))
+        self.assertEqual(load.call_count, 1)
+        self.assertIn('no evaluó', result['must_tell'])
+        (local_pdf.registry(root, project) / 'claims.json').write_text('{"tampered":true}', encoding='utf-8')
+        draft.write_text('[EZ:qa1-1]', encoding='utf-8')
+        with patch('ez.local_pdf.load_claims', side_effect=AssertionError('Unrelated registry must not be read')):
+            self.assertEqual(self.cli('draft', str(self.folder), '--check', str(draft))[0], 0)
+        draft.write_text(marker, encoding='utf-8')
+        self.assertEqual(self.cli('draft', str(self.folder), '--check', str(draft))[0], 4)
+
+    def test_delivery_points_to_the_command_that_returns_citable_claims(self):
+        import re
+        code, state = self.run_engine()
+        self.assertEqual(code, 0)
+        command = re.search(r'ez status (\S+) --answer --json', state['next_action'])
+        self.assertIsNotNone(command, state['next_action'])
+        self.assertNotIn('report.md', state['next_action'])
+        code, answer = self.cli('status', command[1], '--answer')
+        self.assertEqual(code, 0)
+        claim = answer['claims'][0]
+        self.assertEqual((claim['id'], claim['marker']), ('qa1-1', '[EZ:qa1-1]'))
+        self.assertIn('citation', claim)
+        self.assertIn('describe un resultado experimental', claim['text'])
+        self.assertEqual(answer['workspace']['report_link'], state['workspace']['report_link'])
+        self.assertEqual(sum(a[1] == 'ask' for a in self.service.calls), 1)
+
     def test_direct_delivery_needs_no_review_and_no_second_query(self):
         code, state = self.run_engine()
         self.assertEqual(code, 0)
@@ -172,6 +211,20 @@ class DirectDeliveryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         answer = read_json(self.folder / 'answer.json')
         self.assertEqual((answer['claims'], answer['withheld_claims'][0]['reason']), ([], 'human_rejected'))
+
+    def test_manual_review_returns_the_passage_and_pdf_in_the_compact_answer(self):
+        self.assertEqual(self.run_engine()[0], 0)
+        code, sample = self.cli('verify', str(self.folder))
+        self.assertEqual((code, sample['kind']), (0, 'verify_sample'))
+        code, full = self.cli('verify', str(self.folder), '--full')
+        self.assertEqual(code, 0)
+        claim = sample['claims'][0]
+        self.assertEqual(claim['references'], full['claims'][0]['references'][:1])
+        self.assertEqual(claim['omitted_passages'], claim['passages'] - 1)
+        self.assertEqual(claim['references'][0]['source']['pdf_path'], str(self.folder / 'source.pdf'))
+        self.assertTrue(claim['references'][0]['cited_text'])
+        self.assertNotIn('human_checks', Store(self.folder).state())
+        self.assertEqual(sum(a[1] == 'ask' for a in self.service.calls), 1)
 
     def test_a_review_switches_the_run_to_verified_delivery(self):
         self.run_engine()
@@ -390,3 +443,34 @@ class SentenceTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+
+class AQuestionIsAskedOverTheSourcesItNamesTests(unittest.TestCase):
+    """Saying «about this work only» in the prose does not hold: asked over the whole notebook, 25 of the 34
+    misplaced citations of the extraction pilot came from another work by the same author (2026-12-24)."""
+
+    def test_a_question_without_sources_is_asked_over_every_ready_source(self):
+        from ez.engine import scoped_sources
+        self.assertEqual(scoped_sources({'id': 'qa1'}, ['a', 'b']), ['a', 'b'])
+        self.assertEqual(scoped_sources({'id': 'qa1', 'sources': []}, ['a', 'b']), ['a', 'b'])
+
+    def test_a_question_that_names_its_sources_is_asked_over_those_only(self):
+        from ez.engine import scoped_sources
+        self.assertEqual(scoped_sources({'id': 'qa1', 'sources': ['b']}, ['a', 'b', 'c']), ['b'])
+        self.assertEqual(scoped_sources({'id': 'qa1', 'sources': ['b', 'c']}, ['a', 'b', 'c']), ['b', 'c'])
+
+    def test_naming_a_source_that_is_not_ready_asks_nothing_instead_of_asking_about_others(self):
+        from ez.contracts import ContractError
+        from ez.engine import scoped_sources
+        with self.assertRaises(ContractError):
+            scoped_sources({'id': 'qa1', 'sources': ['d']}, ['a', 'b'])
+
+    def test_the_extraction_scopes_its_questions_to_the_source_it_extracts(self):
+        from ez.contracts import draft, validate
+        contract = draft('Extracción por fuente: (Kim, 2020)', {'project': 'p', 'follow_up': True})
+        contract['plan'].update(status='ready', delivery='direct', discovery_mode='reuse_only', queries=[],
+                                notebook_questions=[{'id': 'objetivo', 'scope_ids': ['sq1'], 'sources': ['c80d202a'],
+                                                     'text': 'Sobre «(Kim, 2020)» solamente: ¿cuál es el objetivo?'}],
+                                stop_rule='Una sola fuente')
+        validate(contract, 'research-contract')

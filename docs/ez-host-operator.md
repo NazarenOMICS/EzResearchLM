@@ -18,11 +18,16 @@ salida JSON de `ez` las repite en `operator_reminder`.
    y su marcador `[EZ:…]`.
 2. Una pregunta de seguimiento se responde con las afirmaciones ya entregadas, después con
    `ez recall` (también busca en el texto de los PDFs del proyecto) y, si no alcanza, con
-   `ez ask "<pregunta>" --project <proyecto>`. Artículos nuevos, solo con `ez research`.
+   `ez ask "<pregunta>" --project <proyecto>`. Para un PDF existente identificado, antes de
+   `ask` usa `ez pdf` y el recorrido de propuestas locales de `docs/agent/entrega.md`.
+   Artículos nuevos, solo con `ez research`.
 3. Nunca usar búsqueda web ni la memoria del modelo para afirmaciones bibliográficas, ni para
    completar una respuesta de EZ. Si la persona pide explícitamente un dato externo (por
    ejemplo, una entrada de UniProt), va aparte y rotulado «fuente externa, no del corpus».
 4. Un borrador se redacta solo con `ez draft` y se comprueba con `ez draft <corrida> --check`.
+   Para propuestas de lectura local sin respuesta NotebookLM previa, recupera con
+   `ez pdf-claims --claim` y comprueba con `ez pdf-claims --check`, siempre con `--project`;
+   una propuesta local no tiene dictamen semántico de respaldo.
 5. El plan se arma con `ez plan` y el cribado con `ez screen`. No escribir ni editar a mano
    archivos de una corrida (`research-contract.json`, `sources.json`, `state.json`, …) ni
    escribir scripts que los generen.
@@ -73,8 +78,12 @@ vez de repetir el onboarding.
       renovó solo (la ventana se cierra sola porque la sesión de Google seguía activa): no
       pidas nada y sigue. Si no, pídele que entre y te avise; comprueba con `ez setup --check`.
       `login_status` dice qué pasó (`ready`, `expired`, `browser_closed`, `timeout`,
-      `saved_session_invalid`); `ready` exige una lista válida de `notebooklm list --json`.
-      Con `browser_closed` o `timeout`, ofrece abrirla otra vez. NotebookLM vence en horas:
+      `browser_missing`, `browser_wont_start`, `saved_session_invalid`); `ready` exige una lista
+      válida de `notebooklm list --json`. Con `browser_closed` o `timeout`, ofrece abrirla otra vez.
+      Con `browser_wont_start` el navegador está instalado y Windows no lo deja arrancar: la
+      respuesta trae en `detail` lo que informó Windows, que se le dice a la persona tal cual, y el
+      `next_action` indica qué probar. Con `saved_session_invalid`, el perfil guarda una sesión vieja,
+      no un acceso: hay que volver a entrar aunque el navegador diga que ya entró. NotebookLM vence en horas:
       durante una corrida, EZ intenta renovarlo solo antes de pausar con `auth_required`. No
       uses `notebooklm login` directamente (toma la portada pública de NotebookLM por una
       sesión) ni el navegador integrado del agente u otro navegador: EZ no usa esa sesión. No
@@ -149,7 +158,18 @@ Nunca respondas con tu memoria como si fuera evidencia:
       afirmación o el pasaje que responde literalmente, o decirle a la persona que su corpus no
       responde la pregunta. El veredicto mide alcance, no
       respuesta, y no puede pasarse como respuesta: hay preguntas vecinas al corpus que toda
-      medida léxica da por cubiertas sin que nada las responda.
+      medida léxica da por cubiertas sin que nada las responda. El `must_do` prohíbe además
+      decir que una fuente **no** dice algo: lo recuperado son coincidencias léxicas, no la
+      lectura de esa fuente. Si hay que hablar de una fuente en particular, se la lee con
+      `ez pdf` y se dice solo «no encontrado en lo consultado», con las páginas devueltas.
+   2 bis. Si `low_lexical_overlap` es verdadero, los artículos están probablemente en otro idioma que la
+      pregunta. Eso **no** es ausencia, y está medido que traducir la pregunta tampoco arregla este veredicto:
+      pasarle los términos del corpus a `ez recall` se construyó, se midió dos veces contra el banco y se sacó,
+      porque bajaba el acierto de 0,812 a 0,750, arreglaba una pregunta y rompía tres, y los tres errores que le
+      cuestan una búsqueda a la persona eran los mismos con y sin términos. Donde sí pagaron es en la lectura:
+      `ez pdf --terms` trajo la página que el banco anotó en 11 de 22 preguntas, contra 5 sin ellos. Así que si
+      hay una fuente que leer, leela con `ez pdf --terms`, y si no, decí que el corpus no coincide léxicamente,
+      no que no lo dice.
    3. `focus` dice cuánto de la pregunta sostiene *una sola* afirmación o pasaje (`claim_focus` y
       `pdf_focus` por separado), mientras que `coverage` suma lo que tocan todos juntos. Un foco
       bajo con cobertura alta significa que el corpus tiene las piezas repartidas y no la
@@ -158,7 +178,10 @@ Nunca respondas con tu memoria como si fuera evidencia:
       úsalos solo para lo que dicen textualmente. Un `in_references: true` solo muestra que el
       artículo aparece citado en una bibliografía; esos pasajes van al final de la lista y
       `reference_passages` dice cuántos son. Antes de reutilizar texto cacheado, EZ coteja
-      el hash del PDF; un PDF ausente o cambiado queda señalado en `integrity_issues`.
+      el hash del PDF; un PDF ausente o cambiado queda señalado en `integrity_issues`. En un recall esa lista
+      dice qué falló entre lo que se sirvió: las afirmaciones se comprueban en orden de puntaje y la que falla
+      se descarta y deja entrar a la siguiente, así que nada se sirve sin comprobar, pero la lista no recorre
+      toda la base; para eso está `ez knowledge`, que comprueba cada afirmación.
    5. `named_works_absent` se limita a un DOI que no coincide exactamente con ninguna fuente del
       proyecto. Un nombre de autor y año que no se resuelve de forma inequívoca aparece en
       `named_works_unresolved` («en 2019» o «hasta 2018» no cuentan como trabajos): no lo presentes
@@ -167,8 +190,22 @@ Nunca respondas con tu memoria como si fuera evidencia:
       `low_lexical_overlap`, trátalo como señal de poca coincidencia léxica, no como diagnóstico
       de idioma; puedes reformular con términos del artículo sin ampliar el alcance.
    7. Si ningún pasaje sostiene la afirmación que pide la persona, sigue al paso 3.
-3. Si `ez recall` no alcanza, corre `ez ask "<pregunta>" --project <proyecto>`: NotebookLM
-   responde con los PDFs del proyecto, sin buscar ni descargar, en uno o dos minutos. Si se
+3. Si la pregunta apunta a un solo PDF existente, lee sus páginas con `ez pdf "<pregunta>"
+   --project <proyecto> --source <id-o-DOI-o-hash>` antes de preguntar a NotebookLM. Sin
+   selección inequívoca, elige entre los candidatos sin mezclar PDFs. Puedes ampliar páginas
+   y conservar una propuesta con `ez pdf-claim`; lee «Pregunta puntual sobre un PDF existente»
+   en `docs/agent/entrega.md`. No declares ausencia porque no hubo coincidencias.
+   Sin `--pages`, el orden de páginas compara las palabras de la pregunta con las del artículo, así que
+   si el artículo está en otro idioma pasa `--terms "<los términos en el idioma del artículo, separados
+   por comas>"`; la respuesta repite `terms_supplied`. Está medido que ahí duplican las páginas que se
+   encuentran, aunque no mejoren el veredicto de `ez recall`.
+   Si esa lectura o `ez recall` no alcanzan, corre `ez ask "<pregunta>" --project <proyecto>`. Ese
+   comando consulta primero la base del propio proyecto: si el corpus cubre la pregunta responde en
+   segundos con `kind: ask_local`, sin gastar un minuto de NotebookLM, y su `must_do` pide nombrar el
+   marcador que responde o decir que ninguno responde. Un veredicto cubierto no es una respuesta. Si
+   ninguno responde, una sola llamada más con `--notebook` le pregunta a NotebookLM con los mismos PDFs,
+   sin volver a pasar por la base. Cuando el corpus no cubre la pregunta, `ez ask` va directo a
+   NotebookLM, que responde con los PDFs del proyecto, sin buscar ni descargar, en uno o dos minutos. Si se
    corta, repite exactamente la misma pregunta: EZ la retoma. `evidence` dice si alcanzó:
    1. `sufficient`: responde con eso; no busques artículos nuevos.
    2. `partial` o `insufficient`: di qué responde el corpus y qué no, sin completar con memoria
@@ -180,6 +217,17 @@ Nunca respondas con tu memoria como si fuera evidencia:
    razonamiento (no es evidencia del corpus)». No cites enlaces, artículos ni datos que no
    estén en el corpus; si un artículo externo parece necesario, propón sumarlo con una
    investigación nueva.
+
+**Qué sabe la base.** Cuando la persona pregunta qué tiene cargado, por dónde seguir, o si su
+base cubre un tema, corre `ez knowledge --project <proyecto> --json`. Devuelve, por fuente,
+cuántas afirmaciones dejó y en qué páginas, cuáles están cargadas sin conocimiento extraído
+(`extracted: false`), qué afirmaciones se repiten entre investigaciones y cuáles conviene cotejar
+porque hablan de la misma página y dicen cosas distintas. No es evidencia y su texto está
+recortado: no cites nada de ahí, y para responder recupera la afirmación con `ez recall` o
+`ez status <corrida> --answer`, que comprueban sus PDFs. Los grupos de `worth_checking` son
+candidatos a cotejar, no contradicciones comprobadas: EZ compara palabras, no significados.
+Una fuente con `extracted: false` es el lugar donde preguntar rinde más, porque está cargada y
+nadie le preguntó nada todavía.
 
 **Otro día.** Corre `ez projects --json`, muéstrale sus proyectos (nombre, investigaciones,
 última actividad) y pregúntale en cuál sigue; lee `ez context --project <proyecto> --json` y

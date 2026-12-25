@@ -53,8 +53,14 @@ def verification_summary(answer, direct_total=None):
     (2026-12-08). `must_tell` is that sentence, ready to be said before any synthesis.
     """
     verified = answer.get('audit_kind') == 'mechanical_traceability_and_notebooklm_support'
+    # The text travels with it: naming only the marker sent the operator back to report.md to find out what it had to
+    # say, and that round trip was 12,6 M cache tokens of a live run (2026-12-14).
     withheld = [{'id': c.get('id'), 'marker': c.get('marker'), 'reason': c.get('reason'),
-                 'verdict': (c.get('verification') or {}).get('verdict')}
+                 'verdict': (c.get('verification') or {}).get('verdict'),
+                 **({'text': c['text']} if c.get('text') else {}),
+                 **({'context': ' '.join(str(c['context']).split())[:300]} if c.get('context') else {}),
+                 **({'stated_verdict': (c.get('verification') or {}).get('stated_verdict')}
+                    if (c.get('verification') or {}).get('stated_verdict') else {})}
                 for c in answer.get('withheld_claims', [])]
     audited = len(answer.get('claims', [])) + len(withheld) if verified else 0
     total = direct_total if direct_total is not None else audited
@@ -65,8 +71,18 @@ def verification_summary(answer, direct_total=None):
     else:
         parts.append(f'Se verificaron {audited} afirmaciones' + (f' de {total}.' if total != audited else '.'))
     if withheld:
-        markers = ', '.join(w['marker'] or w['id'] or '?' for w in withheld)
-        parts.append(f'{len(withheld)} no quedaron respaldadas y no se pueden citar: {markers}.')
+        # EZ was harsher in its prose than in its own data: a claim whose verdict is «partial» was told as one that
+        # «no quedó respaldada», when the passage backs its core and not its whole scope (2026-12-13).
+        name = lambda rows: ', '.join(w['marker'] or w['id'] or '?' for w in rows)
+        partial = [w for w in withheld if w.get('stated_verdict') == 'partial' or w.get('reason') == 'verdict_partial']
+        rest = [w for w in withheld if w not in partial]
+        if rest:
+            parts.append(f'{len(rest)} ' + ('no quedó respaldada y no se puede citar' if len(rest) == 1 else
+                                            'no quedaron respaldadas y no se pueden citar') + f': {name(rest)}.')
+        if partial:
+            parts.append(f'{len(partial)} ' + ('quedó' if len(partial) == 1 else 'quedaron') +
+                         f' con respaldo parcial: {name(partial)}. Dilo así, ni como confirmadas ni como refutadas, '
+                         'y no las cites sin decir qué parte no está respaldada.')
     elif verified:
         parts.append('Ninguna de las verificadas quedó sin respaldo.')
     if unchecked:
@@ -225,7 +241,7 @@ def report_markdown(answer, contract, state):
     return '\n'.join(lines)
 
 
-def check_draft(answer, text, other_run=None, pdf_page=None, previous=None):
+def check_draft(answer, text, other_run=None, pdf_page=None, previous=None, local_claim=None):
     """Every marker must name a delivered claim; sentences without a marker are listed for review.
 
     [EZ:<id>] names a claim of this run; [EZ:<run_id>/<id>] a claim of another research of the
@@ -242,6 +258,10 @@ def check_draft(answer, text, other_run=None, pdf_page=None, previous=None):
     for group in MARKER.findall(text):
         for claim_id in (x.strip() for x in group.split(',') if x.strip()):
             used.add(claim_id)
+            if re.fullmatch(r'local-[0-9a-f]{24}', claim_id):
+                if not (local_claim and local_claim(claim_id)):
+                    unknown.add(claim_id)
+                continue
             page_ref = re.fullmatch(r'pdf-([0-9a-f]{12})-p(\d+)', claim_id)
             if page_ref:
                 if not (pdf_page and pdf_page(page_ref[1], int(page_ref[2]))):

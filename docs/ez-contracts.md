@@ -12,6 +12,7 @@ Una versión futura desconocida del contrato o journal se rechaza sin migrarla.
 | `contracts/<revision>.json` | Historial de contratos | Conservado por transacciones |
 | `events.jsonl` | Decisiones, resultados externos y transacciones | Secuencia con hashes encadenados, un escritor |
 | `run-state.json` | Proyección del último estado confirmado | Reconstruible desde el journal |
+| `state-snapshot.json` | El mismo estado con la longitud, el hash y el primer evento de los bytes del journal de los que se verificó (si fue escrito antes de que se guardara el primer evento, la siguiente lectura se lo agrega) | Se usa solo si esos bytes no cambiaron; si cambiaron, se recorre la cadena entera, y si el journal quedó más corto que esos bytes siendo el mismo journal, no se sirve estado |
 | `sources.json` | Identidad, versión, procedencia, hash del PDF e ID remoto | Su hash pertenece al estado |
 | `acquisition/<source>/attempts.json` | Intentos, códigos, tiempos, URLs saneadas y resultados | Guardado durante la adquisición |
 | `qa/manifest.json` | Pregunta, alcance, corpus y hash de cada respuesta | Confirmado en journal |
@@ -111,7 +112,9 @@ descargar, si alguna obra clave (o fuente obligatoria `hard_block`) tiene
 `open_access: "no"`, EZ se detiene con `NEEDS_KEY_PDFS` y escribe `key-pdfs.md` con
 título, revista, año y enlace al DOI. `ez continue --skip-missing` sigue sin ellas; esa
 confirmación vale solo para la pausa vigente (la lista de PDFs faltantes después de
-descargar, `NEEDS_USER_PDFS`, se confirma aparte).
+descargar, `NEEDS_USER_PDFS`, se confirma aparte). Una obra que ya se pidió en
+`key-pdfs.json` no vuelve a detener la corrida en `NEEDS_USER_PDFS`: sigue en
+`pdf-request.md` y en el informe, pero no se pregunta dos veces por ella.
 
 Antes de adquirir, el anfitrión decide cada candidato de `screening-request.json`
 (`include`, `exclude` o `uncertain`, con razón) con `ez screen`, que arma el documento de

@@ -1,5 +1,18 @@
 # Cambios del gold set
 
+## Versión 3 (2026-12-24)
+
+Re-etiquetado del banco de recall de M2 (`preguntas_recall_v3.csv`, con los términos de cada pregunta en el idioma del corpus en `terminos_recall_v3.csv` y el puntuador en `puntuar_recall_v3.py`).
+
+1. **Motivo.** El banco se etiquetó contra 18 fuentes y el corpus del proyecto tiene 30, así que los veredictos esperados describían un corpus que ya no existe. Las reglas no permiten corregir el banco en el lugar: esta es una versión nueva.
+2. **Método.** `armar_etiquetado.py` propuso páginas por coincidencia de términos (37 preguntas, 1.111 páginas, 30 fuentes). Cuatro lectores leyeron el texto por página que sirve `ez pdf` y decidieron cada veredicto sin mirar `ez recall` ni su ranking: el etiquetado es ciego al sistema que se mide. Una revisión posterior pasó a `dudosa` los casos con matiz. El CSV lleva identificadores, fuente, página y una categoría cerrada de motivo; no lleva texto de pasajes.
+3. **Conteo.** Viejo: covered 19, thin 6, absent 12. Nuevo: covered 22, thin 3, absent 7, dudosa 5. Cambian 14 de 37: absent → covered 2, absent → thin 2, absent → dudosa 1, thin → covered 4, thin → dudosa 2, covered → thin 1, covered → dudosa 2.
+4. **Dudosas** (R10, R15, R17, R18, R51), con categorías `valor_no_escrito`, `alcance_distinto`, `pregunta_ambigua`, `cobertura_indirecta`, `obra_no_en_corpus`. Hasta resolverlas, una puntuación contra esta versión debe excluirlas o informarlas aparte.
+5. **Idioma.** Las preguntas están en castellano y el corpus casi todo en inglés. 35 de 37 preguntas tienen algún término que el corpus no contiene, y de las 30 páginas que justifican un veredicto solo 4 estaban entre las propuestas por los términos en castellano; en 14 de esas 30 no aparece ninguno de esos términos. La ausencia de palabras de la pregunta no describe al corpus.
+6. **Qué se midió con esta versión.** La línea base de `corpus_fit` da 0,812 sobre las 32 puntuables, no el 0,76 del banco viejo. Pasarle a `ez recall` los términos en el idioma del corpus da 0,750 y se descartó; esos mismos términos en la lectura local (`ez pdf` sin `--pages`) traen la página anotada en 11 de 22 preguntas contra 5 sin ellos. El detalle está en `docs/evaluation/recall-v3-2026-12-24.md`.
+
+Categorías de `motivo_categoria`: `sin_cambio`, `respuesta_encontrada`, `tema_sin_respuesta`, `alcance_distinto`, `valor_no_escrito`, `pregunta_ambigua`, `cobertura_indirecta`, `obra_no_en_corpus`. `mas_fuentes_que_antes` no se usó: no se verificó si cada fuente que justifica un cambio estaba entre las 18 originales.
+
 ## Versión 2.1 (2026-10-07)
 
 1. **Se ejecutó la búsqueda de ausencia de M3** (2026-10-07 16:34, `busqueda_control_negativo.md`). PubMed dio 16, 4 y 4 resultados; Europe PMC, 53 y 18; RCSB PDB, 0 entradas de *C. glutamicum* con arabinosyltransferase y 4 entradas sin filtro de organismo (7BVE, 7BVC y 7BVF de *M. smegmatis* y *M. tuberculosis*; 5NR3 humana). Ningún resultado es una estructura de rayos X o crio-EM de la Emb de *C. glutamicum*. M3 pasa a estado EJECUTADA y queda confirmada como control negativo.

@@ -33,6 +33,7 @@ class PlanTests(unittest.TestCase):
         code, state = call('status', self.run, '--root', str(self.root))
         self.assertIn('ez ask', state['operator_reminder'])
         self.assertIn('fuente externa, no del corpus', state['operator_reminder'])
+        self.assertIn('subagente', state['operator_reminder'])  # the waiting is delegated, the reading never
 
     def test_plan_is_built_from_flags_and_checked_without_touching_the_run(self):
         before = (Path(self.run) / 'events.jsonl').read_bytes()
@@ -193,6 +194,21 @@ class WaitTests(unittest.TestCase):
 
 
 class CompactOutputTests(unittest.TestCase):
+    def test_manual_review_keeps_one_unabridged_passage_with_its_page_and_pdf(self):
+        from copy import deepcopy
+        from ez.cli import compact
+        references = [{'cited_text': 'Un pasaje largo para revisar. ' * 100, 'page': 3,
+                       'source_id': 's1', 'source': {'title': 'Fuente de prueba', 'pdf_path': 'paper.pdf'}},
+                      {'cited_text': 'Segundo pasaje.', 'page': 4, 'source_id': 's1'},
+                      {'cited_text': 'Tercer pasaje.', 'page': 5, 'source_id': 's1'}]
+        sample = {'kind': 'verify_sample', 'claims': [{'id': 'qa1-1', 'text': 'Afirmación de prueba',
+                                                     'references': references}]}
+        before = deepcopy(sample)
+        claim = compact(sample)['claims'][0]
+        self.assertEqual(claim['references'], references[:1])
+        self.assertEqual((claim['passages'], claim['omitted_passages']), (3, 2))
+        self.assertEqual(sample, before)
+
     def test_compact_view_summarizes_exclusions_and_drops_passages(self):
         from ez.cli import compact
         state = {'corpus_exclusions': [{'source_id': f's{i}', 'reason': 'excluded_by_screening'} for i in range(40)]
@@ -206,7 +222,7 @@ class CompactOutputTests(unittest.TestCase):
         self.assertNotIn('fulltext_receipts', value)
         self.assertEqual(value['claims'][0], {'id': 'qa1-1', 'citation': '(Garcia et al., 2021)', 'text': 'T',
                                               'scope_ids': ['sq1'], 'passages': 2, 'omitted_passages': 2, 'pages': [3],
-                                              'passage_sources': [{'source_id': None, 'page': 3, 'citation': None}] * 2})
+                                              'passage_sources': [{'source_id': None, 'pages': [3], 'passages': 2}]})
 
 
 class GuideSectionTests(unittest.TestCase):
@@ -227,3 +243,60 @@ class GuideSectionTests(unittest.TestCase):
             code, state = call('continue', created['path'], '--root', str(root))
             self.assertIn('NEEDS_PLAN', state['legacy_signals'])
             self.assertEqual(state['read'], 'docs/agent/corpus.md, sección «El plan»')
+
+
+class ExclusionsCarryWhatThePersonActsOn(unittest.TestCase):
+    """The routes an acquisition tried rode along in status and again in the delivery (2026-12-12)."""
+    def thin(self, **extra):
+        from ez.cli import thin_exclusion
+        entry = {'source_id': 'k1', 'title': 'Un título', 'doi': '10.1/x', 'reason': 'not_acquired'}
+        entry.update(extra)
+        return thin_exclusion(entry)
+
+    def test_the_name_the_doi_and_the_reason_survive(self):
+        self.assertEqual(self.thin(), {'source_id': 'k1', 'doi': '10.1/x', 'reason': 'not_acquired',
+                                       'title': 'Un título'})
+
+    def test_the_routes_become_their_number(self):
+        self.assertEqual(self.thin(routes=['unpaywall', 'pmc', 'publisher'])['routes_tried'], 3)
+
+    def test_a_long_screening_note_is_clipped_and_a_short_one_is_not(self):
+        self.assertTrue(self.thin(detail='x ' * 200)['detail'].endswith('…'))
+        self.assertEqual(self.thin(detail='Fuera de alcance')['detail'], 'Fuera de alcance')
+
+    def test_the_whole_list_shrinks_in_the_answer_the_agent_receives(self):
+        from ez.cli import compact
+        entries = [{'source_id': f'k{n}', 'title': 'T' * 200, 'doi': '10.1/x', 'reason': 'not_acquired',
+                    'routes': [{'route': 'unpaywall', 'detail': 'd' * 120}] * 3} for n in range(10)]
+        before = len(json.dumps(entries, ensure_ascii=False))
+        after = len(json.dumps(compact({'corpus_exclusions': entries})['corpus_exclusions'], ensure_ascii=False))
+        self.assertLess(after * 3, before)
+
+
+class TheExclusionsLeftOutAreStillNamed(unittest.TestCase):
+    """A count cannot answer whether a given paper stayed out of the corpus (2026-12-12)."""
+    def compacted(self, total):
+        from ez.cli import compact
+        entries = [{'source_id': f'k{n}', 'doi': f'10.1/{n}', 'reason': 'routes_exhausted', 'title': 'T'}
+                   for n in range(total)]
+        return compact({'corpus_exclusions': entries})
+
+    def test_the_ones_past_the_first_fifteen_travel_as_their_dois(self):
+        value = self.compacted(20)
+        self.assertEqual(len(value['corpus_exclusions']), 15)
+        self.assertEqual(value['omitted_exclusions'], 5)
+        self.assertEqual(value['omitted_exclusion_ids'], ['10.1/15', '10.1/16', '10.1/17', '10.1/18', '10.1/19'])
+
+    def test_a_short_list_leaves_nobody_out(self):
+        self.assertEqual(self.compacted(3)['omitted_exclusion_ids'], [])
+
+    def test_naming_them_costs_little_next_to_the_entries(self):
+        value = self.compacted(104)
+        self.assertEqual(len(value['omitted_exclusion_ids']), 89)
+        self.assertLess(len(json.dumps(value['omitted_exclusion_ids'], ensure_ascii=False)),
+                        len(json.dumps(value['corpus_exclusions'], ensure_ascii=False)))
+
+    def test_a_work_without_a_doi_is_named_by_its_source_id(self):
+        from ez.cli import compact
+        entries = [{'source_id': f'k{n}', 'reason': 'not_acquired'} for n in range(17)]
+        self.assertEqual(compact({'corpus_exclusions': entries})['omitted_exclusion_ids'], ['k15', 'k16'])

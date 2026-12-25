@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 
 from .state import Store, read_json
+from .words import PLAIN_WORD
 
 # Historical lexical threshold, retained for evaluation; never a sufficiency decision.
 MIN_COVERAGE = 0.6
@@ -46,7 +47,20 @@ def valid_answer(folder):
     return answer, state
 
 
+# What `ez curate --run` writes as the question of an extraction run. A run made before plan.extraction
+# existed carries no flag, and in the real corpus that left 530 extracted claims unmarked (2026-12-24), so the
+# question is read as well: it is written by the code, never by a person.
+EXTRACTION_PREFIX = 'Extracción por fuente: '
+
+
 def check_claim_pdfs(claim, runs_root=None):
+    """Every PDF a claim cites is still the PDF it cites.
+
+    Reading the 177 delivered claims of a project asks for 646 checks over 29 files, the same one up to 86
+    times, and that is 76 % of a `recall` (2026-12-13). The repetition is not cached away: a PDF replaced
+    after a delivery, in this same process, has to be caught, and a saved delivery must not become a way
+    around the gate. What was cached instead is finding the file (`library.stored_pdfs`), not checking it.
+    """
     from .library import verify_pdf
     for ref in claim.get('references', []):
         source = ref.get('source') or {}
@@ -54,8 +68,38 @@ def check_claim_pdfs(claim, runs_root=None):
             verify_pdf(source, runs_root)
 
 
-def records(runs_root, project, integrity_issues=None, runs=None):
-    """Every delivered claim of the project, newest research first."""
+def cited_pdfs(claim):
+    """What a claim cites, reduced to what it takes to check that each PDF is still that PDF."""
+    return [{'content_sha256': (ref.get('source') or {}).get('content_sha256'),
+             'pdf_path': (ref.get('source') or {}).get('pdf_path')}
+            for ref in claim.get('references', []) if (ref.get('source') or {}).get('content_sha256')]
+
+
+def verified(row, runs_root):
+    """True when every PDF the claim cites is still the PDF it cites; False when one is not.
+
+    Reading the whole base checked 1.777 PDFs for 707 claims, and almost all of those claims are never
+    served: what is checked now is what the answer carries, in score order, and a claim whose PDF fails is
+    dropped and the next one takes its place (2026-12-24). So `integrity_issues` of a recall says what was
+    wrong with what it served, not with the whole base; `ez knowledge`, which maps the project, still checks
+    every claim of it.
+    """
+    from .contracts import ContractError
+    from .library import verify_pdf
+    for source in row.get('cited_pdfs') or []:
+        try:
+            verify_pdf(source, runs_root)
+        except ContractError:
+            return False
+    return True
+
+
+def records(runs_root, project, integrity_issues=None, runs=None, verify=True):
+    """Every delivered claim of the project, newest research first.
+
+    With `verify` false the PDFs are not checked here and each row carries `cited_pdfs`, so the caller checks
+    the claims it is going to serve with `verified` and no others.
+    """
     from .context import history
     from .presenter import claim_citation
     from .contracts import ContractError
@@ -65,14 +109,22 @@ def records(runs_root, project, integrity_issues=None, runs=None):
         answer, state = valid_answer(folder)
         if not answer:
             continue
+        # A claim that NotebookLM left when the source was extracted is knowledge of the base, but nobody asked
+        # for it: it is marked so a measurement can score the base with it and without it (2026-12-24).
+        contract = folder / 'research-contract.json'
+        from_extraction = (bool(read_json(contract).get('plan', {}).get('extraction')) if contract.exists()
+                           else False) or str(row.get('question') or '').startswith(EXTRACTION_PREFIX)
         for claim in answer.get('claims', []):
-            try:
-                check_claim_pdfs(claim, runs_root)
-            except ContractError as exc:
-                if integrity_issues is not None:
-                    integrity_issues.append({'run_id': state['run_id'], 'claim_id': claim['id'], 'problem': str(exc)})
-                continue
-            found.append({'key': f'{state["run_id"]}/{claim["id"]}', 'run_id': state['run_id'], 'claim_id': claim['id'],
+            if verify:
+                try:
+                    check_claim_pdfs(claim, runs_root)
+                except ContractError as exc:
+                    if integrity_issues is not None:
+                        integrity_issues.append({'run_id': state['run_id'], 'claim_id': claim['id'], 'problem': str(exc)})
+                    continue
+            found.append({
+                          **({} if verify else {'cited_pdfs': cited_pdfs(claim)}),'key': f'{state["run_id"]}/{claim["id"]}', 'run_id': state['run_id'], 'claim_id': claim['id'],
+                          'from_extraction': from_extraction,
                           'marker': marker(state['run_id'], claim['id']), 'citation': claim_citation(claim),
                           'text': claim['text'], 'context': claim.get('context'), 'question': row['question'],
                           'delivery': answer.get('delivery', 'verified'), 'date': row['updated_at'][:10], 'path': str(folder),
@@ -85,13 +137,34 @@ def records(runs_root, project, integrity_issues=None, runs=None):
 
 
 def words(text):
-    from .acquisition import plain_words
+    from .words import plain_words
     return [w for w in plain_words(text) if len(w) > 2]
 
 
 PDF_WINDOW, PDF_STEP = 70, 45  # words per passage and step between passages (they overlap)
 REFERENCES_HEADING = re.compile(r'^\s*(?:\d+[.)]?\s+)?(?:references|literature cited|bibliography|referencias|referências|bibliografía|bibliographie)\s*[:.]?\s*$', re.I | re.M)
 APPENDIX_HEADING = re.compile(r'^\s*(?:\d+[.)]?\s+)?(?:appendix|appendices|apéndice|apêndice|anexo|supplementary material)\b[^\n]*$', re.I | re.M)
+
+
+def normalized_tokens(text):
+    """The raw words of a text and, beside each, its `plain_words` form.
+
+    A corpus of 30 PDFs made 9.815 passages and `recall` took 15 s, against 1,2 s with 18 PDFs: the
+    normalisation (NFKC, NFKD, ASCII, casefold) ran once per passage, and the passages overlap, so every
+    word paid for it about one and a half times (2026-12-13). Whitespace survives normalisation, so it can
+    run once for the whole page and be sliced per passage; when the two tokenisations do not line up, the
+    caller falls back to normalising each passage.
+    """
+    import unicodedata
+    raw = text.split()
+    if not raw:
+        return raw, []
+    # Joined by newlines, which no normalisation touches, each word keeps its place even when it normalises
+    # to nothing («—» does): splitting on them gives one entry per raw word.
+    joined = unicodedata.normalize('NFKD', unicodedata.normalize('NFKC', '\n'.join(raw)))
+    normal = joined.encode('ascii', 'ignore').decode().casefold()
+    beside = [PLAIN_WORD.findall(token) for token in normal.split('\n')]  # compiled once: one call per word
+    return raw, (beside if len(beside) == len(raw) else None)
 
 
 def pdf_marker(sha256, page):
@@ -126,7 +199,13 @@ def page_cache(runs_root, source):
 
 
 def pdf_chunks(runs_root, project, sources=None):
-    """Overlapping passages of every verified PDF of the project, with page and whether they sit in the references."""
+    """Overlapping passages of every verified PDF of the project, with page and whether they sit in the references.
+
+    Leaving unchunked the pages a question does not touch was tried and measured: a whole recall over 1.111
+    synthetic pages took 0,699 s against 0,646 without it, because deciding costs what cutting costs. It also
+    changes which passages exist, and BM25 scores a passage against the corpus it is scored with, so it would
+    move the thresholds of `corpus_fit` (2026-12-24).
+    """
     from .library import project_sources
     from .presenter import short_citation
     chunks = []
@@ -145,17 +224,25 @@ def pdf_chunks(runs_root, project, sources=None):
                 offset, in_references = position, references
             parts.append((text[offset:], in_references))
             for part, references in parts:
-                tokens = part.split()
+                tokens, beside = normalized_tokens(part)
                 for start in range(0, max(1, len(tokens) - PDF_WINDOW // 3), PDF_STEP):
                     piece = ' '.join(tokens[start:start + PDF_WINDOW])
                     if piece:
-                        chunks.append({'marker': pdf_marker(source['content_sha256'], number), 'page': number, 'text': piece,
-                                       'in_references': references, 'source': about})
+                        chunk = {'marker': pdf_marker(source['content_sha256'], number), 'page': number, 'text': piece,
+                                 'in_references': references, 'source': about}
+                        if beside is not None:
+                            chunk['words'] = [w for token in beside[start:start + PDF_WINDOW] for w in token if len(w) > 2]
+                        chunks.append(chunk)
     return chunks
 
 
 def bm25(query, documents):
-    """Okapi BM25 score of each document (a list of words) for the query words."""
+    """Okapi BM25 score of each document (a list of words) for the query words.
+
+    Scoring only the documents that hold a query word, counted in the same pass that counts the corpus, was
+    tried and measured on 9.800 synthetic passages of the shape of the real corpus: 0,077 s against 0,082 for a
+    question of 6 words and 0,123 against 0,097 for one of 60, same scores. It does not pay (2026-12-24).
+    """
     frequency = Counter(w for d in documents for w in set(d))
     average = sum(map(len, documents)) / len(documents) if documents else 0
     scores = []
@@ -183,7 +270,7 @@ TIME_WORDS = set('''en de del desde hasta durante tras antes despues entre hacia
 def named_works(question):
     """Works the question names by author and year («Smith 2019», «García et al., 2021») or by DOI, each with a test
     that tells whether a source is that work."""
-    from .acquisition import normalize_doi, plain_words
+    from .words import normalize_doi, plain_words
     from .workspace import STOPWORDS
 
     def author_words(source):
@@ -297,13 +384,22 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=T
 
 
 def recall(runs_root, project, question, limit=8, pdf_limit=6):
-    """BM25 over each claim with its passages and source titles; coverage says how much of the question they touch."""
+    """BM25 over each claim with its passages and source titles; coverage says how much of the question they touch.
+
+    Giving this the question's words in the corpus's own language was built, measured twice against the bank's
+    version 3 and removed: 0,750 of accuracy against the 0,812 of the Spanish question, scoring the terms over
+    the question alone, and 0,750 again scoring them as a question of their own. Over the 32 scored questions
+    it fixed one and broke three, and the three errors that cost the person a search (an absent question read
+    as covered) were the same with and without them. Where the terms did pay is the local reader, which found
+    the bank's own page in 11 of 22 questions with them and 5 without, so `ez pdf --terms` keeps them
+    (2026-12-24).
+    """
     from .library import project_sources
     from .workspace import topic_words
     from .context import history
     integrity_issues = []
     runs = history(Path(runs_root), project, limit=500)  # once: records and the PDF list read the same runs
-    rows = records(runs_root, project, integrity_issues, runs)
+    rows = records(runs_root, project, integrity_issues, runs, verify=False)
     documents = [words(' '.join([r['text'], r['context'] or ''] + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
     query = set(words(question))
@@ -315,7 +411,13 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         if identity in seen:
             continue
         seen.add(identity)
-        hits.append(dict(row, score=round(score, 2)))
+        if not verified(row, runs_root):
+            integrity_issues.append({'run_id': row.get('run_id'), 'claim_id': row.get('claim_id'),
+                                     'problem': 'pdf_integrity_error: PDF ausente o cambiado; no se sirve evidencia ni caché.'})
+            continue
+        served = dict(row, score=round(score, 2))
+        served.pop('cited_pdfs', None)
+        hits.append(served)
         if len(hits) == limit:
             break
     asked = topic_words(question)
@@ -335,7 +437,7 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
             chunks.extend(pdf_chunks(runs_root, project, [source]))
         except ContractError as exc:
             integrity_issues.append({'source_id': source.get('source_id'), 'problem': str(exc)})
-    chunk_words = [words(c['text']) for c in chunks]
+    chunk_words = [c['words'] if 'words' in c else words(c['text']) for c in chunks]
     ranked = sorted(((s, c) for s, c in zip(bm25(query, chunk_words), chunks) if s > 0), key=lambda item: -item[0])
     passages, pages_seen = [], set()
     for score, chunk in ranked:
@@ -372,7 +474,9 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         # Filling the limit with the best of what there is reads as an answer by abundance: 8 claims came back
         # for a subject the corpus never mentions (2026-12-08).
         hits = hits[:ABSENT_HITS]
-    return {'claims_in_project': len(rows), 'hits': hits, 'coverage': coverage, 'evidence': evidence,
+    return {'claims_in_project': len(rows),
+            'claims_from_extraction': sum(bool(r.get('from_extraction')) for r in rows),
+            'hits': hits, 'coverage': coverage, 'evidence': evidence,
             'corpus_fit': fit, 'off_corpus_words': off_corpus,
             'missing_words': sorted(asked - touched - pdf_touched), 'pdf_passages': passages, 'pdf_coverage': pdf_coverage,
             'reference_passages': sum(p['in_references'] for p in passages),
@@ -380,7 +484,8 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
             'pdfs_searched': len({c['source']['source_id'] for c in chunks}), 'named_works_absent': absent_works,
             'named_works_unresolved': unresolved_works, 'integrity_issues': integrity_issues,
             'retrieval_coverage': coverage, 'answer_assessed': False,
-            'low_lexical_overlap': mismatch, 'query_language_mismatch': None}
+            'low_lexical_overlap': mismatch, 'query_language_mismatch': None,
+            'coverage_over': 'question'}
 
 
 def note_name(source):

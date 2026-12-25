@@ -1,5 +1,9 @@
 """Recall beyond keywords (citation expansion) and when a follow-up question needs new sources."""
+from pathlib import Path
 import unittest
+from unittest.mock import patch
+
+from ez import cli
 
 from ez.cli import sufficiency
 from ez.citations import expand, text_of
@@ -185,7 +189,7 @@ class FullTextRecallTests(unittest.TestCase):
             main(['recall', 'Smith 2019', '--project', 'p', '--root', temp, '--json'])
         hint = json.loads(output.getvalue())['next_action']
         self.assertIn('Smith 2019 no está entre las fuentes', hint)
-        self.assertIn('idioma de los artículos', hint)
+        self.assertIn('idioma del artículo', hint)
 
     def test_recall_finds_its_project_in_the_forms_agents_write(self):
         # A live agent wrote «ez recall <run> "<q>"» and «ez recall <project> "<q>"», and a missing --project searched an
@@ -227,12 +231,36 @@ class FullTextRecallTests(unittest.TestCase):
         shown = value['hits'][0]
         self.assertEqual((shown['marker'], shown['text'], shown['passages'], shown['passage']['page']),
                          ('[EZ:r/qa1-1]', 'Afirmación.', 3, 2))
-        self.assertLess(len(shown['passage']['text']), 260)
+        # A 250-character clip could not be quoted literally, so the operator read the 73.5 KB of --full whole
+        # (2026-12-19). What fits in the budget now comes whole, and small PDF passages are no longer cut to four.
+        self.assertEqual(shown['passage']['text'], 'pasaje ' * 100)
+        self.assertFalse(shown['passage']['truncated'])
+        self.assertEqual(shown['passage']['omitted_characters'], 0)
         self.assertNotIn('path', shown)
-        self.assertEqual(len(value['pdf_passages']), 4)
+        self.assertEqual(len(value['pdf_passages']), 6)
+        self.assertEqual(value['omitted_pdf_passages'], 0)
         self.assertEqual(value['pdf_passages'][0]['citation'], 'Kim y Lee, 2020')
         self.assertNotIn('source', value['pdf_passages'][0])
         self.assertIn('--full', value['detail'])
+
+    def test_the_passages_shown_stay_inside_their_budget_and_say_what_they_cut(self):
+        from ez.cli import compact, PASSAGE_BUDGET
+        source = {'title': 'Un título', 'citation': 'Kim y Lee, 2020'}
+        long_passage = {'text': 'palabra ' * 2000, 'page': 2, 'source': source}
+        hits = [{'marker': f'[EZ:r/qa1-{n}]', 'citation': '(Kim y Lee, 2020)', 'text': 'Afirmación.',
+                 'question': 'q', 'passages': [long_passage]} for n in range(8)]
+        chunk = {'marker': '[EZ:pdf-ab-p1]', 'page': 1, 'in_references': False, 'text': 'x' * 4000, 'source': source}
+        value = compact({'kind': 'recall', 'hits': hits, 'pdf_passages': [chunk] * 6, 'evidence': 'partial'})
+        shown = sum(len(h['passage']['text']) for h in value['hits'])
+        shown += sum(len(p['text']) for p in value['pdf_passages'])
+        self.assertLessEqual(shown, PASSAGE_BUDGET + 1000)
+        self.assertEqual(len(value['pdf_passages']), 4)
+        self.assertEqual(value['omitted_pdf_passages'], 2)
+        for hit in value['hits']:
+            self.assertTrue(hit['passage']['truncated'])
+            self.assertGreater(hit['passage']['omitted_characters'], 0)
+            self.assertEqual(hit['passage']['omitted_characters'] + len(hit['passage']['text'].removesuffix(' …')),
+                             len(long_passage['text']))
 
     def test_draft_check_accepts_only_existing_pdf_pages(self):
         from ez.deliver import check_draft
@@ -241,6 +269,46 @@ class FullTextRecallTests(unittest.TestCase):
         result = check_draft({'claims': []}, text, pdf_page=exists)
         self.assertEqual(result['unknown_markers'], ['pdf-' + 'ab' * 6 + '-p9'])
         self.assertIn('pdf-' + 'ab' * 6 + '-p1', result['claims_used'])
+
+
+class TheQuestionIsNotTranslatedForTheVerdictTests(unittest.TestCase):
+    """Translating the question for `recall` was built, measured twice against the bank's version 3 and removed:
+    0,750 of accuracy against 0,812, one question fixed and three broken, and the three errors that cost a search
+    were the same with and without it. `ez pdf --terms` keeps them, where they doubled the pages found."""
+    PAGES = ['Results. Ethambutol inhibited the arabinosyltransferase EmbC and lowered the growth rate.']
+
+    def recall(self, question):
+        import tempfile
+        from ez.vault import recall
+        source = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'title': 'Growth under ethambutol',
+                  'authors': ['Kim J'], 'year': 2020, 'pdf_path': 'x.pdf'}
+        with tempfile.TemporaryDirectory() as temp, patch('ez.library.project_sources', return_value=[source]), \
+                patch('ez.vault.page_cache', return_value=self.PAGES):
+            return recall(Path(temp) / 'runs', 'p', question)
+
+    def test_recall_takes_no_terms_and_says_what_it_measured_coverage_over(self):
+        from inspect import signature
+        from ez.vault import recall
+        self.assertNotIn('terms', signature(recall).parameters)
+        answer = self.recall('¿El etambutol inhibe la arabinosiltransferasa?')
+        self.assertEqual(answer['coverage_over'], 'question')
+        self.assertNotIn('terms_supplied', answer)
+
+    def test_a_question_in_the_other_language_is_still_not_an_absence_and_the_hint_sends_it_to_the_reader(self):
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import json
+        import tempfile
+        output = StringIO()
+        with tempfile.TemporaryDirectory() as temp, patch('ez.cli.recall_project', return_value=('p', 'q')), \
+                patch('ez.vault.recall', return_value=dict(self.recall('¿El etambutol?'), low_lexical_overlap=True)), \
+                redirect_stdout(output):
+            cli.recall_command(Path(temp), Namespace(project='p', question=['q'], limit=8, json=True, full=True))
+        hint = json.loads(output.getvalue())['next_action']
+        self.assertIn('otro idioma', hint)
+        self.assertIn('ez pdf --terms', hint)
+        self.assertIn('no lo tomes como ausencia', hint)
 
 
 class CorpusFitTests(unittest.TestCase):
@@ -467,12 +535,146 @@ class ReachIsNotAnAnswerTests(RecallHintTests):
     def test_the_same_holds_for_thin_because_it_also_retrieved_something(self):
         self.assertIn('no la responde', self.payload(corpus_fit='thin')['must_do'])
 
+    def test_the_must_do_forbids_saying_that_one_source_does_not_say_something(self):
+        # Turn 6 of the harness run of 2026-12-19: «no contiene», «tampoco trae», about two sources it
+        # never opened, taken from the passages of recall --full.
+        must_do = self.payload(corpus_fit='covered')['must_do']
+        self.assertIn('Tampoco digas que una fuente no dice algo', must_do)
+        self.assertIn('ez pdf', must_do)
+        self.assertIn('no encontrado en lo consultado', must_do)
+
     def test_an_absent_verdict_has_nothing_to_point_at(self):
-        self.assertNotIn('must_do', self.payload(corpus_fit='absent'))
+        # Both cases carried no must_do until the second harness run (2026-12-19) asserted absence right after one of
+        # them; the obligation not to infer absence from word matching now travels with every recall.
+        self.assertIn('No afirmes ausencia', self.payload(corpus_fit='absent')['must_do'])
 
     def test_nor_does_a_search_that_retrieved_nothing(self):
-        self.assertNotIn('must_do', self.payload(corpus_fit='covered', hits=[], pdf_passages=[]))
+        empty = self.payload(corpus_fit='covered', hits=[], pdf_passages=[])['must_do']
+        self.assertIn('No afirmes ausencia', empty)
+        self.assertIn('ez pdf', empty)
+        self.assertNotIn('nombra el marcador', empty)
 
     def test_it_is_not_named_like_the_sentence_the_verification_has_the_operator_say(self):
         # Said word for word to the person it is gibberish: it tells the operator what to do (2026-12-12).
         self.assertNotIn('must_tell', self.payload(corpus_fit='covered'))
+
+
+class PageTokenisationTests(unittest.TestCase):
+    """Normalising once per page must give exactly what normalising each passage gave (2026-12-13)."""
+    TEXTS = ['Résumé of the Study: arabinogalactan (AG) — 10 mg/L EMB; see Fig. 2.\n Next   line.',
+             'σ-factor ΔembC mutant 1,5× growth rate in CGXII', 'one', 'de la', '—', '']
+
+    def test_the_words_beside_each_token_are_the_words_of_the_whole_text(self):
+        from ez.vault import normalized_tokens, words
+        for text in self.TEXTS:
+            with self.subTest(text=text[:20]):
+                raw, beside = normalized_tokens(text)
+                self.assertEqual(raw, text.split())
+                flat = [w for token in beside for w in token if len(w) > 2]
+                self.assertEqual(flat, words(text))
+
+    def test_a_passage_carries_its_words_and_they_match_its_text(self):
+        from ez.vault import pdf_chunks, words
+        from unittest.mock import patch
+        from pathlib import Path
+        source = {'source_id': 's1', 'content_sha256': 'ab' * 32, 'title': 'T'}
+        pages = [' '.join(f'palabra{n} résumé σ' for n in range(200))]
+        with patch('ez.vault.page_cache', return_value=pages):
+            chunks = pdf_chunks(Path('unused'), 'p', [source])
+        self.assertTrue(chunks)
+        for chunk in chunks:
+            self.assertEqual(chunk['words'], words(chunk['text']))
+
+
+
+class AClaimAnExtractionLeftIsMarkedAsSuchTests(unittest.TestCase):
+    """A claim NotebookLM left when a source was extracted is knowledge of the base, but nobody asked for it:
+    it carries from_extraction so a measurement can score the base with it and without it."""
+
+    def test_recall_counts_the_claims_that_came_from_an_extraction(self):
+        import sys, tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+        from profile_growth import build
+        from ez.state import Store, atomic_json, lock
+        from ez.vault import recall, records
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'runs'
+            build(root, runs=2, sources_per_run=1, pages=2, claims_per_run=2)
+            delivered = [folder for folder in sorted(root.iterdir()) if (folder / 'answer.json').exists()]
+            self.assertEqual(len(delivered), 2)
+            # The delivery is bound to its contract by hash, so the mark goes in with the hashes rebuilt.
+            from ez.contracts import digest
+            folder = delivered[0]
+            contract = read_json(folder / 'research-contract.json')
+            contract['plan'] = dict(contract.get('plan') or {}, extraction=True)
+            store = Store(folder)
+            state = store.state()
+            state['contract_hash'] = digest(contract)
+            report = dict(read_json(folder / 'answer.json'), contract_hash=state['contract_hash'])
+            state['answer_hash'] = digest(report)
+            with lock(folder):
+                store.commit(state, {'research-contract.json': contract, 'answer.json': report})
+            rows = records(root, 'synthetic')
+            self.assertEqual(sum(row['from_extraction'] for row in rows), 2)
+            self.assertEqual(len(rows), 4)
+            answer = recall(root, 'synthetic', 'blue counter of this fixture')
+            self.assertEqual((answer['claims_in_project'], answer['claims_from_extraction']), (4, 2))
+            self.assertTrue(any(hit['from_extraction'] for hit in answer['hits']))
+
+
+class AnExtractionRunMadeBeforeTheFlagIsStillRecognisedTests(unittest.TestCase):
+    """The flag lives in the run's contract, so the 6 runs of the pilot carried none and 530 extracted claims
+    of the real corpus read as asked-for research. The question `ez curate --run` writes is read as well."""
+
+    def test_the_question_of_an_extraction_marks_its_claims_too(self):
+        import tempfile
+        from ez.vault import EXTRACTION_PREFIX, records
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+        from profile_growth import build
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'runs'
+            build(root, runs=1, sources_per_run=1, pages=2, claims_per_run=2)
+            folder = [f for f in sorted(root.iterdir()) if (f / 'answer.json').exists()][0]
+            self.assertEqual([row['from_extraction'] for row in records(root, 'synthetic')], [False, False])
+            # The same run, read with the question `ez curate --run` writes and no flag in its contract.
+            rows = records(root, 'synthetic', None,
+                           [{'path': str(folder), 'question': EXTRACTION_PREFIX + '(Kim, 2020)',
+                             'updated_at': '2026-12-24T00:00:00Z', 'follow_up': True}])
+            self.assertEqual([row['from_extraction'] for row in rows], [True, True])
+
+
+class OnlyTheClaimsThatAreServedHaveTheirPdfsCheckedTests(unittest.TestCase):
+    """Reading the whole base checked 1.777 PDFs for 707 claims, and almost none of those claims are served.
+    What is checked is what the answer carries; a claim whose PDF fails is dropped and reported."""
+
+    def setUp(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+
+    def base(self, temp):
+        from profile_growth import build
+        root = Path(temp) / 'runs'
+        build(root, runs=1, sources_per_run=2, pages=2, claims_per_run=2)
+        return root
+
+    def test_a_claim_whose_pdf_changed_is_dropped_reported_and_replaced(self):
+        import tempfile
+        from ez.vault import recall, records
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.base(temp)
+            rows = records(root, 'synthetic', None, None, verify=False)
+            self.assertEqual(len(rows), 2)
+            self.assertTrue(all(row['cited_pdfs'] for row in rows))
+            whole = recall(root, 'synthetic', 'synthetic claim blue counter fixture')
+            self.assertEqual(len(whole['hits']), 2)
+            self.assertEqual(whole['integrity_issues'], [])
+            self.assertNotIn('cited_pdfs', whole['hits'][0])
+            # The PDF one of the two claims cites is replaced, and only that claim stops being served.
+            cited = {row['claim_id']: row['cited_pdfs'][0]['pdf_path'] for row in rows}
+            Path(cited['c1']).write_bytes(b'%PDF-1.4 another document with the same name\n')
+            after = recall(root, 'synthetic', 'synthetic claim blue counter fixture')
+            self.assertEqual([hit['claim_id'] for hit in after['hits']], ['c0'])
+            # The claim is reported, and the source of its PDF is reported too by the page reader.
+            self.assertEqual([issue['claim_id'] for issue in after['integrity_issues'] if 'claim_id' in issue], ['c1'])
+            self.assertTrue(all('pdf_integrity_error' in issue['problem'] for issue in after['integrity_issues']))

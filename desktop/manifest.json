@@ -52,6 +52,26 @@
       "description": "Pregunta de seguimiento sobre los PDFs del proyecto"
     },
     {
+      "name": "ez_pdf",
+      "description": "Leer páginas de un único PDF existente verificado, sin NotebookLM"
+    },
+    {
+      "name": "ez_pdf_claim",
+      "description": "Conservar propuesta del lector con pasaje literal; no evalúa respaldo semántico"
+    },
+    {
+      "name": "ez_pdf_claims",
+      "description": "Recuperar propuestas locales y comprobar sus marcadores"
+    },
+    {
+      "name": "ez_knowledge",
+      "description": "Mapa de la base local: qué sabe el proyecto y dónde tiene huecos"
+    },
+    {
+      "name": "ez_curate",
+      "description": "Plan de extracción por fuente, o extraer una fuente y cotejar sus pasajes con el PDF"
+    },
+    {
       "name": "ez_context",
       "description": "Preferencias del proyecto"
     },

@@ -129,3 +129,129 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(validate_pdf(path)['status'], 'valid')
             path.write_bytes(b'%PDF-1.4\n' + b'x' * 2048)
             self.assertEqual(validate_pdf(path)['reason'], 'corrupt_pdf')
+
+
+class StateSnapshotTests(unittest.TestCase):
+    """Rebuilding the state event by event was 11,5 s of a 15,5 s recall (2026-12-13)."""
+    def store(self, temp, events=3):
+        from ez.state import Store, lock
+        folder = Path(temp) / 'ez-run'
+        store = Store(folder)
+        with lock(folder):
+            for n in range(events):
+                store.update({'run_id': 'ez-run', 'phase': f'p{n}'})
+        return store
+
+    def test_the_state_comes_back_the_same_from_the_snapshot_and_from_the_chain(self):
+        import tempfile
+        from ez.state import SNAPSHOT, Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            fast = store.state()
+            (store.root / SNAPSHOT).unlink()
+            Store.__init__(store, store.root)
+            self.assertEqual(fast['phase'], 'p2')
+            self.assertEqual(store.state()['phase'], 'p2')
+
+    def test_a_journal_that_grew_is_verified_only_at_its_tail(self):
+        import tempfile
+        from ez.state import Store, lock
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            with lock(store.root):
+                Store(store.root).append('state', {'run_id': 'ez-run', 'phase': 'later'})
+            self.assertEqual(Store(store.root).snapshot()['phase'], 'later')
+
+    def test_a_tampered_journal_is_still_caught_and_the_snapshot_does_not_hide_it(self):
+        import tempfile
+        from ez.contracts import ContractError
+        from ez.state import Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            lines = store.journal.read_bytes().splitlines(keepends=True)
+            lines[1] = lines[1].replace(b'"p1"', b'"pX"')
+            store.journal.write_bytes(b''.join(lines))
+            fresh = Store(store.root)
+            self.assertIsNone(fresh.snapshot())
+            with self.assertRaises(ContractError):
+                fresh.state()
+
+    def test_a_snapshot_written_for_other_bytes_is_ignored(self):
+        import tempfile
+        import json
+        from ez.state import SNAPSHOT, Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            saved = json.loads((store.root / SNAPSHOT).read_text(encoding='utf-8'))
+            saved['sha256'] = 'f' * 64
+            (store.root / SNAPSHOT).write_text(json.dumps(saved), encoding='utf-8')
+            fresh = Store(store.root)
+            self.assertIsNone(fresh.snapshot())
+            self.assertEqual(fresh.state()['phase'], 'p2')  # and the chain answers instead
+
+    def test_a_snapshot_written_before_the_check_existed_is_stamped_on_the_next_read(self):
+        import tempfile
+        import json
+        from ez.contracts import ContractError
+        from ez.state import SNAPSHOT, Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            saved = json.loads((store.root / SNAPSHOT).read_text(encoding='utf-8'))
+            saved.pop('first_event_hash')  # as every snapshot written before 69c612b looks
+            (store.root / SNAPSHOT).write_text(json.dumps(saved), encoding='utf-8')
+            self.assertEqual(Store(store.root).state()['phase'], 'p2')  # a plain read stamps it
+            stamped = json.loads((store.root / SNAPSHOT).read_text(encoding='utf-8'))
+            self.assertIn('first_event_hash', stamped)
+            lines = store.journal.read_bytes().splitlines(keepends=True)
+            store.journal.write_bytes(b''.join(lines[:1]))
+            with self.assertRaises(ContractError):
+                Store(store.root).state()
+
+    def test_a_journal_cut_short_is_refused_instead_of_serving_an_older_state(self):
+        import tempfile
+        from ez.contracts import ContractError
+        from ez.state import Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            lines = store.journal.read_bytes().splitlines(keepends=True)
+            store.journal.write_bytes(b''.join(lines[:1]))  # the chain that remains is still valid
+            fresh = Store(store.root)
+            with self.assertRaises(ContractError):
+                fresh.snapshot()
+            with self.assertRaises(ContractError):
+                fresh.state()
+
+    def test_another_journal_under_the_same_snapshot_goes_back_through_the_chain(self):
+        import tempfile
+        from ez.state import Store, lock
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            store.journal.unlink()
+            with lock(store.root):
+                Store(store.root).append('state', {'run_id': 'ez-run', 'phase': 'otro'})
+            fresh = Store(store.root)
+            self.assertIsNone(fresh.snapshot())  # shorter, but not the journal the snapshot counted from
+            self.assertEqual(fresh.state()['phase'], 'otro')
+
+    def test_an_interrupted_append_is_not_read_as_a_cut(self):
+        import tempfile
+        from ez.state import Store
+        with tempfile.TemporaryDirectory() as temp:
+            store = self.store(temp)
+            store.state()
+            with store.journal.open('ab') as stream:
+                stream.write(b'{"schema_version": "2.0", "seq": 4, "kind": "state"')  # no newline: never committed
+            fresh = Store(store.root)
+            self.assertEqual(fresh.state()['phase'], 'p2')
+
+    def test_a_run_without_events_has_no_state_and_does_not_fail(self):
+        import tempfile
+        from ez.state import Store
+        with tempfile.TemporaryDirectory() as temp:
+            self.assertIsNone(Store(Path(temp) / 'empty').state())
