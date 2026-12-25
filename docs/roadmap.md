@@ -1808,3 +1808,21 @@ corrida de investigación de 59 a unos 10 MB y la de extracción de 7 a menos de
 consulta de 0,436 s a algo cerca de 0,08. Es una estimación, no una medición. Y **es un cambio del formato del
 journal, que es la cadena de integridad y además alcanza a las corridas que ya existen**, así que no se hace
 sin decisión de la persona: queda escrito acá con sus números, no construido.
+
+## 2026-12-25 — Preguntarle a la bibliografía propia: carpeta, mapa, frase con página y hueco con búsqueda
+
+`ez add`, `ez find` y `ez answer` atienden a quien ya tiene sus PDFs y no quiere una investigación nueva. El
+primer resultado sale de la lectura local, sin NotebookLM.
+
+Medido en Linux con 49 artículos de acceso abierto sobre un mismo tema: la carga entera, con el mapa, 6,2 s. Con 16
+preguntas en castellano y dos formulaciones en inglés cada una, el artículo buscado estuvo entre los candidatos en 20
+de 21 casos. Las preguntas y sus formulaciones las escribió Claude, que también construyó la búsqueda, así que ese
+número es optimista. La consulta a Crossref se probó con datos simulados: el entorno no tenía salida a ese servicio.
+
+El veredicto no lo calcula EZ, porque está medido que la coincidencia de palabras no separa una pregunta respondida de
+una vecina. Lo registra el agente después de leer, y EZ rechaza lo que puede demostrar falso: frase que no está en la
+página, frase de la lista de referencias, número sin frase, «no está» sin dos búsquedas. Queda sin medir cuántas veces
+el agente registra como respondida una pregunta que no lo está.
+
+El mapa no usa modelo: los temas son palabras clave impresas y las obras que faltan salen de comparar títulos en las
+listas de referencias. Queda previsto `source_kind` para separar un protocolo propio de un artículo; no está construido.

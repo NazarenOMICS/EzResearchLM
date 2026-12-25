@@ -52,6 +52,29 @@ por sí solo la afirmación. La entrega directa conserva la respuesta de Noteboo
 citado, aunque la localización quede pendiente. Una afirmación verificada pasó el cotejo automático de respaldo. `ez verify` registra
 por separado el juicio que una persona hizo al leer el PDF.
 
+## Preguntarle a la bibliografía propia
+
+Sirve para una persona que ya tiene sus PDFs y pregunta a todos a la vez. No usa NotebookLM.
+
+1. `ez add <carpeta> --project <proyecto>` toma los PDFs de la carpeta y sus subcarpetas. Repetirlo
+   suma solo los nuevos. Un artículo entra con autor y año únicamente si la ficha de Crossref coincide
+   con el título y el DOI que imprime el PDF; si no, entra con su propio nombre y sale en
+   `without_record`: no le pongas autor ni año de memoria. `map` trae los temas (palabras clave que
+   imprimieron los autores), cómo trabajaron y `cited_but_not_here`, las obras que tres o más de sus
+   artículos citan y no están en la carpeta. El mapa cuenta palabras: no es evidencia.
+2. `ez find "<pregunta>" --project <proyecto> --terms "<formulación>" --terms "<otra>"`, con las
+   formulaciones en el idioma de los artículos. Devuelve pasajes candidatos, no una respuesta. Si trae
+   `already_answered`, esa pregunta ya se respondió en otra conversación.
+3. Lee los pasajes y registra **uno** de tres resultados con `ez answer "<la misma pregunta>"`:
+   respondida (`--text` y un `--quote "[EZ:pdf-…-pN]: <frase exacta>"` por artículo, también los que
+   no coinciden entre sí), respondida en parte (suma `--missing` y `--search`) o no está
+   (`--not-found --missing "<qué falta>" --search "<búsqueda en inglés>"`).
+4. EZ rechaza la frase que no está en esa página, la que sale de la lista de referencias y el número que
+   ninguna frase citada trae, y no acepta un «no está» sin dos formulaciones buscadas. **No comprueba que
+   la frase responda la pregunta**: eso lo juzgas tú al leerla, y se lo dices a la persona.
+5. Entrega la respuesta con artículo, página, frase y marcador. La página es la del PDF, que puede no
+   coincidir con la impresa. `page_link` abre todas sus preguntas, lo que falta y sus artículos.
+
 ## Pregunta puntual sobre un PDF existente
 
 Si lo ya entregado no responde y la persona pregunta por un PDF identificado del proyecto,

@@ -181,6 +181,28 @@ def ez_pdf_claims(project: str, claim: str | None = None, check_text: str | None
               *(['--check-text', check_text] if check_text is not None else []), seconds=120)
 
 
+def ez_add(path: str, project: str):
+    """Agrega a un proyecto todos los PDFs de una carpeta de esta computadora (o uno solo), sin NotebookLM.
+    Devuelve qué entró, qué falló y por qué, y un mapa de la bibliografía con su página local."""
+    return ez('add', path, '--project', project, seconds=900)
+
+
+def ez_find(question: str, project: str, terms: list[str] | None = None):
+    """Busca en los artículos del proyecto los pasajes que podrían responder. Que coincidan palabras no es responder:
+    léelos y registra el resultado con ez_answer. terms: la pregunta en el idioma de los artículos, dos formulaciones."""
+    return ez('find', question, '--project', project, *(x for t in terms or [] for x in ('--terms', t)), seconds=300)
+
+
+def ez_answer(question: str, project: str, text: str | None = None, quotes: list[str] | None = None,
+              missing: str | None = None, search: list[str] | None = None, not_found: bool = False):
+    """Registra la respuesta a una pregunta ya buscada con ez_find. EZ rechaza la frase que no está en su página y el
+    número que ninguna frase trae. quotes: "[EZ:pdf-…-pN]: frase exacta". Si falta algo: missing y search (en inglés);
+    si no está nada, not_found=True."""
+    return ez('answer', question, '--project', project, *(['--text', text] if text else []),
+              *(x for q in quotes or [] for x in ('--quote', q)), *(['--missing', missing] if missing else []),
+              *(x for q in search or [] for x in ('--search', q)), *(['--not-found'] if not_found else []), seconds=300)
+
+
 def ez_knowledge(project: str, limit: int = 20):
     """Mapa de la base local: qué fuentes dejaron conocimiento, cuáles están cargadas sin extraer, qué se repite y
     qué conviene cotejar. No es evidencia y su texto está recortado: para responder, recupera con ez_recall."""
@@ -363,7 +385,7 @@ def ez_doctor(run: str):
     return ez('doctor', str(run_folder(run)), seconds=120)
 
 
-TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_pdf, ez_pdf_claim, ez_pdf_claims, ez_knowledge, ez_curate, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
+TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_pdf, ez_pdf_claim, ez_pdf_claims, ez_add, ez_find, ez_answer, ez_knowledge, ez_curate, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
          ez_rescue, ez_draft, ez_verify, ez_export, ez_open_folder, ez_doctor)
 
 

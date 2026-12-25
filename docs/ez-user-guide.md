@@ -175,6 +175,21 @@ no evalúa si contestan la pregunta. Un marcador válido identifica un registro;
 literal del pasaje y la verificación de respaldo son pasos distintos. Puedes pedir el resultado
 completo con `--full` (en la extensión, `full=true`).
 
+## Preguntarle a los artículos que ya tienes
+
+Dile a EZ en qué carpeta están tus PDFs. Los toma todos juntos, sin que subas nada ni manejes notebooks,
+y te muestra de qué hablan, cómo trabajaron y qué obras citan varios de ellos y no tienes. Después
+pregunta con tus palabras: te contesta con el artículo, la página y la frase exacta. Si tus artículos no
+lo dicen, te avisa y te sugiere una búsqueda para conseguirlo.
+
+Lo que preguntaste queda en una página de tu computadora, `bibliografia.html`, en la carpeta del
+proyecto, y sigue ahí en la próxima conversación. EZ comprueba que cada frase esté en su página; que
+responda tu pregunta lo juzga el agente al leerla, así que ábrela antes de usarla. Un PDF escaneado, sin
+texto, entra pero no se puede buscar adentro.
+
+Los PDFs no salen de tu computadora hacia EZ ni NotebookLM. El agente que usas sí lee los pasajes que EZ
+encuentra, y para completar autor y año EZ consulta el DOI en Crossref.
+
 ## Qué puedes esperar de una respuesta
 
 Las afirmaciones entregadas deben conservar sus referencias y límites. EZ no

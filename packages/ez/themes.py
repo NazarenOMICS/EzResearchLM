@@ -1,0 +1,120 @@
+"""The map of a bibliography, from the articles' own words and without a model.
+
+The subjects are the keywords the authors printed: nobody has to name them and none is made up. Each one is then
+looked for in the body of every article, so one that printed no keywords still finds its place. It counts words:
+an article that names a subject may not be about it, and the page says so.
+"""
+import re
+
+KEYWORDS = re.compile(r'(?:^|\n)[^\S\n]*(?:key\s?words?(?: and phrases)?|palabras?[ -]clave|palavras[ -]chave)\b[^\S\n]*[:.—–-]?\s*', re.I)
+KEYWORDS_END = re.compile(r'\n\s*(?:\d+\.?\s+)?(?:introduction|introducci[oó]n|introdu[cç][aã]o|background|abstract|resumen|'
+                          r'citation|copyright|correspondence|received|©|\d+\s*\n)|\.\s*\n|\n\s*\n', re.I)
+JUNK = re.compile(r'\d{3}|@|http|\bet al\b|\b\d+ of \d+\b|^vol(?:ume|\.)? ?\d', re.I)
+# One loose word («classroom») is written in passing more often than a phrase, so it needs more mentions.
+MENTIONS, WORD_MENTIONS, MAX_THEMES = 3, 10, 24
+# A subject in most of the articles does not tell them apart: it goes in one line, not as a group.
+COMMON = 0.6
+# How a work says it was done, looked for only in its title and abstract, where a work speaks of itself.
+DESIGNS = (('Revisión sistemática o metaanálisis', r'meta-?analy\w+|systematic review|revisi[oó]n sistem[aá]tica|metaan[aá]lisis'),
+           ('Revisión', r'(?:this|present|current|state-of-the-art|narrative) (?:\w+ )?review|we review|review of|esta revisi[oó]n'),
+           ('Experimento', r'experiments?\b|experimento|randomi[sz]ed|randomly assigned|aleatorizad\w+|(?:within|between)-subjects?'),
+           ('Encuesta o cuestionario', r'surveys?\b|questionnaires?|encuestas?|cuestionarios?'),
+           ('Entrevistas o cualitativo', r'interviews?\b|focus groups?|qualitative|entrevistas?|cualitativ\w+'),
+           ('Neuroimagen', r'f?mri\b|\beeg\b|neuroimaging|brain imaging|neuroimagen'))
+
+
+def printed_keywords(pages):
+    text = '\n'.join(page or '' for page in pages[:2]).replace('\r', '')
+    match = KEYWORDS.search(text)
+    if not match:
+        return []
+    held = text[match.end():match.end() + 500]
+    end = KEYWORDS_END.search(held)
+    held = held[:end.start()] if end else held
+    found = []
+    for piece in re.split(r'[,;·•|]|\s{3,}', ' '.join(re.sub(r'-\n', '-', held).split())):
+        piece = re.sub(r'^the\s+', '', piece.strip(' .:'), flags=re.I)
+        if 3 <= len(piece) <= 45 and 1 <= len(piece.split()) <= 5 and not JUNK.search(piece):
+            found.append(piece)
+    return found if len(found) > 1 else []
+
+
+def key(text):
+    """Plain words with the plural levelled, so «testing effects» and «testing effect» are one subject."""
+    from .words import plain_words
+    return ' '.join(w[:-1] if len(w) > 4 and w.endswith('s') and not w.endswith('ss') else w for w in plain_words(text))
+
+
+def survey(pages_of):
+    """{'themes': [{name, articles: {source_id: mentions}}], 'common', 'designs', 'without_theme'} of {source_id: pages}."""
+    from .answers import body_pages
+    names, bodies, designs = {}, {}, {}
+    for source_id, pages in pages_of.items():
+        for name in printed_keywords(pages):
+            names.setdefault(key(name), []).append(name)
+        bodies[source_id] = ' ' + key('\n'.join(body_pages(pages).values())) + ' '
+        text = '\n'.join(page or '' for page in pages[:2])
+        front = re.split(r'\n\s*(?:\d+\.?\s+)?(?:introduction|introducci[oó]n|background)\s*\r?\n', text, maxsplit=1, flags=re.I)[0][:4500]
+        for label, pattern in DESIGNS:
+            if re.search(pattern, front, re.I):
+                designs.setdefault(label, []).append(source_id)
+    found, common = {}, []
+    for held, written in names.items():
+        if not held:
+            continue
+        needed = MENTIONS if ' ' in held else WORD_MENTIONS
+        articles = {source_id: count for source_id, body in bodies.items() if (count := body.count(f' {held} ')) >= needed}
+        name = min(written, key=lambda n: (-written.count(n), n != n.lower(), n))
+        name = name if re.search(r'\w[A-Z]', name) else name[0].lower() + name[1:]
+        if len(bodies) >= 5 and len(articles) > COMMON * len(bodies):
+            common.append((len(articles), name, held))
+        elif len(articles) >= 2:
+            found[held] = {'name': name, 'articles': articles}
+    shelves = {*found, *(held for _, _, held in common)}
+    # «spacing effect» beside «spacing» is the same shelf twice.
+    themes = [theme for held, theme in found.items() if not (held.endswith(' effect') and held[:-7] in shelves)]
+    themes.sort(key=lambda t: (-len(t['articles']), t['name'].lower()))
+    themes = themes[:MAX_THEMES]
+    placed = {source_id for theme in themes for source_id in theme['articles']}
+    return {'themes': themes, 'common': [name for _, name, _ in sorted(common, key=lambda c: (-c[0], c[1]))],
+            'designs': [{'name': label, 'articles': designs[label]} for label, _ in DESIGNS if label in designs],
+            'without_theme': sorted(set(pages_of) - placed)}
+
+
+# «(2006). Title of the work.», the form most reference lists print. Its title is then looked for in every list,
+# so the ones written in another form count too.
+LISTED = re.compile(r'\((?P<year>(?:19|20)\d{2})[a-z]?(?:,[^()]{3,20})?\)[.:,]?\s+(?P<title>[^()\[\]]{25,260}?)[.?!](?=\s)')
+MAX_ABSENT = 12
+
+
+def absent_works(references, own_titles, least=3):
+    """The works several of these articles cite and none of them is: [{title, year, cited_by}], most cited first.
+
+    references: {source_id: text of its reference list}. The title is copied as printed and nothing else is
+    claimed about the work: who wrote it is not guessed.
+    """
+    from collections import Counter
+    from .words import plain_words
+    joined = {source_id: ''.join(plain_words(text)) for source_id, text in references.items()}
+    own = [key for key in (''.join(plain_words(title)) for title in own_titles) if len(key) >= 25]
+    written = {}
+    for text in references.values():
+        for match in LISTED.finditer(text.replace('\r', '')):
+            title = ' '.join(re.sub(r'(?<=\w)[-\u2010]\s*\n\s*(?=[a-z])', '-', match['title']).split())
+            held = ''.join(plain_words(title))
+            if len(held) >= 25 and len(title.split()) >= 4 and not JUNK.search(title):
+                written.setdefault(held, []).append((title, int(match['year'])))
+    works = []
+    for held, forms in written.items():
+        # A title printed only once is in only one list unless another form of reference carries it: look anyway.
+        cited_by = sorted(source_id for source_id, text in joined.items() if held in text)
+        if len(cited_by) < least or any(held.startswith(title) or title.startswith(held) for title in own):
+            continue
+        title, year = Counter(forms).most_common(1)[0][0]
+        works.append({'title': title, 'year': year, 'cited_by': cited_by, 'key': held})
+    works.sort(key=lambda w: (-len(w['cited_by']), len(w['key']), w['key']))
+    kept = []
+    for work in works:
+        if not any(work['key'].startswith(k['key']) or k['key'].startswith(work['key']) for k in kept):
+            kept.append(work)
+    return [{k: v for k, v in work.items() if k != 'key'} for work in kept[:MAX_ABSENT]]

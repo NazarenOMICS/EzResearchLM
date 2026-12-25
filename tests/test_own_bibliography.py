@@ -1,0 +1,147 @@
+"""Pointing at a folder, reading its map, and asking it. Every PDF here is synthetic."""
+from pathlib import Path
+import json
+import tempfile
+import unittest
+
+from ez import answers
+from ez.adding import add
+from ez.contracts import ContractError
+from ez.themes import absent_works, printed_keywords, survey
+from local_pdf_fixture import make_pdf
+
+RESULT = 'The blue counter rose from 12 to 30 units after the second week of trials.'
+CITED = 'Example, A. (2011). A fictional classic about counters of every colour. Imaginary Journal, 1, 1-9.'
+QUESTION = '¿Cuánto subió el contador azul?'
+TERMS = ['blue counter increase', 'counter units after two weeks']
+
+
+def article(title, body, doi=None):
+    return [f'{title}\n' + (f'doi: {doi}\n' if doi else '') + 'Keywords: blue counter, imaginary trials\nIntroduction\n' + body,
+            'Results\n' + body, 'References\n' + CITED + '\nOther, B. (2012). The red counter fell by 99 units in a fictional town.']
+
+
+class OwnBibliographyTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root, self.folder = Path(temporary.name) / 'runs', Path(temporary.name) / 'papers'
+        (self.folder / 'more').mkdir(parents=True)
+        make_pdf(self.folder / 'one.pdf', article('First imaginary study of counters', RESULT, '10.0000/one'))
+        make_pdf(self.folder / 'two.pdf', article('Second imaginary study', 'The blue counter in imaginary trials. ' * 3))
+        make_pdf(self.folder / 'more' / 'three.pdf', article('Third imaginary study', 'A blue counter and imaginary trials. ' * 3))
+
+    def lookup(self, doi):
+        return {'title': 'First imaginary study of counters', 'authors': [{'family': 'Example', 'given': 'A'}], 'year': 2020,
+                'doi': doi, 'journal': 'Imaginary Journal'}
+
+    def load(self, lookup=None):
+        return add(self.root, 'p', self.folder, lookup=lookup or self.lookup)
+
+    def marker(self, page=2):
+        found = answers.find(self.root, 'p', QUESTION, TERMS)
+        first = next(c for c in found['candidates'] if RESULT in ' '.join(c['text'].split()))
+        return first['marker'].rsplit('-p', 1)[0] + f'-p{page}]: '
+
+    def refuses(self, words, *args, **kwargs):
+        with self.assertRaises(ContractError) as caught:
+            answers.answer(self.root, 'p', QUESTION, *args, **kwargs)
+        self.assertIn(words, str(caught.exception))
+
+    def test_a_folder_enters_whole_and_says_what_could_not(self):
+        (self.folder / 'broken.pdf').write_bytes(b'not a pdf')
+        make_pdf(self.folder / 'scanned.pdf', ['', ''])
+        result = self.load()
+        self.assertEqual((result['added'], result['articles_in_project']), (4, 4))
+        self.assertEqual([p['file'] for p in result['problems']], ['broken.pdf'])
+        self.assertEqual(result['without_text'], ['scanned.pdf'])
+        again = self.load()
+        self.assertEqual((again['added'], again['articles_in_project'], len(again['already_there'])), (0, 4, 4))
+        # What has no author or year is reported every time, not only the first.
+        self.assertEqual(again['without_record'], ['scanned.pdf', 'three.pdf', 'two.pdf'])
+
+    def test_a_record_is_taken_only_when_the_page_prints_its_title(self):
+        wrong = dict(self.lookup('10.0000/one'), title='Another work with a different title altogether')
+        self.assertIn('one.pdf', self.load(lambda doi: wrong)['without_record'])
+        source = next(s for s in answers.library(self.root, 'p') if not s.get('doi') and 'authors' not in s)
+        self.assertNotIn('Example', answers.about(source)['citation'])
+        # With the right record later, the same file is completed instead of entering twice.
+        improved = self.load()
+        self.assertEqual((improved['added'], improved['articles_in_project']), (1, 3))
+        self.assertNotIn('one.pdf', improved['without_record'])
+
+    def test_an_answer_needs_its_sentence_on_its_page_and_survives_a_new_conversation(self):
+        self.load()
+        marker = self.marker()
+        saved = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [marker + RESULT])
+        self.assertEqual((saved['status'], saved['quotes'][0]['page']), ('answered', 2))
+        self.assertIn('Example', saved['quotes'][0]['source']['citation'])
+        later = answers.find(self.root, 'p', QUESTION)
+        self.assertEqual(later['already_answered']['text'], 'Subió de 12 a 30.')
+        page = (self.root.parent / 'projects' / 'p' / 'bibliografia.html').read_text(encoding='utf-8')
+        self.assertIn(RESULT, page)
+        self.assertIn('#page=2', page)
+
+    def test_what_can_be_proved_wrong_is_refused(self):
+        self.load()
+        self.refuses('Primero busca', 'Subió.', ['[EZ:pdf-000000000000-p1]: ' + RESULT])
+        marker = self.marker()
+        self.refuses('no está tal cual', 'Bajó.', [marker + RESULT.replace('rose', 'fell')])
+        self.refuses('Está en la página', 'Subió.', [self.marker(3) + RESULT])
+        self.refuses('no están en ninguna frase citada: 31', 'Subió a 31.', [marker + RESULT])
+        self.refuses('lista de referencias', 'Bajó.', [self.marker(3) + 'The red counter fell by 99 units in a fictional town.'])
+        self.refuses('no es un artículo', 'Subió.', ['[EZ:pdf-000000000000-p1]: ' + RESULT])
+        self.refuses('al menos seis palabras', 'Subió.', [marker + 'The blue counter rose'])
+        self.refuses('al menos un --quote', 'Subió.')
+
+    def test_not_found_needs_two_searches_and_a_way_to_get_it(self):
+        self.load()
+        answers.find(self.root, 'p', QUESTION, TERMS[:1])
+        gap = {'not_found': True, 'missing': 'El contador en otra ciudad.'}
+        self.refuses('dos formulaciones', **gap, search=['blue counter other town'])
+        answers.find(self.root, 'p', QUESTION, TERMS[1:])
+        self.refuses('al menos una en inglés', **gap, search=['contador azul en otra ciudad'])
+        self.refuses('Di qué falta', not_found=True, search=['blue counter other town'])
+        self.refuses('sin --text', 'Subió.', **gap)
+        saved = answers.answer(self.root, 'p', QUESTION, **gap, search=['blue counter other town'])
+        self.assertEqual(saved['status'], 'not_found')
+        self.assertIn('No prueba', saved['must_tell'])
+        self.assertIn('--query openalex:"blue counter other town"', saved['next_action'])
+
+    def test_an_edited_record_is_not_served(self):
+        self.load()
+        answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [self.marker() + RESULT])
+        path = answers.record_path(self.root, 'p', QUESTION)
+        record = json.loads(path.read_text(encoding='utf-8'))
+        path.write_text(json.dumps(dict(record, text='Subió a 300.')), encoding='utf-8')
+        with self.assertRaises(ContractError):
+            answers.find(self.root, 'p', QUESTION)
+
+    def test_the_map_groups_by_printed_keywords_and_names_what_they_all_cite(self):
+        chart = self.load()['map']
+        self.assertEqual(chart['themes'], {'blue counter': 3, 'imaginary trials': 2})
+        self.assertEqual([(w['title'], w['cited_by']) for w in chart['cited_but_not_here']][:1],
+                         [('A fictional classic about counters of every colour', 3)])
+
+
+class MapTests(unittest.TestCase):
+    def test_keywords_stop_where_the_list_does(self):
+        self.assertEqual(printed_keywords(['Title\nKeywords: the blue effect, green counter, Volume 9, A et al\nIntroduction\nText, more']),
+                         ['blue effect', 'green counter'])
+        self.assertEqual(printed_keywords(['No list here.']), [])
+
+    def test_a_subject_of_almost_every_article_is_not_a_group(self):
+        page = 'Keywords: blue counter, {}\nIntroduction\n' + 'blue counter {} ' * 4
+        chart = survey({str(n): [page.format(*[('odd thing', 'even thing')[n % 2]] * 5)] for n in range(6)})
+        self.assertEqual(chart['common'], ['blue counter'])
+        self.assertEqual({t['name']: len(t['articles']) for t in chart['themes']}, {'even thing': 3, 'odd thing': 3})
+
+    def test_a_work_already_in_the_folder_is_not_missing(self):
+        lists = {str(n): CITED for n in range(3)}
+        self.assertEqual(absent_works(lists, [])[0]['year'], 2011)
+        self.assertEqual(absent_works(lists, ['A fictional classic about counters of every colour']), [])
+        self.assertEqual(absent_works(dict(list(lists.items())[:2]), []), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -11,7 +11,9 @@ repeats them in `operator_reminder`.
 
 1. Every statement about the literature comes from EZ, with its author-year `citation` and
    its `[EZ:…]` marker.
-2. Follow-ups, in this order: claims already delivered; `ez recall "<question>" --project
+2. When the person has their own PDFs, `ez add <folder> --project <project>` takes them all without
+   NotebookLM, and their questions go through `ez find` and `ez answer` («Preguntarle a la
+   bibliografía propia» in `docs/agent/entrega.md`). Follow-ups, in this order: claims already delivered; `ez recall "<question>" --project
    <project>` (delivered claims and the full text of the project's PDFs, in seconds).
    For one identified existing PDF, use `ez pdf "<question>" --project <project> --source
    <id-or-DOI-or-hash>` to read pages and `ez pdf-claim` to preserve a host proposal with its
