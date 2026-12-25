@@ -74,6 +74,20 @@ def call_action(argv):
 GROUPED_COMMANDS = ('source', 'notebook')
 
 
+def questions_at_once():
+    """How many questions go to NotebookLM at the same time.
+
+    Two is what was measured live (2026-12-24): −22 % of the waiting in a research and −38 % in an extraction,
+    with no mixing. It is kept low on purpose, because each question deletes the notebook's conversation to open
+    its own, and nobody has measured what a wider group does to NotebookLM.
+    """
+    try:
+        value = int(os.environ.get('EZ_QUESTIONS_AT_ONCE', '2'))
+    except ValueError:
+        return 2
+    return max(1, min(value, PARALLEL_WORKERS))
+
+
 def notebook_reuse_enabled():
     return os.environ.get('EZ_NOTEBOOK_REUSE', '1').strip().lower() not in ('0', 'false', 'no')
 
@@ -221,13 +235,41 @@ class Engine:
                         'borrarse: si dice que sí, continúa con ez continue <corrida> --accept-chat-reset. Las '
                         'fuentes del notebook no se tocan; lo que se pierde es lo que esté escrito en el chat.', 2)
 
-    def notebook(self, args, seconds=60):
-        # Every question starts a fresh conversation (--new): answers never depend on
-        # earlier turns, including other runs' turns in a shared project notebook.
+    def notebook_argv(self, args):
         command = executable('notebooklm')
         if not command:
             raise Pause('notebooklm_missing', 'Instala NotebookLM y ejecuta ez setup --check.')
-        result = self.call([command, *args, '--json'], seconds)
+        return [command, *args, '--json']
+
+    def notebook_many(self, arg_lists, seconds):
+        """Ask NotebookLM several questions at once, in the order given.
+
+        Waiting for NotebookLM is a third of a research's clock and 85 % of an extraction's, and the wait is the
+        same whether one question is in flight or two: measured live on the 30-source corpus, two questions took
+        61,5 s against 120 one after the other, −22 % of the waiting and −6 % of the whole clock in a research,
+        −38 % and −29 % in an extraction, with no mixing between the answers (2026-12-24). Each question still
+        opens its own conversation with `--new`, so none of them depends on another's turn.
+        """
+        if len(arg_lists) == 1:
+            return [self.notebook(arg_lists[0], seconds)]
+        results = self.call_many([self.notebook_argv(args) for args in arg_lists], seconds)
+        values = []
+        for args, result in zip(arg_lists, results):
+            try:
+                values.append(self.notebook_result(args, result, seconds))
+            except Pause as exc:
+                if exc.reason != 'auth_required':
+                    raise
+                # The session expired mid-group: the rest of the group is asked again, one by one.
+                return values + [self.notebook(rest, seconds) for rest in arg_lists[len(values):]]
+        return values
+
+    def notebook(self, args, seconds=60):
+        # Every question starts a fresh conversation (--new): answers never depend on
+        # earlier turns, including other runs' turns in a shared project notebook.
+        return self.notebook_result(args, self.call(self.notebook_argv(args), seconds), seconds)
+
+    def notebook_result(self, args, result, seconds):
         if result.returncode:
             output = (result.stdout + result.stderr).lower()
             if not result.reason and re.search(r'too large|too long|over-long|size limit', output):
@@ -1005,6 +1047,7 @@ class Engine:
                 atomic_json(qa_dir / ('manifest-' + manifest['corpus_hash'] + '.json'), manifest)
             manifest = {'corpus_hash': self.state['corpus_hash'], 'answers': []}
         remote_ids = [s['notebook_source_id'] for s in self.sources if s.get('notebook_status') == 'ready']
+        todo = []
         for question in self.contract['plan']['notebook_questions']:
             qhash = digest(question)
             existing = next((q for q in manifest['answers'] if q['question_hash'] == qhash), None)
@@ -1024,25 +1067,32 @@ class Engine:
                 continue
             if self.blocking_policies(question):
                 continue
-            pending = sum(1 for q in self.contract['plan']['notebook_questions']
-                          if not any(a['question_hash'] == digest(q) for a in manifest['answers']))
-            total = len(self.contract['plan']['notebook_questions'])
-            self.checkpoint(next_action=f'Consultando NotebookLM: quedan {pending} preguntas. Cada una tarda alrededor de un '
-                                        'minuto, lo mismo que en la web de NotebookLM.')
-            self.progress(f'Preguntándole a NotebookLM: va {total - pending + 1} de {total}. Cada pregunta tarda '
-                          'alrededor de un minuto, igual que en su web.', done=total - pending, total=total)
+            todo.append(question)
+        total = len(self.contract['plan']['notebook_questions'])
+        asked = total - len(todo)
+        while todo:
+            group, todo = todo[:questions_at_once()], todo[questions_at_once():]
+            self.checkpoint(next_action=f'Consultando NotebookLM: quedan {len(group) + len(todo)} preguntas, de a '
+                                        f'{len(group)}. Cada tanda tarda alrededor de un minuto, lo mismo que una '
+                                        'pregunta en la web de NotebookLM.')
+            self.progress(f'Preguntándole a NotebookLM: van {asked + len(group)} de {total} preguntas. Cada tanda '
+                          'tarda alrededor de un minuto, igual que en su web.', done=asked, total=total)
             self.guard_chat(self.state['notebook_id'])
-            args = ['ask', '--notebook', self.state['notebook_id'], '--new']
-            for source_id in scoped_sources(question, remote_ids):
-                args += ['--source', source_id]
-            args += [question['text'] + CITATION_SENTENCE]
-            response = self.notebook(args, QUESTION_SECONDS)
-            path = qa_dir / (self.state['corpus_hash'][:12] + '-' + qhash[:12] + '.json')
-            atomic_json(path, response)
-            manifest['answers'].append({'question_id': question['id'], 'question_hash': qhash, 'scope_ids': question['scope_ids'],
-                                        'path': str(path.relative_to(self.folder)), 'sha256': sha256(path.read_bytes()).hexdigest()})
-            self.state['qa_manifest_hash'] = digest(manifest)
-            self.store.commit(self.state, {'qa/manifest.json': manifest})
+            arg_lists = []
+            for question in group:
+                args = ['ask', '--notebook', self.state['notebook_id'], '--new']
+                for source_id in scoped_sources(question, remote_ids):
+                    args += ['--source', source_id]
+                arg_lists.append(args + [question['text'] + CITATION_SENTENCE])
+            for question, response in zip(group, self.notebook_many(arg_lists, QUESTION_SECONDS)):
+                qhash = digest(question)
+                path = qa_dir / (self.state['corpus_hash'][:12] + '-' + qhash[:12] + '.json')
+                atomic_json(path, response)
+                manifest['answers'].append({'question_id': question['id'], 'question_hash': qhash, 'scope_ids': question['scope_ids'],
+                                            'path': str(path.relative_to(self.folder)), 'sha256': sha256(path.read_bytes()).hexdigest()})
+                self.state['qa_manifest_hash'] = digest(manifest)
+                self.store.commit(self.state, {'qa/manifest.json': manifest})
+            asked += len(group)
         if not manifest['answers']:
             # A valid empty manifest is a record of withheld work, never a PASS.
             self.state['qa_manifest_hash'] = digest(manifest)
@@ -1088,11 +1138,54 @@ class Engine:
             current = candidate
         return batches + ([current] if current else [])
 
+    def verification_key(self, batch):
+        from .audit import SUPPORT_PROTOCOL
+        return digest({'claims': batch, 'contract_hash': self.state['contract_hash'], 'corpus_hash': self.state['corpus_hash'],
+                       'support_protocol': SUPPORT_PROTOCOL})
+
+    def verification_args(self, batch):
+        from .audit import verification_prompt
+        args = ['ask', '--notebook', self.state['notebook_id'], '--new']
+        for source_id in sorted({r['source_id'] for c in batch for r in c['references']}):
+            args += ['--source', source_id]
+        return args + [verification_prompt(batch)]
+
+    def keep_verification(self, key, path, response):
+        atomic_json(path, response)
+        receipts = dict(self.state.get('verification_receipts', {}))
+        receipts[key] = sha256(path.read_bytes()).hexdigest()
+        self.checkpoint(verification_receipts=receipts)
+
+    def prefetch_verification(self, batches):
+        """Ask the batches that have no answer yet several at a time, so that `verify` finds them cached.
+
+        Verification is the longest stage of a research and every batch waits alone for about a minute; asking
+        two at a time took −30 % of that waiting in the live measurement (2026-12-24). Nothing else changes: the
+        answer is kept with the same receipt as a single question's, and a batch NotebookLM refuses for its size
+        is left to `verify`, which splits it.
+        """
+        if questions_at_once() < 2:
+            return
+        pending = [(self.verification_key(batch), batch) for batch in batches]
+        pending = [(key, batch) for key, batch in pending if not self.state.get('verification_receipts', {}).get(key)]
+        while pending:
+            group, pending = pending[:questions_at_once()], pending[questions_at_once():]
+            if len(group) < 2:
+                return
+            self.guard_chat(self.state['notebook_id'])
+            try:
+                responses = self.notebook_many([self.verification_args(batch) for _, batch in group], QUESTION_SECONDS)
+            except Pause as exc:
+                if exc.reason != 'question_too_long':
+                    raise
+                continue
+            for (key, _), response in zip(group, responses):
+                self.keep_verification(key, self.folder / 'verification' / (key + '.json'), response)
+
     def verify(self, batch):
         """One NotebookLM verdict question per batch, cached by receipt; oversized questions are split."""
-        from .audit import SUPPORT_PROTOCOL, batch_verdicts, verification_prompt
-        key = digest({'claims': batch, 'contract_hash': self.state['contract_hash'], 'corpus_hash': self.state['corpus_hash'],
-                      'support_protocol': SUPPORT_PROTOCOL})
+        from .audit import batch_verdicts, verification_prompt
+        key = self.verification_key(batch)
         path = self.folder / 'verification' / (key + '.json')
         cached = self.state.get('verification_receipts', {}).get(key)
         if cached:
@@ -1101,11 +1194,8 @@ class Engine:
             response = read_json(path)
         else:
             self.guard_chat(self.state['notebook_id'])
-            args = ['ask', '--notebook', self.state['notebook_id'], '--new']
-            for source_id in sorted({r['source_id'] for c in batch for r in c['references']}):
-                args += ['--source', source_id]
             try:
-                response = self.notebook([*args, verification_prompt(batch)], QUESTION_SECONDS)
+                response = self.notebook(self.verification_args(batch), QUESTION_SECONDS)
             except Pause as exc:
                 if exc.reason != 'question_too_long':
                     raise
@@ -1114,10 +1204,7 @@ class Engine:
                                              'reason': 'verification_question_too_long'}}
                 half = len(batch) // 2
                 return {**self.verify(batch[:half]), **self.verify(batch[half:])}
-            atomic_json(path, response)
-            receipts = dict(self.state.get('verification_receipts', {}))
-            receipts[key] = sha256(path.read_bytes()).hexdigest()
-            self.checkpoint(verification_receipts=receipts)
+            self.keep_verification(key, path, response)
         receipt = {'path': str(path.relative_to(self.folder)), 'sha256': self.state['verification_receipts'][key]}
         return {claim_id: dict(verdict, **receipt) for claim_id, verdict in batch_verdicts(response, self.sources, batch).items()}
 
@@ -1258,13 +1345,15 @@ class Engine:
                                     'de alrededor de un minuto cada una.')
         self.progress(f'Comprobando {len(claims)} afirmaciones contra las fuentes, en {len(batches)} consultas de '
                       'alrededor de un minuto cada una.', done=0, total=len(batches))
+        self.prefetch_verification(batches)
         for batch in batches:
             verdicts.update(self.verify(batch))
-        for claim in claims:
-            verdict = verdicts[claim['id']]
-            if verdict.get('reason') in UNGROUNDED and verdict.get('batch_size', 1) > 1:
-                # Batch answers may lose native citations; ask about the claim alone.
-                verdicts.update(self.verify([claim]))
+        alone = [[claim] for claim in claims
+                 if verdicts[claim['id']].get('reason') in UNGROUNDED and verdicts[claim['id']].get('batch_size', 1) > 1]
+        self.prefetch_verification(alone)
+        for batch in alone:
+            # Batch answers may lose native citations; ask about the claim alone.
+            verdicts.update(self.verify(batch))
         for claim in claims:
             verdict = verdicts[claim['id']]
             if verdict.get('reason') in UNGROUNDED and verdict.get('stated_verdict') == 'supported':

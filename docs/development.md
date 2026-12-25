@@ -115,3 +115,16 @@ by the PowerShell wrappers of earlier versions can be inspected with
 When every route fails, the source stays `manual_needed`: the person drops the PDF in the
 project inbox or imports it with `ez rescue <run> --source <id> --import <pdf>`, and its origin
 is recorded.
+
+## Preguntas en paralelo a NotebookLM
+
+`Engine.notebook_many(arg_lists, seconds)` manda varias preguntas a la vez y lee cada resultado con
+`notebook_result`, el mismo lector que usa una pregunta sola, así que las pausas (`question_too_long`,
+`quota_exhausted`, `auth_required`, formato no reconocido) son las de siempre. Cuántas van juntas lo dice
+`questions_at_once()`: `EZ_QUESTIONS_AT_ONCE`, 2 por omisión, con tope en `PARALLEL_WORKERS`. `qa()` arma las
+tandas y escribe y asienta cada respuesta en orden, una transacción por respuesta, como cuando iban de a una.
+`prefetch_verification(batches)` pide de a dos los lotes sin respuesta y los guarda con `keep_verification`, el
+mismo recibo que escribe `verify`; después `verify` los encuentra guardados y no vuelve a preguntar. Si la
+sesión vence en mitad de una tanda, el resto se pregunta de a una, porque la renovación del acceso vive en el
+camino de una pregunta sola. Medición y motivo: la entrada «Preguntar de a dos» de `docs/roadmap.md`.
+

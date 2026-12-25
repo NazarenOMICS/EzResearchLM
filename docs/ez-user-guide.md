@@ -47,8 +47,9 @@ El recorrido es:
 detalle está en [carpetas.md](carpetas.md).
 
 **Cuánto tarda.** Cada pregunta a NotebookLM tarda alrededor de un minuto, lo mismo
-que si la escribieras en su web. Con 5 preguntas sobre PDFs ya cargados, la respuesta
-llega en unos 7 minutos. La primera investigación de un tema suma la búsqueda y la
+que si la escribieras en su web, pero EZ las hace de a dos a la vez, así que cinco
+preguntas son tres tandas y no cinco esperas. Con 5 preguntas sobre PDFs ya cargados,
+la respuesta llega en unos 4 minutos. La primera investigación de un tema suma la búsqueda y la
 descarga de artículos; las siguientes del mismo proyecto reutilizan lo ya cargado.
 Verificar 10 afirmaciones para redactar agrega unos 3 minutos.
 

@@ -615,3 +615,77 @@ class ThePersonSeesWhereTheRunIsTests(EngineTests):
         with patch.object(Engine, 'progress', noted):
             self.run_engine()
         self.assertTrue(any('Cargando los artículos' in line and 'va 1 de 1' in line for line in lines), lines)
+
+
+class AskingNotebookLMTwoAtATimeTests(EngineTests):
+    """Waiting for NotebookLM is a third of a research's clock and 85 % of an extraction's, and the wait is the
+    same with one question in flight or two (measured live, 2026-12-24)."""
+
+    def unblocked_run(self):
+        """A run whose two questions are both askable: the shared fixture blocks the second one on purpose."""
+        contract = draft('Pregunta de prueba', {})
+        contract['plan'] = {'status': 'ready',
+                            'queries': [{'id': 'q1', 'text': 'query', 'provider': 'crossref', 'scope_ids': ['sq1']}],
+                            'notebook_questions': [{'id': 'qa1', 'text': 'Pregunta', 'scope_ids': ['sq1']},
+                                                   {'id': 'qa2', 'text': 'Otra', 'scope_ids': ['sq1']},
+                                                   {'id': 'qa3', 'text': 'Una tercera', 'scope_ids': ['sq1']}],
+                            'stop_rule': 'Una ronda'}
+        folder, state = create_run(Path(self.temp.name), 'Pregunta de prueba', {}, contract)
+        state.update(discovery_complete=True, sources_hash=digest(self.sources))
+        with lock(folder):
+            Store(folder).commit(state, {'sources.json': self.sources})
+        return folder
+
+    def groups_of(self, folder):
+        sizes = []
+        original = Engine.notebook_many
+
+        def noted(engine, arg_lists, seconds):
+            sizes.append(len(arg_lists))
+            return original(engine, arg_lists, seconds)
+
+        with lock(folder), patch('ez.engine.executable', return_value='notebooklm'), \
+             patch.object(Engine, 'notebook_many', noted):
+            engine = Engine(folder, runner=self.service)
+            engine.execute(None)
+        return sizes, Store(folder).state()
+
+    def test_three_questions_go_in_a_group_of_two_and_one(self):
+        folder = self.unblocked_run()
+        sizes, _ = self.groups_of(folder)
+        self.assertEqual(sizes, [2, 1])
+        manifest = read_json(folder / 'qa' / 'manifest.json')
+        self.assertEqual([a['question_id'] for a in manifest['answers']], ['qa1', 'qa2', 'qa3'])
+
+    def test_each_question_still_opens_its_own_conversation(self):
+        folder = self.unblocked_run()
+        self.groups_of(folder)
+        asks = [call for call in self.service.calls if call[1] == 'ask']
+        self.assertEqual(len(asks), 3)
+        for call in asks:
+            self.assertIn('--new', call)
+
+    def test_one_at_a_time_is_still_possible(self):
+        folder = self.unblocked_run()
+        with patch.dict('os.environ', {'EZ_QUESTIONS_AT_ONCE': '1'}):
+            sizes, _ = self.groups_of(folder)
+        self.assertEqual(sizes, [1, 1, 1])
+
+    def test_the_person_is_told_how_far_the_questions_got(self):
+        folder = self.unblocked_run()
+        _, state = self.groups_of(folder)
+        self.assertIn('preguntas', state['progress']['say'])
+        self.assertEqual(state['progress']['total'], 3)
+
+    def test_the_verification_batches_are_asked_in_a_group_too(self):
+        sizes = []
+        claims = [{'id': f'c{n}', 'text': f'Afirmación {n}', 'references': [{'source_id': 's1'}]} for n in range(4)]
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            engine = Engine(self.folder, runner=self.service)
+            engine.state.update(notebook_id='nb1', corpus_hash='a' * 64)
+            engine.chat_checked = True
+            with patch.object(Engine, 'notebook_many', lambda self, arg_lists, seconds: sizes.append(len(arg_lists)) or
+                             [{'answer': 'x', 'citations': []} for _ in arg_lists]):
+                engine.prefetch_verification([claims[:2], claims[2:]])
+        self.assertEqual(sizes, [2])
+        self.assertEqual(len(engine.state['verification_receipts']), 2)

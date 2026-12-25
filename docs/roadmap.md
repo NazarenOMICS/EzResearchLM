@@ -100,7 +100,7 @@ Unpaywall configurado:
 1. Protocolos de verificación v3 y v4 (pasajes en la pregunta, lotes grandes): rompían la entrega en vivo. Los reemplaza v5.
 2. Plantilla compacta de revisión QA para el agente: la reemplazan el modo directo y `--verify`.
 3. Un notebook por corrida: lo reemplaza el notebook por proyecto.
-4. Consultas paralelas a NotebookLM: con `--new` en un mismo notebook tienen que ir en serie. Cada pregunta tarda alrededor de un minuto, igual que en la web.
+4. Consultas paralelas a NotebookLM: se suponía que con `--new` en un mismo notebook tenían que ir en serie. MEDIDO EN VIVO el 2026-12-24 y construido el 2026-12-25: van de a dos sin mezclarse; ver la entrada «Preguntar de a dos» al final.
 5. Parámetro `min_oa`: pertenece a los wrappers legacy y no afecta a `ez`. No se toca.
 6. Entrega progresiva en dos tandas: con notebook compartido y modo directo, la primera respuesta ya llega en minutos. Se reconsidera solo si la corrida desde cero tarda demasiado.
 
@@ -1990,3 +1990,20 @@ llanas y con su conteo cuando lo hay: buscando en los índices, descargando los 
 por uno, «va 7 de 30»), preguntándole a NotebookLM («va 3 de 5, cada una tarda alrededor de un minuto») y
 comprobando las afirmaciones. No lleva comandos ni identificadores. `ez wait` la devuelve en cada respuesta y
 AGENTS.md manda decírsela a la persona tal cual, una sola vez por cambio, no en cada chequeo.
+
+## 2026-12-25 — Preguntar de a dos a NotebookLM
+
+Esperar a NotebookLM es un tercio del reloj de una investigación y el 85 % del de una extracción, y la espera es
+la misma con una pregunta en vuelo o con dos: medido en vivo el 2026-12-24 sobre el corpus de 30 fuentes, dos
+preguntas tardaron 61,5 s contra 120 de a una, sin mezcla entre las respuestas y con las citas apuntando a las
+fuentes del notebook. Eso es −22 % de la espera y −6 % del reloj en una investigación, y −38 % y −29 % en una
+extracción; con la verificación incluida, −30 % y −8 %.
+
+Construido: `Engine.notebook_many` manda varias preguntas juntas y lee cada resultado por separado, `qa()` arma
+tandas de `EZ_QUESTIONS_AT_ONCE` preguntas (2 por omisión, tope el número de procesos paralelos de EZ) y
+`prefetch_verification` pide de a dos los lotes de verificación que todavía no tienen respuesta, para que
+`verify` los encuentre guardados con el mismo recibo de siempre. Cada pregunta sigue abriendo su propia
+conversación con `--new`, así que ninguna depende del turno de otra, y nada se guarda sin pasar por el journal.
+La tanda se mantiene chica a propósito: borrar la conversación del notebook en paralelo es lo único que no está
+medido más allá de dos. Si la sesión vence en mitad de una tanda, el resto se pregunta de a una, que es donde la
+renovación del acceso ya funciona. Un lote que NotebookLM rechaza por tamaño queda para `verify`, que lo parte.
