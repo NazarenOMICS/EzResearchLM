@@ -366,6 +366,7 @@ class Engine:
                     self.save_sources()
             if not self.sources:
                 raise ContractError('El plan requiere evidencia reutilizada, pero el proyecto todavía no tiene PDFs verificados.')
+            self.narrow_to_the_question()
             self.checkpoint(discovery_complete=True)
             return
         self.checkpoint('discover')
@@ -462,6 +463,43 @@ class Engine:
             from .library import project_sources
             self._library = project_sources(self.folder.parent, self.project(), self.state['run_id'])
         return self._library
+
+    def narrow_to_the_question(self):
+        """Choose which of the project's articles this question goes to, when the base holds more than fit.
+
+        A consolidated base is meant to grow, but one research carries at most `max_sources` articles into
+        NotebookLM, so a project with 60 of them could not be asked anything new: `upload` paused with
+        `corpus_limit` and the message told the person to exclude sources by hand, which is not a thing to ask of
+        someone whose base is simply large (2026-12-25). When the question reuses the project's library, EZ
+        chooses itself: the articles are ranked against the question with the same lexical search that answers
+        locally, the ones that fit go to the notebook and the rest stay out as `beyond_notebook_capacity`, so the
+        delivery says which works were consulted and how many the base holds. The local search has no such
+        limit, and this ranking does not prove that a left-out article says nothing: it is a choice of what to
+        ask, never evidence of absence.
+        """
+        includable = [s for s in self.sources if s.get('screening', 'include') == 'include']
+        if len(includable) <= self.max_sources():
+            return
+        from .vault import bm25, page_cache, words
+        asked = ' '.join([scope['question'] for scope in self.contract['scope']]
+                         + [question['text'] for question in self.contract['plan']['notebook_questions']])
+        documents = [words(' '.join(page_cache(self.folder.parent, source))) for source in includable]
+        scores = bm25(set(words(asked)), documents)
+        ranked = sorted(zip(includable, scores), key=lambda row: (-row[1], row[0]['source_id']))
+        chosen = {source['source_id'] for source, _ in ranked[:self.max_sources()]}
+        for source, score in ranked:
+            if source['source_id'] in chosen:
+                continue
+            source['screening'] = 'exclude'
+            source['narrowed_for_question'] = True
+            source['screening_reason'] = (f'La base del proyecto tiene {len(includable)} artículos y una consulta a '
+                                          f'NotebookLM lleva {self.max_sources()}; este quedó fuera de esta pregunta por '
+                                          'la búsqueda local, no por su contenido. Sigue en la base y se consulta en local.')
+        self.save_sources()
+        self.store.append('decision', {'kind': 'library_narrowed', 'actor': 'ez', 'library': len(includable),
+                                       'asked_of': len(chosen), 'left_out': sorted(set(s['source_id'] for s in includable) - chosen)})
+        self.progress(f'Tu base tiene {len(includable)} artículos: esta pregunta va a los {len(chosen)} que la '
+                      'búsqueda local eligió como más cercanos.')
 
     def reuse_library(self):
         """Included works already verified in another research of the project are copied, not downloaded again."""
@@ -1024,7 +1062,8 @@ class Engine:
                     and source.get('notebook_status') != 'processing_stuck':
                 continue
             if screening != 'include':
-                reason = {'exclude': 'excluded_by_screening', 'uncertain': 'screening_uncertain'}.get(screening, 'not_screened')
+                reason = ('beyond_notebook_capacity' if source.get('narrowed_for_question') else
+                          {'exclude': 'excluded_by_screening', 'uncertain': 'screening_uncertain'}.get(screening, 'not_screened'))
             elif source.get('notebook_status') == 'processing_stuck':
                 reason = 'processing_stuck'
             elif source.get('duplicate_of'):

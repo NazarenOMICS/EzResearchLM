@@ -2023,3 +2023,18 @@ mandarse dos veces, que es lo que comprueba la prueba nueva. Una subida no es un
 conversación, así que el único recurso compartido es la reconciliación del notebook. ESTO NO ESTÁ MEDIDO EN VIVO
 todavía, a diferencia de las preguntas de a dos; `EZ_UPLOADS_AT_ONCE=1` vuelve al camino anterior.
 
+## 2026-12-25 — Una base más grande que una consulta
+
+Hallazgo de otro hilo, comprobado en el código: una pregunta nueva sobre la base consolidada
+(`discovery_mode: reuse_only`) adopta todos los PDFs verificados del proyecto, y `upload` se detenía con
+`corpus_limit` cuando pasaban de `budgets.max_sources` (40 por omisión), pidiéndole a la persona que excluyera
+artículos a mano. O sea que un proyecto con 60 artículos no podía preguntarle nada nuevo a NotebookLM, que es
+justo lo contrario de una base que crece.
+
+`Engine.narrow_to_the_question` los ordena con la misma búsqueda léxica que responde en local, manda los que
+entran y deja el resto fuera de esa pregunta con la razón `beyond_notebook_capacity` y una frase que dice que el
+artículo sigue en la base. La elección queda en el journal como `library_narrowed` (cuántos tiene la base, a
+cuántos fue la pregunta y cuáles quedaron fuera) y `progress.say` se lo cuenta a la persona. Dos límites
+dichos en el código: el ranking no prueba que lo que quedó fuera no diga nada, y la consulta local no tiene este
+límite. Una investigación desde cero sigue pausando para que la persona cribe, que ahí sí es criterio suyo.
+

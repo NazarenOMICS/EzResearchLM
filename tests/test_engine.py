@@ -740,3 +740,70 @@ class SendingTwoPdfsAtOnceTests(EngineTests):
             self.run_engine()
         self.assertNotIn(['add', 'add'], grouped)
         self.assertEqual(self.service.upload_count, 2)
+
+
+class ABaseBiggerThanOneNotebookQuestionTests(unittest.TestCase):
+    """A consolidated base is meant to grow, but one research carries at most max_sources articles into
+    NotebookLM, so a project with 60 of them could not be asked anything new (2026-12-25)."""
+
+    def setUp(self):
+        from local_pdf_fixture import make_pdf
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        from ez.contracts import draft
+        contract = draft('¿Qué dice el contador azul sintético?', {'project': 'prueba'})
+        contract['plan'] = {'status': 'ready', 'queries': [], 'stop_rule': 'Una ronda', 'discovery_mode': 'reuse_only',
+                            'notebook_questions': [{'id': 'qa1', 'text': 'Contador azul', 'scope_ids': ['sq1']}]}
+        contract['budgets'] = dict(contract['budgets'], max_sources=2)
+        self.folder, state = create_run(Path(self.temp.name), '¿Qué dice el contador azul sintético?',
+                                        {'project': 'prueba'}, contract)
+        # The fixture writes the page text as ASCII, so these synthetic pages carry no accents.
+        texts = {'s1': ['El contador azul sintetico paso de -2 a +3 unidades en esta prueba.'],
+                 's2': ['Este documento sintetico habla del contador verde y de nada mas.'],
+                 's3': ['Otro documento sintetico sobre el contador rojo, sin relacion.']}
+        self.sources = []
+        for source_id, pages in texts.items():
+            pdf = self.folder / (source_id + '.pdf')
+            make_pdf(pdf, pages)
+            self.sources.append({'source_id': source_id, 'title': 'Fuente ' + source_id, 'pdf_path': str(pdf),
+                                 'content_sha256': sha256(pdf.read_bytes()).hexdigest(), 'validation_status': 'valid',
+                                 'identity_status': 'verified', 'notebook_status': 'pending',
+                                 'acquisition_status': 'downloaded'})
+        state.update(sources_hash=digest(self.sources))
+        with lock(self.folder):
+            Store(self.folder).commit(state, {'sources.json': self.sources})
+        self.service = Service()
+
+    def run_engine(self):
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            engine = Engine(self.folder, runner=self.service)
+            code = engine.execute(None)
+        return code, engine
+
+    def test_the_question_goes_to_what_fits_instead_of_stopping_the_run(self):
+        code, engine = self.run_engine()
+        self.assertNotIn('corpus_limit', engine.state.get('legacy_signals', []))
+        self.assertEqual(self.service.upload_count, 2)
+        chosen = [s['source_id'] for s in read_json(self.folder / 'sources.json')
+                  if s.get('screening', 'include') == 'include']
+        self.assertEqual(len(chosen), 2)
+        # The question is about the blue counter, so that article is one of the two.
+        self.assertIn('s1', chosen)
+
+    def test_what_stayed_out_says_why_and_is_not_an_absence(self):
+        self.run_engine()
+        state = Store(self.folder).state()
+        left = [e for e in state.get('corpus_exclusions', []) if e.get('reason') == 'beyond_notebook_capacity']
+        self.assertEqual(len(left), 1)
+        source = next(s for s in read_json(self.folder / 'sources.json') if s['source_id'] == left[0]['source_id'])
+        self.assertIn('Sigue en la base', source['screening_reason'])
+
+    def test_a_base_that_fits_is_left_alone(self):
+        sources = self.sources[:2]
+        state = Store(self.folder).state()
+        state.update(sources_hash=digest(sources))
+        with lock(self.folder):
+            Store(self.folder).commit(state, {'sources.json': sources})
+        self.run_engine()
+        self.assertEqual([s.get('screening', 'include') for s in read_json(self.folder / 'sources.json')],
+                         ['include', 'include'])

@@ -78,6 +78,13 @@ ellos citan, y vuelve a pausar una sola vez («Segunda ronda»); esos candidatos
 defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
 `corpus_exclusions`.
 
+Cuando la pregunta reutiliza la base del proyecto (`discovery_mode: reuse_only`) y la base tiene
+más artículos que `max_sources`, EZ ya no se detiene: elige con la búsqueda local los que van a
+NotebookLM y deja el resto fuera de ESA pregunta con la razón `beyond_notebook_capacity`. Esos
+artículos siguen en la base y se consultan en local sin límite. Decile a la persona a cuántos de
+sus artículos fue la pregunta y cuántos tiene la base, que es lo que dice `progress.say`, y no
+tomes lo que quedó fuera como ausencia: es una elección de a qué preguntar, no evidencia.
+
 ## PDFs y bandeja
 
 1. **`NEEDS_KEY_PDFS`**, antes de descargar: muestra `key-pdfs.md` tal cual (título en negrita,
