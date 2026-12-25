@@ -33,6 +33,10 @@ introducción de Ebersbach y Barzagar Nazari (2020, https://doi.org/10.3389/fpsy
 y no dijo que ese mismo artículo no halló efecto. La frase era literal y la página correcta: comprobar la ubicación no
 alcanza. Con el final del resumen a la vista, la segunda corrida sí lo dijo, aunque sin citar la frase de ese resultado.
 
+La segunda corrida dejó otro error, de traducción: en la pregunta sobre recordar sin escribir puso «diferencias entre
+trimestres» donde el artículo (https://doi.org/10.3390/bs15070843) dice «differences between terms», que
+son los términos estudiados. La frase citada es exacta y la respuesta central es correcta, pero EZ no detecta esto.
+
 ## Conversación nueva, 4 preguntas ya hechas
 
 | | Agente común | EZ, primera versión | EZ, corregido |
