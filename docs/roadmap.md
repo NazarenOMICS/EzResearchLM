@@ -1821,7 +1821,7 @@ esos artículos. `ez find` suma ahora los 15 más cercanos por título y resumen
 cita (`not_cited`, con aviso si es una revisión) y las preguntas buscadas sin registrar. Una pregunta ya respondida se sirve
 guardada aunque vengan formulaciones; `--again` la busca de nuevo. `ez check` entrega cada afirmación con su frase y el
 comienzo del artículo a un segundo lector. En Windows con Crossref real, 8 de 30 PDFs entraban sin autor: se corrigieron
-tres causas y falta repetirlo ahí.
+tres causas y, repetido ahí, entraron 29 de 30.
 
 Tercera tanda, sobre las obras que muchos citan y no están en la carpeta. La lista salía vacía con referencias numeradas,
 las de medicina y biología: buscaba solo «(año). Título.». Ahora reconoce el título en cualquier estilo, cuenta una obra

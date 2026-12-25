@@ -135,8 +135,13 @@ hay dos fechas, en línea y de volumen, y EZ usaba la primera; ahora prefiere la
 
 Los otros 8 entraron sin autor ni año. En 5 el DOI estaba impreso más abajo de donde EZ confirmaba; en uno estaba cortado por
 un guion, y en otro se tomaba el del material suplementario. Los tres motivos están corregidos y en los 306 artículos, con
-fichas simuladas, quedan 17 sin ficha donde antes había 38. El octavo tiene un DOI que Crossref no registra. Las
-correcciones no se volvieron a probar contra Crossref real.
+fichas simuladas, quedan 17 sin ficha donde antes había 38. El octavo tiene un DOI que Crossref no registra. 
+
+Repetida la prueba en Naza-PC con los mismos 30 PDFs y las correcciones, 29 entraron con ficha, contra 22 antes. En los 29,
+autores, título y DOI son los del artículo, y el año es uno de los que publica (en 4 hay dos, en línea y de volumen). El
+que falta es el del DOI que Crossref no registra: EZ lo guarda con el nombre del archivo y lo informa. La instalación tardó
+62 s, más 3 s de clonado; la carga, 25 s. Las correcciones se hicieron mirando los fallos de estos mismos PDFs, así que con
+otra carpeta la proporción puede ser menor.
 
 ## Tamaño
 
