@@ -412,6 +412,18 @@ class APassageCutByTheHeadOfItsPageTests(unittest.TestCase):
         self.assertIsNone(local_pdf.in_pieces('the reading of 1.55 111 units of the fixture',
                                               'the reading of 1.55 −111 units of the fixture'))
 
+    def test_a_row_of_a_table_is_not_a_page_number(self):
+        # Of the 23 gaps with digits that passed over the extraction of 2026-12-25, 22 were a plain whole number
+        # and one was a row of a table, «1.55 −111», skipped by a quote that glued two rows and lost both values.
+        page = 'starch, and sucrose metabolism 1.55 -111 cg0304 Putative membrane protein 1.36'
+        quote = 'starch, and sucrose metabolismcg0304 Putative membrane protein 1.36'
+        self.assertIsNone(local_pdf.in_pieces(quote, page))
+        # A page's own number, bare or in brackets, is still the page's own.
+        for number in ('156', '(2)'):
+            held = 'starch, and sucrose metabolism ' + number + ' cg0304 Putative membrane protein'
+            self.assertEqual(local_pdf.in_pieces('starch, and sucrose metabolismcg0304 Putative membrane protein',
+                                                 held), 2, number)
+
     def test_a_word_the_quote_dropped_is_never_an_insert_of_the_page(self):
         # Measured on the stored answers of 2026-12-25: «did not increase» read as «did increase» passed as
         # checked, with «not» in the gap. A letter in the gap can reverse a finding, so no letter is allowed.

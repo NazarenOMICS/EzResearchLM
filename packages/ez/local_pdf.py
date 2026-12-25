@@ -266,6 +266,17 @@ PIECE_GAP, LEAST_PIECE, MOST_PIECES = 60, 12, 3
 SENTENCE_MARKS = '.,;:)('
 
 
+def is_a_number_of_the_page(gap):
+    """Is this gap a page's own number, and not a figure of its text?
+
+    Of the 23 gaps with digits that the pieces accepted over the extraction of 2026-12-25, 22 are a plain whole
+    number, sometimes in brackets: 66, 156, 160, 165, (2), (3). The odd one out was a row of a table, «1.55 −111»,
+    which a quote skipped when it glued two rows together and lost both values of that row. A point or a sign is
+    what tells a measurement from a page's number, so a gap with either is no longer the page's own.
+    """
+    return ''.join(gap.split()).strip('()[]').isdigit()
+
+
 def beside_prose(quote, at, away):
     """Is this side of a cut prose, and not a figure: a letter, or a mark of the sentence with no digit behind it.
 
@@ -297,7 +308,7 @@ def cut_is_an_insert(quote, at, gap):
     that says «from -2» also reads as two pieces, with the sign in the gap, so no gap of signs may touch a digit.
 
     A gap that holds digits is the page number itself, and that one is told apart by where it falls: a page
-    number lands in the middle of prose, between two letters. Measured on the same answers: «[1,2-14C]acetate»
+    number lands in the middle of prose and is a whole number. Measured on the same answers: «[1,2-14C]acetate»
     on the page and «[1,2-C]acetate» in the quote passed as checked, because the cut fell between a sign and a
     letter with the lost «14» in the gap (3 of 152 gaps, and one more out of a table). Asking for letters on
     both sides closes that and keeps the page numbers.
@@ -305,7 +316,7 @@ def cut_is_an_insert(quote, at, gap):
     if any(character.isalpha() for character in gap):
         return False
     if any(character.isdigit() for character in gap):  # a page number sits in prose; a lost figure does not
-        return beside_prose(quote, at - 1, -1) and beside_prose(quote, at, 1)
+        return is_a_number_of_the_page(gap) and beside_prose(quote, at - 1, -1) and beside_prose(quote, at, 1)
     return not (quote[at - 1].isdigit() or quote[at].isdigit())
 
 

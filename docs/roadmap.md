@@ -2204,3 +2204,22 @@ Prohibir todas las cifras habría perdido los cortes por número de página, que
 decide es **dónde** cae el corte: un número de página aterriza en medio de la prosa, después de una letra o de
 una coma que no viene de una cifra. Un guion que une dos números no es prosa. Con eso el cotejo queda en 48,0 %
 de las 6.388 citas de las 30 fuentes, contra 46,4 % sin tramos.
+
+
+## 2026-12-25 — La fila de una tabla no es el número de una página
+
+El último hueco que quedaba abierto, leído en la página real: una cita pegó dos filas de una tabla y se comió
+los dos valores de la primera («1.55 −111»), y pasaba como tramos porque el hueco tiene cifras y hay prosa a los
+dos lados, que es lo que define a un número de página.
+
+Lo que lo distingue, contado sobre los 23 huecos con cifras que el cotejo aceptaba: los otros 22 son un número
+entero, a veces entre paréntesis (66, 156, 160, 165, (2), (3)), y este es el único con punto decimal y signo. Así
+que un hueco con cifras pasa solo si es un número entero: un punto o un signo es lo que separa una medición del
+número de una página.
+
+## 2026-12-25 — El error de `mcp` que no era del repo
+
+El único error que la validación deja en este contenedor, `test_server_registers_every_tool`, no es un defecto
+del proyecto: `pyproject.toml` ya pide `mcp>=1.2,<2`, y con esa versión las seis pruebas pasan, también en
+Windows. El error aparece cuando `mcp` se instala a mano sin ese tope y entra la 2.x, donde `FastMCP` pasó a
+llamarse `MCPServer`. Quien instale EZ con su extra no lo ve.
