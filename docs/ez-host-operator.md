@@ -149,7 +149,11 @@ Nunca respondas con tu memoria como si fuera evidencia:
       sin consultar NotebookLM; si falta una respuesta explícita, pasa a `ez ask`.
    2. `corpus_fit` dice hasta dónde llega el corpus, no si la respuesta es correcta:
       `covered` (el corpus trata el tema), `thin` (lo roza) y `absent` (no lo menciona; las
-      palabras que faltan están en `off_corpus_words`). Con `absent`, dile a la persona que su
+      palabras que faltan están en `off_corpus_words`). Con `absent` o `thin` viene además
+      `suggested_search`, que es qué buscaría EZ: las palabras de la pregunta y cómo las escribe
+      el corpus del proyecto (los artículos suelen estar en inglés y la pregunta no). Decíselas a
+      la persona tal como vienen; son una propuesta de búsqueda, no evidencia, y no dicen que esos
+      artículos existan. Con `absent`, dile a la persona que su
       base no tiene el tema y ofrece sumar bibliografía con `ez research`: no pases a `ez ask`,
       que consultaría el mismo corpus, y no completes con memoria. Una pregunta en otro idioma
       que el de los artículos no se informa como `absent`, porque ahí EZ no distingue ausencia

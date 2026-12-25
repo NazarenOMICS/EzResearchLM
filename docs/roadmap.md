@@ -2038,3 +2038,15 @@ cuántos fue la pregunta y cuáles quedaron fuera) y `progress.say` se lo cuenta
 dichos en el código: el ranking no prueba que lo que quedó fuera no diga nada, y la consulta local no tiene este
 límite. Una investigación desde cero sigue pausando para que la persona cribe, que ahí sí es criterio suyo.
 
+## 2026-12-25 — Qué buscar cuando la base no responde
+
+Decirle a alguien que su corpus no responde lo deja donde estaba. El paso siguiente es una búsqueda, y sus
+palabras no son las que preguntó: 35 de las 37 preguntas del banco tenían palabras que el corpus nunca contiene,
+y casi todo era que la pregunta está en castellano y los artículos en inglés (2026-12-24). Con `absent` o `thin`,
+`ez recall` devuelve ahora `suggested_search`: las dos palabras que hacen la pregunta y, cuando el corpus del
+proyecto tiene su forma, la misma búsqueda escrita como la escriben los artículos (`kin_word` elige la más
+corta, así que el compuesto de una familia no desplaza al término llano). Es una propuesta de qué buscar, lo dice
+en su propia `note`, y no afirma que esos artículos existan; los artículos nuevos siguen entrando solo por
+`ez research`. Expandir la búsqueda con esos términos sigue descartado con datos: medido dos veces contra el
+banco v3 bajaba el acierto de 0,812 a 0,750.
+

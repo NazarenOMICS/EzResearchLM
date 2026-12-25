@@ -333,6 +333,54 @@ def kin(word, vocabulary):
     return False
 
 
+def kin_word(word, vocabulary):
+    """The corpus's own spelling of a word of the question, when it holds one.
+
+    `kin` answers whether the corpus holds a near form; this answers which, because a suggested search has to be
+    written the way the articles write it («ethambutol», not «etambutol»). The shortest match wins, so a family's
+    compound does not displace the plain term.
+    """
+    if word in vocabulary:
+        return word
+    asked = latinize(word)
+    matches = []
+    for other in vocabulary:
+        if len(word) < 6 or len(other) < 6:
+            continue
+        near = latinize(other)
+        if word[:6] == other[:6] or asked[:6] == near[:6] or (
+                len(word) >= 10 and len(other) >= 10 and (word[-8:] == other[-8:] or asked[-8:] == near[-8:])):
+            matches.append(other)
+    return sorted(matches, key=lambda other: (len(other), other))[0] if matches else None
+
+
+def search_suggestion(asked, vocabulary, fit):
+    """What to search for when the person's own articles do not answer.
+
+    Telling someone that their corpus does not answer leaves them where they started; the next step is a search,
+    and the words it needs are not the ones they asked with: 35 of the 37 questions of the bank held words the
+    corpus never contains, almost all of it the question being in Spanish and the articles in English
+    (2026-12-24). So the suggestion carries both spellings, the question's and the corpus's own, taken from the
+    project's own text. It is a proposal of what to look for, never evidence: EZ does not know whether such
+    articles exist, and new papers still come only through `ez research`.
+    """
+    if fit not in ('absent', 'thin'):
+        return None
+    subject = sorted(distinctive(asked))
+    if not subject:
+        return None
+    corpus_words = {word: kin_word(word, vocabulary) for word in subject}
+    in_corpus = [corpus_words[word] or word for word in subject]
+    queries = [' AND '.join(subject)]
+    if in_corpus != subject:
+        queries.append(' AND '.join(in_corpus))
+    return {'why': fit, 'queries': queries,
+            'terms_in_corpus_language': {word: found for word, found in corpus_words.items() if found and found != word},
+            'note': 'Búsqueda sugerida a partir de las palabras de la pregunta y de cómo las escribe el corpus del '
+                    'proyecto. No es evidencia y no dice que esos artículos existan; los artículos nuevos entran '
+                    'solo con ez research.'}
+
+
 # Thresholds of corpus_fit, a first cut over the measurements of 2026-12-08, to calibrate with
 # gold_set_benchmark/puntuar_recall.py over a real corpus before anyone leans on the exact numbers.
 COVERED_COVERAGE, ABSENT_COVERAGE, VOCABULARY_FLOOR = 0.5, 0.35, 0.5
@@ -476,7 +524,9 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         # Filling the limit with the best of what there is reads as an answer by abundance: 8 claims came back
         # for a subject the corpus never mentions (2026-12-08).
         hits = hits[:ABSENT_HITS]
+    suggestion = search_suggestion(asked, vocabulary, fit)
     return {'claims_in_project': len(rows),
+            **({'suggested_search': suggestion} if suggestion else {}),
             'claims_from_extraction': sum(bool(r.get('from_extraction')) for r in rows),
             'hits': hits, 'coverage': coverage, 'evidence': evidence,
             'corpus_fit': fit, 'off_corpus_words': off_corpus,

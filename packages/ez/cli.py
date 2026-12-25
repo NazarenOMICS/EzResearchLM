@@ -825,6 +825,13 @@ def recall_command(root, args):
                  'pregunta. El veredicto no mejora por traducir la pregunta, así que no lo tomes como ausencia: '
                  'si hay una fuente que leer, léela con ez pdf --terms "<los términos de la pregunta en el idioma '
                  'del artículo, separados por comas>", que ahí sí ordena mejor las páginas.')
+    if result.get('suggested_search'):
+        # Telling the person that their corpus does not answer leaves them where they started; the next step is a
+        # search, and its words are not the ones they asked with (2026-12-25).
+        suggestion = result['suggested_search']
+        hint += (' Si el corpus no alcanza, dile a la persona qué buscaría EZ: ' + ' / '.join(suggestion['queries'])
+                 + '. Es una sugerencia, no evidencia; los artículos nuevos entran solo con ez research '
+                   '"<pregunta>" --project ' + args.project + ' --plan-only, y el plan se le muestra antes de gastar.')
     if result.get('integrity_issues'):
         hint = ('Hay evidencia omitida por integridad (PDFs ausentes o cambiados, o una corrida cuyo journal no '
                 'verifica): lo omitido NO está en lo recuperado, así que no lo tomes como ausencia. Revisa '

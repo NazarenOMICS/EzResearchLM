@@ -99,3 +99,32 @@ class ARunLeftOutByIntegrityIsReportedTests(VaultTests):
         code, value = self.cli('recall', '¿Qué resultado experimental describe la fuente?', '--project', 'general')
         self.assertEqual(code, 0)
         self.assertIn('journal_unreadable', value['integrity_issues'][0]['problem'])
+
+
+class WhatToSearchWhenTheBaseDoesNotAnswerTests(unittest.TestCase):
+    """Telling someone that their corpus does not answer leaves them where they started (2026-12-25)."""
+
+    def test_the_suggestion_carries_the_corpus_own_spelling(self):
+        from ez.vault import search_suggestion
+        asked = {'etambutol', 'arabinosiltransferasa', 'efecto'}
+        vocabulary = {'ethambutol', 'arabinofuranosyltransferase', 'growth'}
+        suggestion = search_suggestion(asked, vocabulary, 'absent')
+        self.assertEqual(suggestion['why'], 'absent')
+        self.assertEqual(len(suggestion['queries']), 2)
+        self.assertIn('arabinofuranosyltransferase', suggestion['queries'][1])
+        self.assertIn('no es evidencia', suggestion['note'].lower())
+
+    def test_a_covered_question_gets_no_suggestion(self):
+        from ez.vault import search_suggestion
+        self.assertIsNone(search_suggestion({'etambutol'}, {'ethambutol'}, 'covered'))
+
+    def test_one_spelling_only_leaves_one_query(self):
+        from ez.vault import search_suggestion
+        suggestion = search_suggestion({'ethambutol', 'growth'}, {'ethambutol', 'growth'}, 'thin')
+        self.assertEqual(len(suggestion['queries']), 1)
+        self.assertEqual(suggestion['terms_in_corpus_language'], {})
+
+    def test_the_shortest_match_wins_over_a_family_compound(self):
+        from ez.vault import kin_word
+        self.assertEqual(kin_word('proteoma', {'proteomics', 'proteome'}), 'proteome')
+        self.assertIsNone(kin_word('xyz', {'proteome'}))
