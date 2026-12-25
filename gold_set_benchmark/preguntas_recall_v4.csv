@@ -1,0 +1,15 @@
+id,mision,pregunta,veredicto_nuevo,lector1,lector2,lector3,fuente,pagina
+N01,M2,¿Qué enzima arma el andamiaje de arabinano con enlaces α(1→5) en las primeras etapas de la biosíntesis de la pared?,covered,covered,covered,,src-2350838f00145d3b21fb,5
+N02,M2,¿Con qué frecuencia aparece neuritis óptica en pacientes tratados con etambutol y cómo se maneja clínicamente?,absent,absent,absent,,,
+N03,M2,¿Qué modelos metabólicos a escala genómica sirven para predecir modificaciones que mejoren el rendimiento de aminoácidos como la lisina?,covered,covered,covered,,src-db8bda5e4f4d052f1326,1
+N04,M2,¿Cómo cambian los perfiles de acetilación y succinilación de proteínas cuando se induce la sobreproducción de glutamato?,covered,covered,covered,,src-29be8f6d7329655b96f3,1
+N05,M2,¿Existe una estructura del elongasoma completo resuelta por crio-microscopía electrónica?,thin,thin,thin,,src-0cef01ebfc5bdc9f205b,1
+N06,M2,¿Qué proteínas componen el secretoma de Corynebacterium glutamicum y cuántas de ellas tienen péptido señal?,covered,covered,covered,,src-a42e5ef80df21a112449,1
+N07,M2,"Si el etambutol bloquea el crecimiento apical de la pared, ¿por qué su efecto es bacteriostático y las células igual se dividen?",covered,covered,covered,,src-0cef01ebfc5bdc9f205b,1
+N08,M2,¿Cómo se regula la fijación de nitrógeno por la nitrogenasa en C. glutamicum?,absent,absent,absent,,,
+N09,M2,¿Cómo detecta C. glutamicum los defectos en su envoltura y qué papel cumple la respuesta de estrés σD?,covered,covered,covered,,src-62d0d434f6d3babbeb70,1
+N10,M2,¿Qué modificaciones postraduccionales se detectaron en C. glutamicum mediante proteómica top-down?,covered,covered,covered,,src-c302ba19a74872faef21,9
+N11,M2,¿Qué modelos de infección en ratón se usaron para evaluar estos inhibidores de la pared?,thin,thin,thin,,src-0cef01ebfc5bdc9f205b,17
+N12,M2,¿Cómo afecta la benzotiazinona a la integridad de la envoltura celular y en qué se diferencia del etambutol?,covered,thin,covered,covered,src-aa490ea20359fc6c7c2f,1
+N13,M2,¿Cómo se mide el recambio de proteínas usando marcaje con isótopos estables?,covered,covered,covered,,src-4633bd6d5cf5475e192d,1
+N14,M2,¿A qué se debe la discrepancia entre la resistencia a etambutol que se ve en el genotipo y la que se ve en el fenotipo?,covered,covered,covered,,src-100b241f72f7556cee32,1
