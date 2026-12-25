@@ -208,7 +208,16 @@ class TheInstallIsOneCommandTests(unittest.TestCase):
     def test_the_path_is_only_touched_when_it_is_asked_for(self):
         windows, _ = self.scripts()
         self.assertIn('[switch]$AddToPath', windows)
-        self.assertLess(windows.index('if ($AddToPath)'), windows.index("SetEnvironmentVariable('Path'"))
+        self.assertLess(windows.index('if ($AddToPath)'), windows.index("SetValue('Path'"))
+
+    def test_the_path_is_read_raw_so_that_writing_it_back_does_not_bake_it(self):
+        # [Environment]::GetEnvironmentVariable returns the PATH already expanded, so writing it back turns
+        # «%USERPROFILE%\...» into a fixed path and breaks the PATH of anyone who uses variables there.
+        windows, _ = self.scripts()
+        self.assertIn('DoNotExpandEnvironmentNames', windows)
+        self.assertNotIn("GetEnvironmentVariable('Path'", windows)
+        # And failing to write the PATH never leaves the install half done.
+        self.assertLess(windows.index("SetValue('Path'"), windows.index('No se pudo escribir el PATH'))
 
     def test_it_refuses_a_folder_that_holds_something_else(self):
         windows, unix = self.scripts()
