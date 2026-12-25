@@ -263,6 +263,25 @@ def as_spacing(text):
 PIECE_GAP, LEAST_PIECE, MOST_PIECES = 60, 12, 3
 
 
+SENTENCE_MARKS = '.,;:)('
+
+
+def beside_prose(quote, at, away):
+    """Is this side of a cut prose, and not a figure: a letter, or a mark of the sentence with no digit behind it.
+
+    A page number falls in the middle of a sentence, after a letter or a comma. «[1,2-14C]acetate» read as
+    «[1,2-C]acetate» falls beside a hyphen that joins two figures, which is why a sign of a number never counts
+    as prose and a point or a comma only counts when what it follows is not a digit.
+    """
+    character = quote[at]
+    if character.isalpha():
+        return True
+    if character not in SENTENCE_MARKS:
+        return False
+    beyond = at + away
+    return not (0 <= beyond < len(quote) and quote[beyond].isdigit())
+
+
 def cut_is_an_insert(quote, at, gap):
     """Is what sits in this cut something the page itself puts in, and not a word or a number the quote dropped?
 
@@ -275,10 +294,18 @@ def cut_is_an_insert(quote, at, gap):
 
     What is left is the page's own furniture with no letters in it: a page number dropped into the prose, a
     hyphen or a bracket the quote did not keep. A number stays out of it too, because «from 2» against a page
-    that says «from -2» also reads as two pieces, with the sign in the gap, so no gap may touch a digit.
+    that says «from -2» also reads as two pieces, with the sign in the gap, so no gap of signs may touch a digit.
+
+    A gap that holds digits is the page number itself, and that one is told apart by where it falls: a page
+    number lands in the middle of prose, between two letters. Measured on the same answers: «[1,2-14C]acetate»
+    on the page and «[1,2-C]acetate» in the quote passed as checked, because the cut fell between a sign and a
+    letter with the lost «14» in the gap (3 of 152 gaps, and one more out of a table). Asking for letters on
+    both sides closes that and keeps the page numbers.
     """
     if any(character.isalpha() for character in gap):
         return False
+    if any(character.isdigit() for character in gap):  # a page number sits in prose; a lost figure does not
+        return beside_prose(quote, at - 1, -1) and beside_prose(quote, at, 1)
     return not (quote[at - 1].isdigit() or quote[at].isdigit())
 
 

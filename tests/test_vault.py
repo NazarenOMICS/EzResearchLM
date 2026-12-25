@@ -122,6 +122,26 @@ class TheSameFamilyAndNotTheSameSuffixTests(unittest.TestCase):
         self.assertTrue(vault.kin('micobacterias', self.VOCABULARY))
 
 
+class AWordTheCorpusDoesNotHoldKeepsItFromSayingCoveredTests(unittest.TestCase):
+    """With the base full, «germinación de semillas» and «spike del SARS-CoV-2» both read as covered, because the
+    words that were present happened to be the longest ones (bank version 3, 2026-12-25)."""
+
+    def test_a_question_with_a_word_outside_the_corpus_is_at_most_thin(self):
+        vocabulary = {'anticuerpos', 'mutaciones', 'cultivo', 'temperatura', 'crecimiento'}
+        asked = ['anticuerpos', 'mutaciones', 'spike', 'sars', 'escapan']
+        fit, off = vault.corpus_fit(asked, vocabulary, 0.5, 0.17, [])
+        self.assertEqual((fit, off), ('thin', ['escapan', 'sars', 'spike']))
+        # With every word of the question in the corpus, the verdict is the one it always was.
+        held = ['anticuerpos', 'mutaciones', 'cultivo']
+        self.assertEqual(vault.corpus_fit(held, vocabulary, 1.0, 0.6, [])[0], 'covered')
+
+    def test_an_absent_verdict_is_not_softened_into_thin(self):
+        vocabulary = {'cultivo', 'temperatura'}
+        # The corpus holds the context and not the subject: that is `absent`, and it stays `absent`.
+        fit, off = vault.corpus_fit(['microbioma', 'intestinal', 'cultivo'], vocabulary, 0.2, 0.0, [])
+        self.assertEqual(fit, 'absent')
+
+
 class WhatToSearchWhenTheBaseDoesNotAnswerTests(unittest.TestCase):
     """Telling someone that their corpus does not answer leaves them where they started (2026-12-25)."""
 

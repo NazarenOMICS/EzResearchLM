@@ -150,12 +150,14 @@ nombra. `passages_checked` son los pasajes que se encontraron en la página que 
 con el formato nivelado (`format`: saltos de línea, palabras cortadas por un guion, comillas tipográficas y
 guiones largos), con los espacios ignorados (`spacing`, porque NotebookLM también pega palabras que la página
 separa: «resistance in Mtb.Association of»), partido en dos o tres tramos por algo que la página mete en el
-medio (`in_pieces`, con `pieces`: un encabezado, un número de página o una leyenda pegados adentro del pasaje,
-como «Chapter 3observation that…»), o empezando ahí y siguiendo en la página de al lado
+medio (`in_pieces`, con `pieces`: un número de página o un signo que la cita no conservó, caídos adentro del
+pasaje), o empezando ahí y siguiendo en la página de al lado
 (`spans_pages`, que dice en `continues_on` dónde termina). Un pasaje que está entero en la página siguiente no
 cuenta: ese es `another_page`. Los números, los signos, las mayúsculas y la puntuación **no** se nivelan: un
-`-2` que dice `2` no es el mismo pasaje. Por eso en `in_pieces` el corte solo puede caer entre dos letras y
-los huecos son cortos: así un número cambiado no puede pasar como un tramo con el signo en el medio. `passages_unchecked` son los que no están comprobados ahí, con su
+`-2` que dice `2` no es el mismo pasaje. Por eso en `in_pieces` los huecos son cortos y no pueden
+tener ninguna letra: una cita que dice «aumentó» donde la página dice «no aumentó» se leería como dos tramos con
+el «no» en el hueco. Un hueco con cifras solo pasa si cae en medio de la prosa, que es donde cae un número de
+página, y nunca al lado de un signo de número. `passages_unchecked` son los que no están comprobados ahí, con su
 nivel y su motivo: `another_page` dice en qué otra página del mismo PDF aparece, y `words_only` que en esa
 página están casi todas sus palabras pero no el pasaje tal cual, que es lo que pasa con columnas, tablas y
 leyendas de figura, donde NotebookLM lee en otro orden que la extracción local. Nada de eso los convierte en

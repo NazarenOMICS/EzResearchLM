@@ -404,6 +404,14 @@ class APassageCutByTheHeadOfItsPageTests(unittest.TestCase):
         found = local_pdf.locate(quote, pages, 1)
         self.assertEqual((found['level'], found['page'], found['pieces']), ('in_pieces', 1, 2))
 
+    def test_a_figure_the_quote_lost_is_not_a_page_number(self):
+        # Measured on the stored answers: «[1,2-14C]acetate» on the page and «[1,2-C]acetate» in the quote passed
+        # as checked, with the lost «14» in the gap. A page number lands in prose, between two letters.
+        self.assertIsNone(local_pdf.in_pieces('[1,2-C]acetate was added to the medium of this fixture',
+                                              '[1,2-14C]acetate was added to the medium of this fixture'))
+        self.assertIsNone(local_pdf.in_pieces('the reading of 1.55 111 units of the fixture',
+                                              'the reading of 1.55 −111 units of the fixture'))
+
     def test_a_word_the_quote_dropped_is_never_an_insert_of_the_page(self):
         # Measured on the stored answers of 2026-12-25: «did not increase» read as «did increase» passed as
         # checked, with «not» in the gap. A letter in the gap can reverse a finding, so no letter is allowed.

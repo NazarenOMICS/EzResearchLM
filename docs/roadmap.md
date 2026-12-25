@@ -2163,3 +2163,37 @@ largas de la pregunta, «anticuerpos» y «mutaciones», que la base ahora tiene
 «escapan» no lo frena. Esas tres son cortas, así que nunca entran en `distinctive`. Antes de tocar eso hace
 falta ver, pregunta por pregunta del banco, cuántas palabras quedan fuera del corpus y hasta dónde llega la
 búsqueda, porque cualquier regla más dura se paga con las 22 que sí están cubiertas.
+
+
+## 2026-12-25 — Que la base llena no haga decir «cubierto»
+
+Con la tabla pregunta por pregunta del banco v3 sobre la base llena (32 preguntas, con `coverage`,
+`pdf_coverage` y qué palabras quedan fuera del corpus) se puede decidir con datos y no de oído.
+
+Lo que se arregló: **una palabra que el corpus no tiene, ni siquiera en una forma cercana, impide decir
+«cubierto»**. Eso manda R32 (germinación de semillas) y R33 (spike del SARS-CoV-2) a `thin` y no toca ninguna
+de las 22 cubiertas del banco, porque ninguna de ellas tiene palabras fuera. Los errores graves, ausentes dadas
+por cubiertas, bajan de cinco a tres.
+
+Queda en `thin` y no en `absent` a propósito, aunque mandarlas a `absent` daría 0,812 de acierto en vez de
+0,750: **un `absent` falso le cuesta a la persona una búsqueda**, y el banco no puede medir ese costo, porque
+ninguna de sus cubiertas tiene palabras fuera del corpus. Con el número más alto no se compra información, se
+compra un riesgo que la medición no ve.
+
+Lo que NO se arregló, y se dice en vez de taparlo: R23, R24 y R28 ya fallaban con la base vacía y tienen cero
+palabras fuera del corpus. Con un umbral sobre una sola de estas señales, atrapar R24 se lleva puestas al menos
+6 de las 22 cubiertas, R28 al menos 4 y R23 al menos 3. O sea que no hay regla léxica que las salve, que es lo
+mismo que ya se había concluido en diciembre por otro camino. La salida no es un umbral: es que el veredicto
+salga de leer los pasajes, que es lo que el `must_do` ya obliga al anfitrión a hacer, y que el puntaje deje de
+afirmar «cubierto» antes de que alguien lea.
+
+## 2026-12-25 — El número que el pasaje perdió en el hueco
+
+Con el hueco sin letras quedaba un agujero chico, medido: la página dice «[1,2-14C]acetate», la cita dice
+«[1,2-C]acetate» y contaba como cotejada, porque el corte cae entre un signo y una letra con el «14» perdido en
+el hueco. Son 3 de 152 huecos, más uno de una tabla.
+
+Prohibir todas las cifras habría perdido los cortes por número de página, que son legítimos, así que lo que
+decide es **dónde** cae el corte: un número de página aterriza en medio de la prosa, después de una letra o de
+una coma que no viene de una cifra. Un guion que une dos números no es prosa. Con eso el cotejo queda en 48,0 %
+de las 6.388 citas de las 30 fuentes, contra 46,4 % sin tramos.

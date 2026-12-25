@@ -439,6 +439,15 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=T
         return 'absent', off
     if reach < COVERED_COVERAGE or (off and not pdf_coverage):
         return 'thin', off
+    # A word the corpus does not hold, not even as a near form, is the question's own subject often enough that
+    # «covered» cannot be said over it: with the base full, «germinación de semillas» and «spike del SARS-CoV-2»
+    # both read as covered because the words that were present were the longest ones, and `distinctive` only
+    # refuses when ALL of them are missing (bank version 3, 2026-12-25). Capping at `thin` and not at `absent` is
+    # deliberate: a false `absent` costs the person a search, and the bank cannot measure that cost, because not
+    # one of its 22 covered questions has a word outside the corpus. So this moves two wrong `covered` to `thin`
+    # and touches nothing else there.
+    if off:
+        return 'thin', off
     return 'covered', off
 
 
