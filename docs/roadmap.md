@@ -2254,3 +2254,18 @@ Lo que sí es de EZ y vuelve a aparecer: `recall --full` se pidió dos veces, 55
 archivo entero las dos veces y nada de eso entró en su respuesta. Es el mismo arrastre anotado el 19 de
 diciembre por otra puerta, y ahora se paga doble, porque lo que se lee agranda el contexto que después se
 reescribe.
+
+
+## 2026-12-25 — El PATH que el instalador no debe romper
+
+`install.ps1 -AddToPath` leía el PATH del usuario con `[Environment]::GetEnvironmentVariable`, que lo devuelve
+**ya expandido**, y lo escribía de vuelta entero. En una máquina cuyo PATH usa variables, eso convierte
+`%USERPROFILE%\...` en una ruta fija y rompe el PATH de la persona, que es un daño peor que no poder escribir
+«ez» a secas.
+
+Ahora se lee del registro con `DoNotExpandEnvironmentNames` y se escribe conservando su tipo, y todo el paso va
+en un `try` que nunca deja la instalación por la mitad: si no se puede escribir el PATH, EZ ya quedó instalado y
+el script dice con qué ruta llamarlo. Sin `-AddToPath` no se toca ninguna variable, como antes.
+
+Queda sin correr en Windows: el instalador de PowerShell nunca se ejecutó de punta a punta, y esto hay que
+probarlo en una carpeta nueva, no sobre la instalación de Naza.

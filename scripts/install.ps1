@@ -69,10 +69,26 @@ try {
 
     if ($AddToPath) {
         $scripts = Join-Path $Folder '.venv\Scripts'
-        $current = [Environment]::GetEnvironmentVariable('Path', 'User')
-        if (($current -split ';') -notcontains $scripts) {
-            [Environment]::SetEnvironmentVariable('Path', ($current.TrimEnd(';') + ';' + $scripts), 'User')
-            Write-Host 'Agregada al PATH del usuario. Abre una terminal nueva para que tome efecto.' -ForegroundColor Green
+        # El PATH del usuario se lee y se escribe CRUDO, sin expandir. [Environment]::GetEnvironmentVariable
+        # devuelve el valor ya expandido, así que escribirlo de vuelta convierte «%USERPROFILE%\...» en una ruta
+        # fija y rompe el PATH de quien use variables ahí. Por eso se lee del registro con
+        # DoNotExpandEnvironmentNames y se conserva su tipo.
+        $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+        try {
+            $raw = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+            $kind = if ($raw -match '%') { 'ExpandString' } else { $key.GetValueKind('Path') }
+            if (($raw -split ';') -notcontains $scripts) {
+                $key.SetValue('Path', ($raw.TrimEnd(';') + ';' + $scripts), $kind)
+                Write-Host 'Agregada al PATH del usuario. Abre una terminal nueva para que tome efecto.' -ForegroundColor Green
+            } else {
+                Write-Host 'Su carpeta ya estaba en el PATH del usuario.' -ForegroundColor Green
+            }
+        } catch {
+            # Tocar el PATH nunca puede dejar la instalación por la mitad: si falla, EZ ya está instalado.
+            Write-Host "No se pudo escribir el PATH del usuario: $_" -ForegroundColor Yellow
+            Write-Host "Llámalo con su ruta: & `"$ez`" setup --check" -ForegroundColor White
+        } finally {
+            if ($key) { $key.Close() }
         }
         Write-Host 'Desde una terminal nueva: ez setup --check' -ForegroundColor Green
     } else {
