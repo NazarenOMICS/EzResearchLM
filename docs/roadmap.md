@@ -2223,3 +2223,15 @@ El único error que la validación deja en este contenedor, `test_server_registe
 del proyecto: `pyproject.toml` ya pide `mcp>=1.2,<2`, y con esa versión las seis pruebas pasan, también en
 Windows. El error aparece cuando `mcp` se instala a mano sin ese tope y entra la 2.x, donde `FastMCP` pasó a
 llamarse `MCPServer`. Quien instale EZ con su extra no lo ve.
+
+
+## 2026-12-25 — Una corrida que mide el EZ equivocado tiene que decirlo sola
+
+La primera corrida del arnés del día midió el EZ **instalado**, no el clon que se estaba probando, y el resumen
+no lo dijo: 6,75 USD y 11 turnos midiendo código de nueve días antes. El operador hizo exactamente lo que
+`AGENTS.md` le manda hacer, leer `~/.ezresearch/install.json` y usar ese `ez`, así que no es un error suyo ni de
+EZ; es del arnés, que contaba el nombre del comando y tiraba la ruta.
+
+Ahora guarda el lanzador de cada llamada en `calls.lanzadores`, y las llamadas a un `ez` que está fuera de la
+carpeta bajo prueba van aparte en `calls.ez_ajeno`, con su turno y su comando. Una corrida que mide lo que no
+quería medir se delata en su propio resumen, que es lo único que evita gastar la medición dos veces.

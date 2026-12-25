@@ -86,6 +86,12 @@ OPERATOR_NOTE = ("En esta sesión no hay herramienta de preguntas: cuando tengas
 # PowerShell calls it as `& "C:\\...\\ez.exe" pdf`, and that is how the first measured run on Windows
 # counted six `ez pdf` calls as unknown ones (2026-12-19): the launcher's path and suffix are part of the token.
 EZ_CALL = re.compile(r'''(?:^|[\s"'(])(?:[^\s"']*[/\\])?ez(?:\.exe|\.cmd|\.bat)?["']?\s+([a-z][a-z-]*)''')
+# Which `ez` the operator actually ran, with its path. A measured run of 2026-12-25 was lost because the
+# operator read `~/.ezresearch/install.json`, as AGENTS.md tells it to, and ran the INSTALLED EZ instead of the
+# clone under test: 6,75 USD and 11 turns that measure code from nine days earlier. Nothing in the summary said
+# so, because the counter only kept the command's name. Now the launcher is kept, and a call to an `ez` outside
+# the folder under test is reported apart, so a run that measures the wrong code says it on its own.
+EZ_LAUNCHER = re.compile(r'''(?:^|[\s"'(])((?:[^\s"']*[/\\])?ez(?:\.exe|\.cmd|\.bat)?)["']?\s+[a-z]''')
 COMMAND_KEPT = 300  # characters of a shell command; enough for an `ez` command with its flags
 
 
@@ -166,10 +172,10 @@ def resolve_markers(runs_root, project, texts):
             'nota': 'local-… no se comprueba aquí: vive en el registro de propuestas del proyecto.'}
 
 
-def summarize(rows, reason):
+def summarize(rows, reason, under_test=None):
     summary = {'ended': reason, 'turns': len(rows), 'seconds': {}, 'cost_usd': {}, 'tokens': {},
                'ez_markers': 0, 'marcadores': {'por_forma': {}, 'malformados': []}, 'errors': [],
-               'calls': {'total': 0, 'por_comando_ez': {}, 'por_turno': []}}
+               'calls': {'total': 0, 'por_comando_ez': {}, 'por_turno': [], 'lanzadores': {}, 'ez_ajeno': []}}
     for row in rows:
         side = row['side']
         if side == 'operator':
@@ -181,6 +187,13 @@ def summarize(rows, reason):
                 name = ('ez ' + match.group(1)) if match else (call.get('tool') or 'desconocida')
                 commands[name] = commands.get(name, 0) + 1
                 summary['calls']['por_comando_ez'][name] = summary['calls']['por_comando_ez'].get(name, 0) + 1
+                launcher = EZ_LAUNCHER.search(call.get('command') or '')
+                if launcher:
+                    used = launcher.group(1)
+                    summary['calls']['lanzadores'][used] = summary['calls']['lanzadores'].get(used, 0) + 1
+                    if under_test and not str(Path(used)).lower().startswith(str(under_test).lower()):
+                        summary['calls']['ez_ajeno'].append({'turno': row['turn'], 'lanzador': used,
+                                                             'comando': name})
             summary['calls']['por_turno'].append({'turno': row['turn'], 'llamadas': len(calls),
                                                   'segundos': row.get('seconds'), 'cost_usd': row.get('cost_usd'),
                                                   'comandos': commands})
@@ -238,7 +251,7 @@ def simulate(args, turn=claude_turn):
                 break
             message = result['text']
             side = 'operator' if side == 'student' else 'student'
-    summary = summarize(rows, reason)
+    summary = summarize(rows, reason, under_test=Path(args.ez_dir).resolve())
     summary.update(question=args.question, sessions=sessions)
     if getattr(args, 'project', None):
         try:
