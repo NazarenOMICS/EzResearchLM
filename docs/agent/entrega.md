@@ -65,12 +65,16 @@ Sirve para una persona que ya tiene sus PDFs y pregunta a todos a la vez. No usa
 2. `ez find "<pregunta>" --project <proyecto> --terms "<formulación>" --terms "<otra>"`, con las
    formulaciones en el idioma de los artículos. Devuelve pasajes candidatos, no una respuesta. Si trae
    `already_answered`, esa pregunta ya se respondió en otra conversación; `asked_before` nombra las
-   parecidas, por si es la misma con otras palabras. `abstract_ends` dice qué halló cada artículo: si uno
-   contradice a otro, van los dos en la respuesta.
+   parecidas, por si es la misma con otras palabras. `abstract_ends` dice qué halló cada artículo y
+   `about_it` trae los que tratan el tema según su título y resumen, aunque no haya salido un pasaje suyo:
+   recórrelos todos y abre los que puedan responder. Si uno contradice a otro, van los dos en la respuesta.
 3. Lee los pasajes y registra **uno** de tres resultados con `ez answer "<la misma pregunta>"`:
    respondida (`--text "<afirmación> [1]. <otra> [2]."`, cada afirmación con el número de su frase, y un `--quote "[EZ:pdf-…-pN]: <frase exacta>"` por artículo, también los que
    no coinciden entre sí), respondida en parte (suma `--missing` y `--search`) o no está
    (`--not-found --missing "<qué falta>" --search "<búsqueda en inglés>"`).
+   La respuesta registrada trae `not_cited`, los cercanos al tema que no usaste: si alguno halló otra cosa,
+   regístrala de nuevo con su frase. `searched_without_outcome` nombra las preguntas que buscaste y dejaste
+   sin registrar.
 4. EZ rechaza la frase que no está en esa página, la que sale de la lista de referencias y el número que
    ninguna frase citada trae, y no acepta un «no está» sin dos formulaciones buscadas. **No comprueba que
    la frase responda la pregunta**: eso lo juzgas tú al leerla, y se lo dices a la persona.

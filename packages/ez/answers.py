@@ -32,7 +32,7 @@ STATUSES = {'answered': 'Respondida', 'partial': 'Respondida en parte', 'not_fou
 # Every source is a published work today. A protocol of the person's own will be another kind, and an answer must
 # never show one as if it were the other, so the kind travels with each quotation from the start.
 SOURCE_KINDS = {'article': 'Artículo', 'protocol': 'Protocolo propio'}
-PER_FORMULATION, PER_ARTICLE, CANDIDATES, CLAIMS = 5, 2, 10, 4
+PER_FORMULATION, PER_ARTICLE, CANDIDATES, CLAIMS, ABOUT_IT = 5, 2, 10, 4, 15
 MARKER = re.compile(r'\s*\[?(?:EZ:)?pdf-([0-9a-f]{12})-p(\d+)\]?\s*:\s*(.+)', re.S)
 REFERENCE = re.compile(r'\s*((?:\[\d+\]\s*)+)([.;,:]?)')
 STATEMENT_WORDS = 60
@@ -118,7 +118,7 @@ def asked_before(root, project, question):
 def find(root, project, question, formulations=()):
     """Candidate passages for a question, searched as asked and in each formulation given. Records what was searched."""
     from .themes import abstract_end
-    from .vault import bm25, page_cache, pdf_chunks, records, verified, words
+    from .vault import bm25, page_cache, pdf_chunks, pdf_marker, records, verified, words
     path = record_path(root, project, question)
     formulations = [' '.join(f.split()) for f in formulations or () if f and f.strip()]
     sources = library(root, project)
@@ -186,20 +186,39 @@ def find(root, project, question, formulations=()):
         name = about(source)['citation']
         if name not in own and (ending := abstract_end(page_cache(root, source))):
             own[name] = ending
+    # A passage is found by its words and an article by its subject: the study that contradicts the others may say it in
+    # words nobody searched for. First pages, title and abstract, are ranked apart and by all the formulations together
+    # (docs/evaluation/bibliografia-propia-2026-12-25.md: 59 of 117 articles on the question reached, 98 with these).
+    fronts = {source['source_id']: words((page_cache(root, source) or [''])[0][:4000]) for source in sources
+              if source['source_id'] not in {issue['source_id'] for issue in issues}}
+    reach = dict.fromkeys(fronts, 0)
+    for text in formulations or [question]:
+        for source_id, score in zip(fronts, bm25(set(words(text)), list(fronts.values()))):
+            reach[source_id] += score
+    about_it = []
+    for source_id in sorted((s for s in reach if reach[s] > 0), key=lambda s: -reach[s])[:ABOUT_IT]:
+        source, name = by_id[source_id], about(by_id[source_id])
+        ending = None if name['citation'] in own else abstract_end(page_cache(root, source), 500)
+        about_it.append({'marker': pdf_marker(source['content_sha256'], 1), 'citation': name['citation'], 'title': name['title'],
+                         **({'abstract_end': ending} if ending else {})})
     with lock(folder(root, project)):
         record = load(path) if path.exists() else {'project': project, 'question': question, 'searched': []}
+        if formulations or 'about_it' not in record:
+            record['about_it'] = [row['marker'][8:20] for row in about_it]
         record['searched'] = list(dict.fromkeys([*record['searched'], *formulations]))
         record['searched_at'] = now()
         save(path, record)
     previous = served(root, sources, record) if record.get('status') else None
     return {'kind': 'find', 'project': project, 'question': question, 'articles_searched': len(sources) - len(issues),
-            'formulations': record['searched'], 'candidates': chosen, 'abstract_ends': own, 'claims': claims,
+            'formulations': record['searched'], 'candidates': chosen, 'abstract_ends': own, 'about_it': about_it, 'claims': claims,
             **({'already_answered': previous} if previous else {}),
             **({'asked_before': alike} if (alike := asked_before(root, project, question)) else {}), **({'integrity_issues': issues} if issues else {}),
             'must_do': ('Lee los pasajes: que coincidan palabras no quiere decir que respondan. Distingue lo que el '
                         'artículo halló de lo que cuenta de otros trabajos, y no pases por respuesta un pasaje vecino '
                         '(otra población, otra medida, otro tema parecido). abstract_ends trae el final del resumen de cada '
-                        'uno, donde dice qué halló él mismo: si alguno halló lo contrario, va en la respuesta con su frase. '
+                        'uno, donde dice qué halló él mismo. about_it trae los artículos cuyo título y resumen tratan el tema, aunque '
+                        'ninguna página suya haya salido entre los pasajes: recórrelos todos. Si alguno halló lo contrario, va en '
+                        'la respuesta con su frase. '
                         'Para ver la página entera: ez pdf '
                         '--source <id> --pages N. No le contestes a la persona todavía: registra el resultado con ez '
                         'answer, que comprueba las frases.'),
@@ -257,8 +276,11 @@ def searches(texts):
 
 def statements(text, count):
     """[{text, quotes}] of «One thing [1]. Another [2][3].»; every statement with its quotation and none left over."""
-    if count == 1 and not REFERENCE.search(text):
+    if count == 1 and '[EZ:' not in text and not REFERENCE.search(text):
         text += ' [1]'
+    if '[EZ:' in text:
+        raise ContractError('En --text cada afirmación termina en [1], [2]… según el orden de los --quote; el marcador [EZ:…] va solo '
+                            'en --quote.')
     parts, start = [], 0
     for match in REFERENCE.finditer(text):
         written = text[start:match.start()].strip()
@@ -321,11 +343,16 @@ def answer(root, project, question, text=None, quotes=(), missing=None, search=(
             record.update(missing=missing, suggested=suggested)
         save(path, record)
     page, _ = write_page(root, project)
-    return dict(served(root, sources, record), kind='answer', project=project, page_link=page,
+    result, left = served(root, sources, record), unrecorded(root, project)
+    return dict(result, kind='answer', project=project, page_link=page, **({'searched_without_outcome': left} if left else {}),
                 must_do=('Dile a la persona la respuesta con cada artículo, su página y la frase exacta, y su marcador. '
                          if checked else 'Dile a la persona, sin rodeos, que no lo encontraste en sus artículos y qué falta. ')
                 + ('Ofrécele la búsqueda de suggested para conseguirlo. ' if missing else '')
                 + 'No agregues nada de memoria.'
+                + (' not_cited son artículos cercanos al tema que la respuesta no usa: si alguno halló algo distinto de lo que '
+                   'dice, regístrala de nuevo con su frase antes de entregarla.' if result.get('not_cited') else '')
+                + (' searched_without_outcome son preguntas buscadas sin resultado registrado: si la persona las hizo, regístralas.'
+                   if left else '')
                 + (' Antes, haz leer lo que escribiste contra sus frases: ez check --project ' + project + ' (sección «Preguntarle '
                    'a la bibliografía propia»).' if checked else ''),
                 next_action=(f'Si quiere sumar lo que falta: ez research "{question}" --project {project} --plan-only, y arma '
@@ -357,7 +384,24 @@ def served(root, sources, record):
                               f'{len(record["searched"])} formulaciones. No prueba que ningún artículo lo diga.')
     if record.get('missing'):
         value.update(missing=record['missing'], suggested=record['suggested'])
+    cited, named = {q['source']['content_sha256'][:12] for q in record.get('quotes', [])}, {s['content_sha256'][:12]: about(s) for s in sources}
+    near = [named[key] for key in record.get('about_it', []) if key in named and key not in cited]
+    if near and record['status'] != 'not_found':
+        value['not_cited'] = [{'citation': name['citation'], 'title': name['title']} for name in near]
     return value
+
+
+def unrecorded(root, project):
+    """Questions searched whose outcome nobody registered: an agent answering several can drop one without noticing."""
+    left = []
+    for path in sorted(folder(root, project).glob('*.json')):
+        try:
+            record = load(path)
+        except (ContractError, OSError, ValueError):
+            continue
+        if record.get('project') == project and record.get('question') and not record.get('status'):
+            left.append(record['question'])
+    return left
 
 
 def saved(root, project, sources):
@@ -555,6 +599,10 @@ def write_page(root, project):
             missing += f'<p class="where">Sumaste {since} artículo{"s" if since > 1 else ""} desde entonces: vuelve a preguntarlo.</p>'
         state = STATUSES.get(row['status'], 'Hay que volver a preguntarla')
         css = 'gap' if row['status'] == 'not_found' else 'broken' if row['status'] == 'broken' else 'ok'
+        if row.get('not_cited'):
+            missing += ('<details class="where"><summary>Otros artículos tuyos cercanos al tema, que esta respuesta no cita</summary><ul>'
+                        + ''.join(f'<li>{escape(near["citation"])}: {escape(near["title"] or "")}</li>' for near in row['not_cited'])
+                        + '</ul></details>')
         note = row.get('problem') or (row['must_tell'] if row['status'] == 'not_found' else '')
         (gaps if css != 'ok' else answered).append(
             f'<article class="{css}" data-row><p class="state">{state}</p><h3>{escape(row["question"])}</h3>'

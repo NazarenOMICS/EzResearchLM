@@ -70,6 +70,47 @@ class OwnBibliographyTests(unittest.TestCase):
         self.assertEqual((improved['added'], improved['articles_in_project']), (1, 3))
         self.assertNotIn('one.pdf', improved['without_record'])
 
+    def test_the_doi_is_found_at_the_foot_of_the_page_split_or_after_another(self):
+        from ez.acquisition import header_identity
+        from ez.adding import SUPPLEMENT, printed_dois
+        title = 'First imaginary study of counters'
+        record = dict(self.lookup('10.0000/mep-2374.10635'))
+        foot = title + '\n' + 'filler words here ' * 260 + '\nhttps://doi.org/10.0000/mep-\n2374.10635\n'
+        # «Distiller 10.1» in the document information is a version, not a DOI.
+        self.assertEqual(printed_dois(foot, {'Producer': 'Distiller 10.1.16'}), ['10.0000/mep-2374.10635'])
+        self.assertEqual(header_identity(foot, {'Producer': 'Distiller 10.1.16'}, record), 'verified')
+        # Another work's DOI in the header still stops it.
+        self.assertEqual(header_identity(title + ' 10.0000/other\n' + foot, {}, record), 'needs_review')
+        beside = 'Supplemental Material: https://doi.org/10.0000/extra\n' + title + '\ndoi: 10.0000/mep-2374.10635'
+        self.assertEqual(printed_dois(SUPPLEMENT.sub('', beside), {}), ['10.0000/mep-2374.10635'])
+
+    def test_an_article_on_the_subject_is_shown_even_if_no_passage_of_it_was(self):
+        for n in range(12):
+            make_pdf(self.folder / f'near{n}.pdf', article(f'Imaginary note number {n} on towns', 'Blue counter increase, blue counter units after two weeks. ' * 4))
+        make_pdf(self.folder / 'against.pdf', ['Blue counter increase after two weeks was not found\n' + 'Towns were visited by nobody. ' * 14 + '\nNothing changed in this imaginary trial.\n'
+                                              'Keywords: towns\nIntroduction\n' + 'filler words here ' * 40, 'Results\nNo change.'])
+        self.load()
+        found = answers.find(self.root, 'p', QUESTION, TERMS)
+        near = {row['citation']: row for row in found['about_it']}
+        self.assertIn('against', near)
+        self.assertIn('Nothing changed', near['against']['abstract_end'])
+        # What is near the subject and the answer leaves out is said to the agent and shown to the person.
+        given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 unidades.', [self.marker() + RESULT])
+        self.assertIn('against', [row['citation'] for row in given['not_cited']])
+        self.assertIn('not_cited', given['must_do'])
+        page = next(Path(self.root).parent.rglob('bibliografia.html')).read_text(encoding='utf-8')
+        self.assertIn('cercanos al tema, que esta respuesta no cita', page)
+
+    def test_a_question_searched_and_never_registered_is_named(self):
+        self.load()
+        answers.find(self.root, 'p', '¿Bajó el contador rojo?', ['red counter fell'])
+        given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 unidades.', [self.marker() + RESULT])
+        self.assertEqual(given['searched_without_outcome'], ['¿Bajó el contador rojo?'])
+
+    def test_a_marker_inside_the_text_is_explained(self):
+        self.load()
+        self.refuses('solo en --quote', 'Subió de 12 a 30 unidades [EZ:pdf-000000000000-p2].', [self.marker() + RESULT])
+
     def test_an_answer_needs_its_sentence_on_its_page_and_survives_a_new_conversation(self):
         self.load()
         marker = self.marker()

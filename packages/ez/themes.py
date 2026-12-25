@@ -39,11 +39,14 @@ def printed_keywords(pages):
     return found if len(found) > 1 else []
 
 
+INTRODUCTION = re.compile(r'\n\s*(?:\d+\.?\s+)?(?:introduction|introducci[oó]n|background)\s*\r?\n', re.I)
+
+
 def abstract_end(pages, limit=700):
     """The last lines of the abstract, where a work says what it found itself: what comes before its keywords."""
     text = '\n'.join(page or '' for page in pages[:2]).replace('\r', '')
-    match = KEYWORDS.search(text)
-    return ' '.join(text[:match.start()].split())[-limit:] if match and match.start() > 300 else None
+    match = KEYWORDS.search(text) or INTRODUCTION.search(text)
+    return ' '.join(text[:match.start()].split())[-limit:] if match and 300 < match.start() < 6000 else None
 
 
 def key(text):
@@ -61,7 +64,7 @@ def survey(pages_of):
             names.setdefault(name[0], []).append(name[1])
         bodies[source_id] = ' ' + key('\n'.join(body_pages(pages).values())) + ' '
         text = '\n'.join(page or '' for page in pages[:2])
-        front = re.split(r'\n\s*(?:\d+\.?\s+)?(?:introduction|introducci[oó]n|background)\s*\r?\n', text, maxsplit=1, flags=re.I)[0][:4500]
+        front = INTRODUCTION.split(text, maxsplit=1)[0][:4500]
         for label, pattern in DESIGNS:
             if re.search(pattern, front, re.I):
                 designs.setdefault(label, []).append(source_id)

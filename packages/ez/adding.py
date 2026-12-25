@@ -18,13 +18,15 @@ QUESTION = 'Artículos agregados desde una carpeta'
 DOI = re.compile(r'10\.\d{4,9}/[^\s<>\'"]+')
 
 
-def printed_doi(text, metadata):
-    """The first DOI the PDF declares, in its own information or at the top of its first page."""
-    for held in [*(str(value) for value in metadata.values()), re.sub(r'(10\.\d{4,9}/)\s*\n\s*', r'\1', text[:6000])]:
-        match = DOI.search(held)
-        if match:
-            return match[0].rstrip('.,;:)]}')
-    return None
+# «Supplemental Material: https://doi.org/…» above the article's own DOI is another work's.
+SUPPLEMENT = re.compile(r'(?:supplement\w*\s+(?:material|data|file)\w*|presentation\s+video)\s*:?\s*https?://(?:dx\.)?doi\.org/\S+', re.I)
+
+
+def printed_dois(text, metadata):
+    """The first DOIs the PDF declares, in its own information and on its first page: a template may put another before."""
+    from .acquisition import DOI_AT_LINE_END, FIRST_PAGE
+    held = '\n'.join([*(str(value) for value in metadata.values()), DOI_AT_LINE_END.sub(r'\1', text)[:FIRST_PAGE]])
+    return list(dict.fromkeys(match.rstrip('.,;:)]}') for match in DOI.findall(held)))[:3]
 
 
 def crossref(doi):
@@ -65,10 +67,11 @@ def describe(path, lookup):
         searchable = any((page or '').strip() for page in page_texts(path))
     except Exception:
         return {'file': path.name, 'problem': 'no se pudo extraer su texto'}
+    text = SUPPLEMENT.sub('', text)
     record = {'title': None, 'source_id': 'pdf-' + report['sha256'][:12], 'content_sha256': report['sha256']}
-    doi = printed_doi(text, metadata)
-    found = lookup(doi) if doi else None
-    if found and found['authors'] and header_identity(text, metadata, found) == 'verified':
+    found = next((held for doi in printed_dois(text, metadata) if (held := lookup(doi)) and held['authors']
+                  and header_identity(text, metadata, held) == 'verified'), None)
+    if found:
         record.update({k: v for k, v in found.items() if v}, identity_basis='title_and_doi_printed')
     else:
         # The PDF's own title only if the page prints it: many carry the name of a template or of another file.
