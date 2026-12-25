@@ -2349,3 +2349,30 @@ ninguna página entera, prohíbe hablar de la obra. `ez recall` devuelve `source
 ese número como el único que se le dice a la persona. Ninguna de las dos cosas es un cálculo nuevo: es poner el
 número donde está la orden, que es la diferencia entre una regla que se cumple y una que hay que deducir.
 
+
+## 2026-12-25 — La página equivocada la ponía EZ, no NotebookLM
+
+Las 52 citas de la tesis de Melo que caían en otra página, abiertas por fin, no eran ni un desfase de
+numeración impresa ni un error de la fuente: **la página la calcula EZ** y la calculaba mal. En las respuestas
+NotebookLM da el pasaje y su posición, nunca una página; `find_page` tomaba tres tramos de seis palabras (del
+comienzo, del medio y del final) y devolvía **la primera página que tuviera cualquiera de los tres**. En una
+tesis el epígrafe de una figura está también en la lista de figuras y el título de una sección en el sumario, y
+esas páginas van primero, así que la cita terminaba apuntando a las preliminares. No era de esa tesis sola:
+sobre las 6.365 citas de las 30 fuentes, **264 de 22 obras** apuntaban a otra página (Melo 59, Birch 53,
+Albaum 19, Mizuno 17, y 116 repartidas en otras 18). En los artículos cortos no hay lista de figuras y alcanza
+con que una frase del pasaje se repita antes.
+
+Ahora la página se elige por cuántos tramos del pasaje comparte, no por ser la primera que comparte uno: en la
+figura de la tesis, la lista comparte 13 tramos y la página de verdad 165. Con una salvedad, porque contar
+tramos a secas movía 8 citas que ya estaban bien: el pasaje que empieza en una página y sigue en la otra se cita
+por donde EMPIEZA, así que si el comienzo está en la página anterior y no en la ganadora, se devuelve la
+anterior. La condición es que la ganadora no tenga el comienzo, y no que la anterior tenga algo, para que una
+frase repetida antes (una entrada de tabla, una remisión) no se lleve la cita.
+
+Dos cosas que esto no arregla y conviene decir. Las respuestas ya guardadas conservan el número viejo, así que
+la corrección vale para lo que se extraiga de ahora en más; para lo ya guardado, lo que sirve es lo del cambio
+anterior, que `ez recall` busque el pasaje en su PDF y sirva `page_found` junto a la página citada. Y la
+numeración impresa de esa tesis difiere del archivo en uno en las 100 páginas del cuerpo: quien busque la hoja
+por el número impreso va a caer una página después, lo que no es el error de acá pero es la misma molestia para
+la persona.
+

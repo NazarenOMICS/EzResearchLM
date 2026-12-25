@@ -443,3 +443,40 @@ class SharedPdfTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ThePageIsTheOneThatSharesTheMostOfThePassageTests(unittest.TestCase):
+    """La página de una cita la elige EZ, no NotebookLM, y la elegía mal: bastaba un tramo de seis palabras
+    para ganar, así que en una tesis el epígrafe de una figura hacía apuntar a la lista de figuras. Medido
+    sobre las 6.365 citas de las 30 fuentes: 264 citas de 22 obras caían en otra página (2026-12-25)."""
+
+    def pages(self):
+        from ez.pages import page_text
+        index = 'Lista de figuras. Figura 15. Curva de crescimento de C. glutamicum em meio CGXII. 59'
+        real = ('Figura 15. Curva de crescimento de C. glutamicum em meio CGXII. As culturas foram acompanhadas '
+                'por doze horas e cada ponto representa a media de tres replicas biologicas independentes.')
+        return [page_text(t) for t in ('Capa e resumo da tese.', index, 'Outra coisa qualquer.', real)]
+
+    def test_the_list_of_figures_no_longer_wins_over_the_figure_itself(self):
+        from ez.pages import find_page
+        passage = ('Figura 15. Curva de crescimento de C. glutamicum em meio CGXII. As culturas foram '
+                   'acompanhadas por doze horas e cada ponto representa a media de tres replicas biologicas')
+        self.assertEqual(find_page(passage, self.pages()), 4)
+
+    def test_a_passage_that_starts_on_one_page_is_cited_by_the_page_it_starts_on(self):
+        # Contar tramos, sin esta salvedad, movía 8 citas que ya estaban bien a la página siguiente.
+        from ez.pages import find_page, page_text
+        first = 'O ensaio comecou com a inoculacao das culturas e seguiu por doze horas, com amostras'
+        second = ('com amostras a cada duas horas, e cada ponto representa a media de tres replicas biologicas '
+                  'independentes analisadas por espectrometria de massas em triplicata tecnica')
+        pages = [page_text(first), page_text(second)]
+        passage = first + ' ' + second
+        self.assertEqual(find_page(passage, pages), 1)
+
+    def test_a_sentence_repeated_on_the_page_before_does_not_steal_the_citation(self):
+        from ez.pages import find_page, page_text
+        real = ('O acesso Q79VG4 corresponde a uma proteina hipotetica conservada, identificada em todas as '
+                'condicoes testadas neste trabalho, com cobertura de sequencia acima de quarenta por cento.')
+        pages = [page_text('O acesso Q79VG4 corresponde a uma proteina hipotetica conservada, ver tabela 3.'),
+                 page_text(real)]
+        self.assertEqual(find_page(real, pages), 2)
