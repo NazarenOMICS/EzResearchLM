@@ -2334,3 +2334,18 @@ pide el permiso de la persona porque le deja una carpeta en su configuración; `
 un Windows limpio, porque la máquina donde se corrió ya tenía Git y Python. Aparte, el comando de `SETUP.md` baja
 el script de `main`, donde todavía no está: hasta que esta rama se fusione, ese comando no puede funcionar.
 
+
+## 2026-12-25 — Lo que el operador no puede decir tiene que estar dicho con los números adentro
+
+La corrida del arnés con el código del clon dejó tres afirmaciones que el operador no había comprobado: una
+ausencia sobre una obra de 83 páginas habiendo leído 3, un «releí cada página pedida» que era falso, y un conteo
+de artículos armado a partir de lo que `ez recall` le sirvió, que son los mejores y no todos. Las tres eran
+indecibles con lo que tenía, y los datos que lo muestran ya estaban en la respuesta: `coverage` traía las
+páginas leídas y el total, y la base sabe cuántas obras tiene. Lo que faltaba era que la obligación los dijera.
+
+Ahora el `must_do` de `ez pdf` dice cuántas páginas de esa obra se leyeron y de cuántas, con sus números, que
+no se diga ni se dé a entender que se leyó más, y que con páginas sin leer una ausencia es indecible; sin
+ninguna página entera, prohíbe hablar de la obra. `ez recall` devuelve `sources_in_project` y su `must_do` da
+ese número como el único que se le dice a la persona. Ninguna de las dos cosas es un cálculo nuevo: es poner el
+número donde está la orden, que es la diferencia entre una regla que se cumple y una que hay que deducir.
+

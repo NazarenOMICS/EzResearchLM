@@ -800,14 +800,18 @@ def recall_command(root, args):
     # same words in next_action, so the obligation not to assert absence now exists on every recall.
     pdf_route = ('léela con ez pdf "<pregunta>" --project ' + args.project + ' --source <id> y di solo «no encontrado '
                  'en lo consultado», con las páginas que devolvió')
+    # Cualquier número de obras sale de sources_in_project, nunca de contar lo servido (corrida del 2026-12-25).
+    how_many = (' Si hablas de cuántos artículos tiene la base, el número es ' + str(result['sources_in_project'])
+                + ' (sources_in_project); lo servido son los mejores, no todos.'
+                ) if 'sources_in_project' in result else ''
     must_do = ('No afirmes ausencia: esto es coincidencia de palabras, no una lectura del corpus. Di qué palabras no '
-               'aparecieron, y si tienes que hablar de una fuente, ' + pdf_route + '.')
+               'aparecieron, y si tienes que hablar de una fuente, ' + pdf_route + '.' + how_many)
     if result.get('corpus_fit') in ('covered', 'thin') and (result['hits'] or result['pdf_passages']):
         must_do = ('El veredicto es sobre el alcance del corpus, no sobre la respuesta: nombra el marcador de la '
                    'afirmación o del pasaje que responde literalmente la pregunta, o dile a la persona que su corpus '
                    'no la responde. No presentes el veredicto como respuesta. Tampoco digas que una fuente no dice '
                    'algo: esto son coincidencias léxicas, no la lectura de esa fuente. Para hablar de una fuente, '
-                   + pdf_route + '.')
+                   + pdf_route + '.' + how_many)
         hint = must_do + ' ' + hint
     if result.get('named_works_unresolved') and not result['named_works_absent']:
         # Added, not replacing the hint: «Smith 2019» alone must not hide what recall did find (2026-10-12).

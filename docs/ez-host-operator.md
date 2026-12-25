@@ -208,6 +208,11 @@ Nunca respondas con tu memoria como si fuera evidencia:
    si el artículo está en otro idioma pasa `--terms "<los términos en el idioma del artículo, separados
    por comas>"`; la respuesta repite `terms_supplied`. Está medido que ahí duplican las páginas que se
    encuentran, aunque no mejoren el veredicto de `ez recall`.
+   El `must_do` de esa lectura te dice cuántas páginas de esa obra leíste y de cuántas, con sus números:
+   cuando hables de la obra, decí esas páginas, no digas ni des a entender que leíste más, y no digas que
+   la obra no trae algo mientras queden páginas sin leer. El `must_do` de `ez recall` trae además cuántas
+   obras tiene la base (`sources_in_project`): ese es el número que se le dice a la persona, nunca el que
+   sale de contar lo servido, que son los mejores resultados y no todos.
    Si esa lectura o `ez recall` no alcanzan, corre `ez ask "<pregunta>" --project <proyecto>`. Ese
    comando consulta primero la base del propio proyecto: si el corpus cubre la pregunta responde en
    segundos con `kind: ask_local`, sin gastar un minuto de NotebookLM, y su `must_do` pide nombrar el

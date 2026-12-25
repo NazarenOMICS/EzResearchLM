@@ -195,7 +195,7 @@ def read(root, project, question, selector=None, pages=None, offset=0, max_chars
                          'whole_document_returned': len(complete) == total, 'absence_assessed': False},
             'must_do': 'Lee contexto y atribución antes de proponer una respuesta. Ranking léxico no prueba suficiencia. '
                        'Sin respuesta: di solo «no encontrado en lo consultado»; ni texto vacío ni falta de coincidencias '
-                       'prueban ausencia. No registres ausencias.',
+                       'prueban ausencia. No registres ausencias. ' + pages_read(complete, total),
             'next_action': 'Amplía con --pages y, si hay recorte, --offset next_offset sin saltar caracteres. '
                            'Si el artículo está en otro idioma que la pregunta, repite con --terms "<los términos en '
                            'el idioma del artículo, separados por comas>", que es lo que el orden de páginas compara. '
@@ -218,6 +218,25 @@ def load_claims(root, project):
         if event['kind'] == 'transaction':
             return event['payload']['state'].get('claims', {})
     return {}
+
+
+def pages_read(complete, total):
+    """La obligación de decir QUÉ páginas se leyeron, con el número entero a la vista.
+
+    En la corrida del arnés del 2026-12-25 el operador afirmó una ausencia sobre una obra de 83 páginas habiendo
+    leído 3, y en otro turno le dijo a la persona que había releído cada página pedida, que era falso. Las dos
+    cosas eran indecibles con lo que tenía, y el dato que lo muestra ya estaba en `coverage`: lo que faltaba era
+    que la obligación lo dijera con las páginas y el total adentro, para que no haya que calcularlo.
+    """
+    if not complete:
+        return 'No leíste ninguna página entera de esta obra: no digas nada sobre lo que dice o deja de decir.'
+    which = ', '.join(str(page) for page in complete)
+    if len(complete) == total:
+        return ('Leíste las ' + str(total) + ' páginas de esta obra. Cuando hables de ella, dilo así, con el '
+                'número, y cita la página de cada afirmación.')
+    return ('Leíste ' + str(len(complete)) + ' de las ' + str(total) + ' páginas de esta obra (' + which + '). '
+            'Cuando hables de ella, di qué páginas leíste; no digas ni des a entender que leíste más, y no digas '
+            'que la obra no trae algo, que con ' + str(total - len(complete)) + ' páginas sin leer es indecible.')
 
 
 def literal(quote, page):

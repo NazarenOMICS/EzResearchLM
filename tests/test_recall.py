@@ -678,3 +678,43 @@ class OnlyTheClaimsThatAreServedHaveTheirPdfsCheckedTests(unittest.TestCase):
             # The claim is reported, and the source of its PDF is reported too by the page reader.
             self.assertEqual([issue['claim_id'] for issue in after['integrity_issues'] if 'claim_id' in issue], ['c1'])
             self.assertTrue(all('pdf_integrity_error' in issue['problem'] for issue in after['integrity_issues']))
+
+
+class HowManyWorksComesFromEzAndNotFromCountingTests(unittest.TestCase):
+    """En la corrida del arnés del 2026-12-25 el operador contó los artículos a partir de lo que recall le
+    sirvió y le dio a la persona un número incompleto como si fuera el total."""
+
+    def test_recall_reports_how_many_works_the_base_holds(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez.vault import recall
+        sources = [{'source_id': 's%d' % n, 'content_sha256': ('%02d' % n) * 32, 'title': 'Growth %d' % n,
+                    'authors': ['Kim J'], 'year': 2020, 'pdf_path': 'x%d.pdf' % n} for n in range(1, 4)]
+        with tempfile.TemporaryDirectory() as temp, patch('ez.library.project_sources', return_value=sources), \
+                patch('ez.vault.page_cache', return_value=['Growth rate in the medium.']):
+            result = recall(Path(temp) / 'runs', 'p', '¿Qué dice sobre el crecimiento?')
+        self.assertEqual(result['sources_in_project'], 3)
+
+    def test_the_must_do_carries_that_number(self):
+        import json
+        import tempfile
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+        from ez import cli
+        result = {'corpus_fit': 'covered', 'hits': [{'marker': '[EZ:a/1]', 'citation': 'Kim 2020'}],
+                  'pdf_passages': [], 'sources_in_project': 30, 'claims_in_project': 177, 'missing_words': [],
+                  'off_corpus_words': [], 'named_works_unresolved': [], 'named_works_absent': [],
+                  'integrity_issues': [], 'evidence': 'needs_judgment', 'coverage': 0.6, 'pdf_coverage': 0.2,
+                  'focus': 0.5, 'low_lexical_overlap': False}
+        with tempfile.TemporaryDirectory() as temp, patch('ez.cli.recall_project', return_value=('p', 'q')), \
+                patch('ez.vault.recall', return_value=result):
+            out = StringIO()
+            with redirect_stdout(out):
+                cli.recall_command(Path(temp), Namespace(project='p', question=['q'], limit=8, json=True, full=True))
+        said = json.loads(out.getvalue())['must_do']
+        self.assertIn('30', said)
+        self.assertIn('lo servido son los mejores, no todos', said)

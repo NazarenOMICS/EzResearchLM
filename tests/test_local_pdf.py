@@ -507,3 +507,25 @@ class FindingThePdfCostsOneStatAndNotTwoTests(unittest.TestCase):
             self.assertIsNone(locate_pdf({'content_sha256': 'cd' * 32, 'pdf_path': temp}))
             pdf.write_bytes(b'%PDF-1.4 another file with the same name\n')
             self.assertIsNone(locate_pdf({'content_sha256': 'ef' * 32, 'pdf_path': str(pdf)}))
+
+
+class TheObligationNamesThePagesThatWereReadTests(unittest.TestCase):
+    """El operador afirmó una ausencia sobre una obra de 83 páginas habiendo leído 3, y en otro turno dijo que
+    había releído cada página pedida, que era falso (corrida del arnés, 2026-12-25). El dato ya estaba en
+    `coverage`: lo que faltaba era que la obligación lo dijera con las páginas y el total adentro."""
+
+    def test_reading_some_pages_says_which_and_how_many_are_left(self):
+        from ez.local_pdf import pages_read
+        said = pages_read([3, 4, 5], 83)
+        self.assertIn('3 de las 83', said)
+        self.assertIn('(3, 4, 5)', said)
+        self.assertIn('80 páginas sin leer', said)
+        self.assertIn('no digas ni des a entender que leíste más', said)
+
+    def test_reading_the_whole_work_says_so_with_its_number(self):
+        from ez.local_pdf import pages_read
+        self.assertIn('las 12 páginas', pages_read(list(range(1, 13)), 12))
+
+    def test_reading_no_whole_page_forbids_talking_about_the_work(self):
+        from ez.local_pdf import pages_read
+        self.assertIn('no digas nada sobre lo que dice o deja de decir', pages_read([], 83))

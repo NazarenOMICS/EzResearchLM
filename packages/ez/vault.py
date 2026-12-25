@@ -606,7 +606,10 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         # for a subject the corpus never mentions (2026-12-08).
         hits = hits[:ABSENT_HITS]
     suggestion = search_suggestion(asked, vocabulary, fit)
-    return {'claims_in_project': len(rows),
+    # Cuántas obras tiene la base lo dice EZ y no el recuento de lo servido: en la corrida del arnés del
+    # 2026-12-25 el operador contó los artículos a partir de las afirmaciones que le llegaron y le dio a la
+    # persona un número incompleto como si fuera el total (`hits` son los mejores, no todos).
+    return {'claims_in_project': len(rows), 'sources_in_project': len(sources),
             **({'suggested_search': suggestion} if suggestion else {}),
             'claims_from_extraction': sum(bool(r.get('from_extraction')) for r in rows),
             'hits': hits, 'coverage': coverage, 'evidence': evidence,
