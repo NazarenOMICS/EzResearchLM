@@ -54,10 +54,10 @@ def survey(runs_root, project, limit=20):
     from .presenter import short_citation
     from .context import history
     from .vault import EXTRACTION_PREFIX, records, words
-    runs = history(runs_root, project, limit=500)
+    issues = []
+    runs = history(runs_root, project, limit=500, issues=issues)
     if not runs:
         raise ContractError(f'El proyecto «{project}» todavía no tiene corridas. Empieza con ez research.')
-    issues = []
     rows = [dict(row, bag=set(words(' '.join([row['text'], row.get('context') or '']))))
             for row in records(runs_root, project, issues, runs)]
     sources = project_sources(runs_root, project, runs=runs)
@@ -71,7 +71,11 @@ def survey(runs_root, project, limit=20):
         shown.append({'source_id': source['source_id'], 'citation': short_citation(source),
                       'title': clip(source.get('title') or '')[0], 'claims': len(held),
                       'pages_with_evidence': sorted({page for row in held for page in pages_of(row)}),
-                      'extracted': bool(held)})
+                      'claims_from_extraction': sum(bool(row.get('from_extraction')) for row in held),
+                      # `extracted` used to be «this source left at least one claim», so a source that answered
+                      # one question of one research counted as extracted and the 30 of a real project all read
+                      # as done (2026-12-25). It now means what it says: an extraction went over this source.
+                      'extracted': any(row.get('from_extraction') for row in held)})
     shown.sort(key=lambda row: (row['claims'], row['source_id']))
     duplicates = [{'claims': [{'marker': rows[i]['marker'], 'citation': rows[i]['citation'],
                                'run_id': rows[i]['run_id'], 'text': clip(rows[i]['text'])[0],
@@ -86,12 +90,15 @@ def survey(runs_root, project, limit=20):
                                  'claims': [{'marker': same[i]['marker'], 'citation': same[i]['citation'],
                                              'text': clip(same[i]['text'])[0], 'truncated': clip(same[i]['text'])[1]}
                                             for i in group]})
-    without = [row['source_id'] for row in shown if not row['extracted']]
+    without = [row['source_id'] for row in shown if not row['claims']]
+    unextracted = [row['source_id'] for row in shown if not row['extracted']]
     return {'kind': 'knowledge', 'project': project,
             'totals': {'sources': len(sources), 'sources_without_claims': len(without), 'claims': len(rows),
+                       'claims_from_extraction': sum(bool(row.get('from_extraction')) for row in rows),
+                       'sources_not_extracted': len(unextracted),
                        'researches': len(runs), 'near_duplicate_groups': len(duplicates),
                        'groups_worth_checking': len(to_check)},
-            'sources': shown, 'sources_without_claims': without,
+            'sources': shown, 'sources_without_claims': without, 'sources_not_extracted': unextracted,
             'questions': [clip(row['question'])[0] for row in runs][:limit],
             'near_duplicates': duplicates, 'worth_checking': to_check[:limit],
             **({'integrity_issues': issues} if issues else {}),
@@ -100,7 +107,8 @@ def survey(runs_root, project, limit=20):
                         'Los grupos de worth_checking son candidatos a cotejar, no contradicciones comprobadas: EZ '
                         'compara palabras, no significados, y quien decide es la persona leyendo los pasajes.'),
             'next_action': ('Di qué cubre la base y qué no. Las fuentes con extracted: false están cargadas y sin '
-                            'conocimiento extraído: ahí es donde preguntar rinde. Amplía una fuente con '
+                            'extracción propia, aunque alguna haya dejado afirmaciones sueltas de otra pregunta '
+                            '(eso es claims_from_extraction contra claims): ahí es donde preguntar rinde. Amplía una fuente con '
                             f'ez pdf "<pregunta>" --project {project} --source <id>.')}
 
 
@@ -177,11 +185,53 @@ def extraction_plan(runs_root, project, selector=None, thin=None):
 # What NotebookLM writes when it claims a work lacks something. MISSING_PHRASES is what it says in an uncited
 # note; a claim says it in other words, and the pilot's sample had about 9 of 40 such claims where these phrases
 # caught 2 (2026-12-24). The list still only catches what it catches: it is a floor, not a filter.
-ABSENCE_PHRASES = ('no se analiza', 'no se analizan', 'no se estudia', 'no se estudian', 'no se indican',
-                   'no se indica', 'solo se indican', 'el texto disponible', 'no es posible', 'al contar únicamente',
-                   'no se detalla', 'no se detallan', 'no se reporta', 'no se reportan', 'no se especifica',
-                   'no se especifican', 'no se presenta', 'no se presentan', 'tampoco', 'no declara', 'no declaran',
-                   'sin correcciones', 'no hay correcciones')
+ABSENCE_PHRASES = ('solo se indican', 'el texto disponible', 'no es posible', 'al contar únicamente',
+                   'tampoco', 'sin correcciones', 'no hay correcciones', 'no forman parte', 'no forma parte',
+                   'ausente en el corpus', 'ausentes en el corpus', 'no está disponible', 'no se dispone')
+
+# The verbs of REPORTING, which is what an absence claim denies: «el artículo no reporta la desviación». The
+# fixed phrases above only had the «no se …» forms, so the plain ones («no reporta», «no presenta», «no detalla»,
+# «no incluye») went unmarked: of 6 absence claims in the sample of 2026-12-25, EZ marked 1. Over the 458 claims
+# of that extraction the wider rule marks 64 against 30, with about one of those over.
+#
+# The verbs of OBSERVING are deliberately left out — observar, detectar, encontrar, hallar, diferir — because
+# «no se observaron diferencias» is a RESULT of the work, which its page can hold and support, while «no reporta
+# la desviación» is about what the work does not say, and no page proves that.
+#
+# Read by hand over the 25 sources that were NOT used to write this rule, of the extraction of 2026-12-25: of 50
+# claims marked, 3 were over and 1 doubtful (a limit the work tells of itself, «no se incluyeron las
+# interacciones… porque»), and of 50 not marked, 9 carried a negation that this rule missed and 4 were doubtful.
+# The forms that escaped were «no evalúa», «ni compara», «no formula», «no enuncia», «no forman parte del
+# texto», «ausente en el corpus», «sin precisar», «sin incluir», «sin identificación»; they are here now. The
+# limit a work tells of itself is still marked: it is an absence all the same, and marking it only keeps it from
+# counting as checked, which is the safe side and the only one that can be defended without a rule nobody
+# measured. Read again over the 25 sources once the forms above were in (2026-12-25): it now marks about three
+# of every four absences, and about one in ten of what it marks is over. «identificar» had to come OUT of the
+# negated verbs, because «no identificado» is mostly an adjective of the data itself («péptidos no
+# identificados») and not the work failing to say something; «sin identificación» stays, below, which is the form
+# that does deny. The four that still escaped are in: «no explica», «no valida», «no realiza», «no aporta».
+ABSENCE_VERBS = ('analiz', 'estudi', 'indic', 'detall', 'report', 'especific', 'present', 'inclu', 'mencion',
+                 'describ', 'declar', 'document', 'cuantific', 'precis', 'aclar', 'defin', 'discut', 'inform',
+                 'consign', 'desglos', 'muestra', 'muestran', 'provee', 'proporcion', 'ofrec', 'brind',
+                 'evalú', 'evalu', 'compar', 'formul', 'enunci', 'explicit', 'detalla', 'explic', 'valid',
+                 'realiz', 'aport')
+ABSENCE_PATTERN = re.compile(r'\b(?:no|ni)\s+(?:se\s+|lo\s+|los\s+|las\s+|le\s+|les\s+|nos\s+)*(?:' +
+                             '|'.join(ABSENCE_VERBS) + r')', re.IGNORECASE)
+# «sin precisar la cepa», «sin incluir el control», «sin identificación de la fuente»: the same denial written
+# without a “no”, which the pattern above cannot see because it has no verb to deny.
+WITHOUT_PATTERN = re.compile(r'\bsin\s+(?:identific|' + '|'.join(ABSENCE_VERBS) + r')', re.IGNORECASE)
+
+
+def asserts_absence(text, extra=()):
+    """Does this claim say that the work does not bring something?
+
+    A page cannot prove that: of the 13 claims judged «respalda en parte» in the second pilot's sample, 9
+    asserted that the article lacks a value, a table or a population (2026-12-24), and in the sample of
+    2026-12-25 the only claim no reader supported was an absence that the cited page refuted.
+    """
+    lowered = (text or '').casefold()
+    return (any(phrase in lowered for phrase in tuple(extra) + ABSENCE_PHRASES)
+            or bool(ABSENCE_PATTERN.search(lowered)) or bool(WITHOUT_PATTERN.search(lowered)))
 
 
 def numbers(text):
@@ -251,8 +301,7 @@ def extract(runs_root, project, selector, limit=None):
         # A page cannot prove that a work does not say something: of the 13 claims judged «respalda en parte» in
         # the second pilot's sample, 9 asserted that the article lacks a value, a table or a population, and so
         # did one of the two that no reader supported (2026-12-24).
-        denied = any(phrase in (claim.get('text') or '').casefold()
-                     for phrase in MISSING_PHRASES + ABSENCE_PHRASES)
+        denied = asserts_absence(claim.get('text'), MISSING_PHRASES)
         if denied:
             denials.append({'claim_id': claim.get('id')})
         # The numbers of a claim are looked for in ALL of its passages and their pages, not one at a time: a claim
@@ -288,7 +337,7 @@ def extract(runs_root, project, selector, limit=None):
             found.append(dict(row, quote=quote, **local_pdf.locate(quote, pages, page)))
     for row in found:
         row = {key: value for key, value in row.items() if key != 'quote'}
-        if row['level'] in ('literal', 'format', 'spacing', 'spans_pages'):
+        if row['level'] in ('literal', 'format', 'spacing', 'in_pieces', 'spans_pages'):
             checked.append(row)
         else:
             why = {'another_page': 'El pasaje está en otra página del mismo PDF, no en la citada.',
@@ -301,11 +350,13 @@ def extract(runs_root, project, selector, limit=None):
             'semantic_assessment': False, 'claims_asserting_absence': denials,
             'claims_with_numbers_off_the_page': off_page,
             'levels': {level: sum(row.get('level') == level for row in found)
-                       for level in ('literal', 'format', 'spacing', 'spans_pages', 'another_page', 'words_only',
-                                     None)},
+                       for level in ('literal', 'format', 'spacing', 'in_pieces', 'spans_pages', 'another_page',
+                                     'words_only', None)},
             'must_do': ('Di lo que esta fuente aportó solo con sus marcadores y su cita. Un pasaje en '
                         'passages_checked se encontró en la página que cita: literal, con el formato nivelado, '
-                        'con los espacios ignorados o empezando ahí y siguiendo en la página de al lado '
+                        'con los espacios ignorados, partido en dos o tres tramos por algo que la página mete '
+                        'en el medio (un encabezado, un número de página) o empezando ahí y siguiendo en la '
+                        'página de al lado '
                         '(espacios, cortes de palabra y comillas; los números y los signos no se tocan). Uno en '
                         'passages_unchecked no está comprobado ahí, aunque diga en qué otra página aparecen sus '
                         'palabras: si lo usas, dilo así y lee esa página con ez pdf --source. Encontrar el pasaje '

@@ -14,8 +14,9 @@ from ez.state import atomic_json
 from local_pdf_fixture import fixture, QUOTE
 
 
-def claim(marker, text, source_id='s1', page=2, run_id='r1'):
+def claim(marker, text, source_id='s1', page=2, run_id='r1', from_extraction=True):
     return {'key': f'{run_id}/{marker}', 'run_id': run_id, 'claim_id': marker, 'marker': f'[EZ:{run_id}/{marker}]',
+            'from_extraction': from_extraction,
             'citation': '(Kim y Lee, 2020)', 'text': text, 'context': None, 'question': 'Una pregunta larga',
             'delivery': 'verified', 'date': '2026-12-01', 'path': 'x', 'verification': {},
             'passages': [{'text': 'pasaje', 'page': page, 'source': {'source_id': source_id}}]}
@@ -39,6 +40,7 @@ class KnowledgeSurveyTests(unittest.TestCase):
         value = self.survey([claim('c1', 'El fármaco baja la tasa de crecimiento.')],
                             [source('s1'), source('s2', 'Otro artículo'), source('s3')])
         self.assertEqual(value['totals'], {'sources': 3, 'sources_without_claims': 2, 'claims': 1, 'researches': 1,
+                                          'claims_from_extraction': 1, 'sources_not_extracted': 2,
                                           'near_duplicate_groups': 0, 'groups_worth_checking': 0})
         self.assertEqual(value['sources_without_claims'], ['s2', 's3'])
         self.assertEqual([row['source_id'] for row in value['sources']], ['s2', 's3', 's1'])
@@ -436,3 +438,76 @@ class MoreWaysOfSayingThatTheWorkLacksSomethingTests(unittest.TestCase):
             answer = self.extract(claims)
             self.assertEqual([row['claim_id'] for row in answer['claims_asserting_absence']], ['c1'], text)
             self.assertEqual(answer['passages_checked'], [], text)
+
+
+class WhatCountsAsExtractedTests(KnowledgeSurveyTests):
+    """`extracted` used to be «this source left at least one claim», so a source that answered one question of
+    one research counted as extracted and a real project's 30 sources all read as done (2026-12-25)."""
+
+    def test_a_claim_from_an_ordinary_research_does_not_make_a_source_extracted(self):
+        value = self.survey([claim('c1', 'Algo medido en una investigación.', from_extraction=False)],
+                            [source('s1'), source('s2')])
+        held = next(row for row in value['sources'] if row['source_id'] == 's1')
+        self.assertEqual((held['claims'], held['claims_from_extraction'], held['extracted']), (1, 0, False))
+        # It is not a source without knowledge either: it has a claim, it just has no extraction of its own.
+        self.assertEqual(value['sources_without_claims'], ['s2'])
+        self.assertEqual(value['sources_not_extracted'], ['s2', 's1'])
+
+    def test_a_claim_left_by_an_extraction_does(self):
+        value = self.survey([claim('c1', 'Algo medido por una extracción.')], [source('s1')])
+        self.assertTrue(value['sources'][0]['extracted'])
+        self.assertEqual(value['sources_not_extracted'], [])
+
+
+class SayingThatAWorkLacksSomethingTests(unittest.TestCase):
+    """A page cannot prove that a work does not bring something, so those claims never count as checked. The
+    fixed phrases only had the «no se …» forms, so of 6 absence claims in the sample of 2026-12-25 EZ marked 1."""
+
+    def test_the_plain_forms_are_marked_too(self):
+        from ez.knowledge import asserts_absence
+        for text in ('El artículo no reporta la desviación estándar.',
+                     'No presenta una tabla de medios de cultivo.',
+                     'El trabajo no detalla el número de réplicas.',
+                     'No incluye datos de crecimiento.',
+                     'No menciona la cepa usada.',
+                     'Tampoco se corrigieron los valores.'):
+            self.assertTrue(asserts_absence(text), text)
+
+    def test_the_forms_that_escaped_the_first_rule_are_marked(self):
+        from ez.knowledge import asserts_absence
+        # Read by hand over the 25 sources that were not used to write the rule (2026-12-25): these nine forms
+        # carried a denial and went unmarked.
+        for text in ('El trabajo no evalúa el efecto del pH.',
+                     'No formula una hipótesis ni compara los grupos tratados.',
+                     'No enuncia el criterio de exclusión.',
+                     'Las secuencias no forman parte del texto publicado.',
+                     'El dato está ausente en el corpus consultado.',
+                     'Reporta 12 cepas sin precisar su origen.',
+                     'Da la media de las réplicas sin incluir la desviación.',
+                     'Informa el valor sin identificación de la fuente.',
+                     'No explica el criterio de normalización.',
+                     'No valida el método con un estándar.',
+                     'No realiza el control negativo.',
+                     'No aporta el detalle de la curva.'):
+            self.assertTrue(asserts_absence(text), text)
+
+    def test_a_datum_called_unidentified_is_not_the_work_failing_to_say_something(self):
+        from ez.knowledge import asserts_absence
+        # About one in ten of what the rule marked was this: «no identificado» as an adjective of the data.
+        for text in ('Se detectaron 42 péptidos no identificados en la fracción.',
+                     'Los compuestos no identificados representan el 8 % del total.'):
+            self.assertFalse(asserts_absence(text), text)
+
+    def test_a_result_of_the_work_is_not_an_absence(self):
+        from ez.knowledge import asserts_absence
+        # «No se observaron diferencias» is something the work found and its page can hold; «no reporta» is not.
+        for text in ('No se observaron diferencias entre las cepas.',
+                     'No se detectó actividad enzimática en el mutante.',
+                     'No hay diferencias significativas entre los grupos.',
+                     'No obstante, el efecto persiste a las 24 h.',
+                     'El crecimiento bajó 30 % respecto del control.'):
+            self.assertFalse(asserts_absence(text), text)
+
+    def test_the_caller_can_add_its_own_phrases(self):
+        from ez.knowledge import asserts_absence
+        self.assertTrue(asserts_absence('Las fuentes consultadas no alcanzan.', ('fuentes consultadas no alcanzan',)))

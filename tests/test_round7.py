@@ -369,8 +369,9 @@ class EstimateTests(unittest.TestCase):
         contract = {'plan': {'notebook_questions': [{}] * 4}}
         fresh, reused = estimate(contract), estimate(contract, reused=True)
         self.assertEqual(fresh['notebooklm_questions'], 4)
-        # Downloads and upload count since the live run of 2026-10-12 (they took 12 of its 30 minutes of work).
-        self.assertEqual(fresh['minutes'], [11, 27])
+        # Downloads and upload count since the live run of 2026-10-12 (they took 12 of its 30 minutes of work),
+        # and since 2026-12-25 the four questions are two groups of two, not four waits.
+        self.assertEqual(fresh['minutes'], [9, 25])
         self.assertLess(reused['minutes'][1], fresh['minutes'][1])
         self.assertIn('alrededor de un minuto', fresh['text'])
 
@@ -442,3 +443,64 @@ class SharedPdfTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ThePageIsTheOneThatSharesTheMostOfThePassageTests(unittest.TestCase):
+    """La página de una cita la elige EZ, no NotebookLM, y la elegía mal: bastaba un tramo de seis palabras
+    para ganar, así que en una tesis el epígrafe de una figura hacía apuntar a la lista de figuras. Medido
+    sobre las 6.365 citas de las 30 fuentes: 264 citas de 22 obras caían en otra página (2026-12-25)."""
+
+    def pages(self):
+        from ez.pages import page_text
+        index = 'Lista de figuras. Figura 15. Curva de crescimento de C. glutamicum em meio CGXII. 59'
+        real = ('Figura 15. Curva de crescimento de C. glutamicum em meio CGXII. As culturas foram acompanhadas '
+                'por doze horas e cada ponto representa a media de tres replicas biologicas independentes.')
+        return [page_text(t) for t in ('Capa e resumo da tese.', index, 'Outra coisa qualquer.', real)]
+
+    def test_the_list_of_figures_no_longer_wins_over_the_figure_itself(self):
+        from ez.pages import find_page
+        passage = ('Figura 15. Curva de crescimento de C. glutamicum em meio CGXII. As culturas foram '
+                   'acompanhadas por doze horas e cada ponto representa a media de tres replicas biologicas')
+        self.assertEqual(find_page(passage, self.pages()), 4)
+
+    def test_a_passage_across_the_page_break_says_both_pages(self):
+        # Elegir UNA sola no sirve para los dos casos: por el comienzo, 184 citas quedaban en una página con
+        # menos del 10 % del pasaje; por el grueso, se perdía dónde empieza. Se dicen las dos.
+        from ez.pages import page_span, page_text
+        first = 'O ensaio comecou com a inoculacao das culturas e seguiu por doze horas, com amostras'
+        second = ('com amostras a cada duas horas, e cada ponto representa a media de tres replicas biologicas '
+                  'independentes analisadas por espectrometria de massas em triplicata tecnica')
+        pages = [page_text(first), page_text(second)]
+        self.assertEqual(page_span(first + ' ' + second, pages), (2, 1))
+
+    def test_a_passage_held_by_one_page_starts_where_it_is(self):
+        from ez.pages import page_span, page_text
+        real = ('O acesso Q79VG4 corresponde a uma proteina hipotetica conservada, identificada em todas as '
+                'condicoes testadas neste trabalho, com cobertura de sequencia acima de quarenta por cento.')
+        pages = [page_text('O acesso Q79VG4 corresponde a uma proteina hipotetica conservada, ver tabela 3.'),
+                 page_text(real)]
+        # Y la frase repetida en la página 1 no cuenta como el comienzo, porque el pasaje entero está en la 2.
+        self.assertEqual(page_span(real, pages), (2, 2))
+        from ez.pages import find_page
+        self.assertEqual(find_page(real, pages), 2)
+
+
+class WhereThePassageStartsIsTheNearestPageBeforeTests(unittest.TestCase):
+    """`starts[0]` repetía el problema del sumario en el otro extremo: de las 434 citas con `starts_on`,
+    35 apuntaban cinco o más páginas antes (la 9 en vez de la 138) y 4 apuntaban DESPUÉS de la citada."""
+
+    def test_the_nearest_page_before_wins_over_the_first_of_the_document(self):
+        from ez.pages import page_span, page_text
+        head = 'Gas chromatography of the alditol acetates prepared from the purified arabinan fraction'
+        tail = 'fraction was carried out on a capillary column under the conditions described above'
+        pages = [page_text('Contents. ' + head + '. 154'), page_text('Something else entirely.'),
+                 page_text(head), page_text(tail)]
+        self.assertEqual(page_span(head + ' ' + tail, pages), (4, 3))
+
+    def test_a_start_that_only_appears_after_the_cited_page_is_not_reported(self):
+        from ez.pages import page_span, page_text
+        head = 'For nonessential genes the deletion mutants were grown in minimal medium with glucose'
+        pages = [page_text(head + ' and harvested at mid exponential phase for proteomic analysis here'),
+                 page_text('Unrelated material of its own.'), page_text(head)]
+        page, starts = page_span(head + ' and harvested at mid exponential phase for proteomic analysis', pages)
+        self.assertEqual((page, starts), (1, 1))

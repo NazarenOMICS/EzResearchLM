@@ -208,12 +208,53 @@ def select_answer_claim(answer, claim_id):
                        '--full conserva además todos los metadatos globales; no amplía la selección de afirmaciones.')
 
 
+def answer_by_question(claims, report):
+    """Each subquestion with the markers that answer it, its state and what was withheld from it.
+
+    After a delivery the agent went back to the report 24 times, in 12 reads and 12 searches, for the answer to
+    each subquestion, for what the corpus does not cover and for which works got in: 14,3 M of context resent to
+    add 110 kB of text (2026-12-24). The join was the missing part, not the data: the claims carry `scope_ids`
+    and `coverage` carries the questions, and nobody had put the two together.
+    """
+    rows = []
+    for scope in report.get('coverage', []):
+        inside = [c for c in claims if scope.get('scope_id') in (c.get('scope_ids') or [])]
+        held = [w for w in report.get('withheld_claims', []) if scope.get('scope_id') in (w.get('scope_ids') or [])]
+        rows.append({k: scope[k] for k in ('scope_id', 'question', 'status') if k in scope}
+                    | {'markers': [c['marker'] for c in inside], 'claims': len(inside),
+                       **({'withheld': len(held)} if held else {})})
+    return rows
+
+
+def sources_answering(claims):
+    """Every work the delivery cites, with its citation and how many claims cite it: «¿entró tal artículo?»."""
+    from .presenter import short_citation
+    counted = {}
+    for claim in claims:
+        for source_id in {(ref.get('source') or {}).get('source_id') or ref.get('source_id')
+                          for ref in claim.get('references', [])}:
+            if not source_id:
+                continue
+            entry = counted.setdefault(source_id, {'source_id': source_id, 'claims': 0})
+            entry['claims'] += 1
+            if 'citation' not in entry:
+                citation = short_citation(next((ref.get('source') or {} for ref in claim.get('references', [])
+                                                if ((ref.get('source') or {}).get('source_id')
+                                                    or ref.get('source_id')) == source_id), {}))
+                if citation:
+                    entry['citation'] = citation
+    return sorted(counted.values(), key=lambda row: (-row['claims'], row['source_id']))
+
+
 def answer_view(report, direct_total=None, claim_id=None):
     """Pure presentation shared by checked status and offline snapshot size measurements."""
     from .presenter import claim_citation
     from .deliver import verification_summary
     shown = dict(report, claims=[dict(c, citation=claim_citation(c), marker=f'[EZ:{c["id"]}]')
                                  for c in report.get('claims', [])])
+    if shown['claims'] or report.get('coverage'):
+        shown['by_question'] = answer_by_question(shown['claims'], report)
+        shown['sources_answering'] = sources_answering(shown['claims'])
     summary = verification_summary(report, direct_total)
     if claim_id is not None or summary['withheld'] or summary['not_audited']:
         shown['verification'] = summary
@@ -337,12 +378,15 @@ def wait_command(root, args):
     total = len(contract.get('plan', {}).get('notebook_questions', []))
     answered = len([p for p in (folder / 'qa').glob('*.json') if p.name != 'manifest.json']) if (folder / 'qa').is_dir() else 0
     value = {'kind': 'wait', 'run': str(folder), 'running': busy, 'phase': state.get('phase'),
-             'signals': state.get('legacy_signals', []), 'answer_status': (state.get('answer') or {}).get('status')}
+             'signals': state.get('legacy_signals', []), 'answer_status': (state.get('answer') or {}).get('status'),
+             # The line for the person, who sees nothing while EZ works. Say it when it changes, not at every check.
+             **({'progress': state['progress']} if state.get('progress') else {})}
     if total:
         value['notebooklm_questions'] = f'{min(answered, total)} de {total}'
     if busy:
         value['next_action'] = ('EZ sigue trabajando. Vuelve a correr este mismo ez wait; no relances la corrida ni '
-                                'consultes procesos, y no le escribas a la persona en cada espera.')
+                                'consultes procesos, y no le escribas a la persona en cada espera. Si progress.say '
+                                'cambió desde lo último que le dijiste, dile esa línea tal cual, una sola vez.')
     elif stopped(folder, state):
         value.update(stopped=True, next_action=stopped_action(folder, state))
     else:
@@ -756,20 +800,31 @@ def recall_command(root, args):
     # same words in next_action, so the obligation not to assert absence now exists on every recall.
     pdf_route = ('léela con ez pdf "<pregunta>" --project ' + args.project + ' --source <id> y di solo «no encontrado '
                  'en lo consultado», con las páginas que devolvió')
+    # Cualquier número de obras sale de sources_in_project, nunca de contar lo servido (corrida del 2026-12-25).
+    how_many = (' Si hablas de cuántos artículos tiene la base, el número es ' + str(result['sources_in_project'])
+                + ' (sources_in_project); lo servido son los mejores, no todos.'
+                ) if 'sources_in_project' in result else ''
     must_do = ('No afirmes ausencia: esto es coincidencia de palabras, no una lectura del corpus. Di qué palabras no '
-               'aparecieron, y si tienes que hablar de una fuente, ' + pdf_route + '.')
+               'aparecieron, y si tienes que hablar de una fuente, ' + pdf_route + '.' + how_many)
     if result.get('corpus_fit') in ('covered', 'thin') and (result['hits'] or result['pdf_passages']):
         must_do = ('El veredicto es sobre el alcance del corpus, no sobre la respuesta: nombra el marcador de la '
                    'afirmación o del pasaje que responde literalmente la pregunta, o dile a la persona que su corpus '
                    'no la responde. No presentes el veredicto como respuesta. Tampoco digas que una fuente no dice '
                    'algo: esto son coincidencias léxicas, no la lectura de esa fuente. Para hablar de una fuente, '
-                   + pdf_route + '.')
+                   + pdf_route + '.' + how_many)
         hint = must_do + ' ' + hint
     if result.get('named_works_unresolved') and not result['named_works_absent']:
         # Added, not replacing the hint: «Smith 2019» alone must not hide what recall did find (2026-10-12).
         hint += (' No se pudo identificar de forma inequívoca: ' + ', '.join(result['named_works_unresolved']) + '. '
                  'Puede ser un autor, una sigla o un término técnico con año; no declares presencia ni ausencia sin '
                  'identificarlo.')
+    moved = [p for hit in result['hits'] for p in hit.get('passages', [])
+             if p.get('page_found') and p['page_found'] != p.get('page')]
+    if moved:
+        # Of 13 citations read by hand on the real articles, 5 were one page off (2026-12-25): the page a claim
+        # carries is the one the source gave, and a thesis would cite it as it stands.
+        hint += (' Hay ' + str(len(moved)) + ' pasaje(s) cuyo texto está en otra página que la citada: cita '
+                 'page_found, no page, y dilo así si la diferencia importa.')
     if result['pdf_passages']:
         hint += pdf_hint
     if result.get('low_lexical_overlap'):
@@ -781,8 +836,17 @@ def recall_command(root, args):
                  'pregunta. El veredicto no mejora por traducir la pregunta, así que no lo tomes como ausencia: '
                  'si hay una fuente que leer, léela con ez pdf --terms "<los términos de la pregunta en el idioma '
                  'del artículo, separados por comas>", que ahí sí ordena mejor las páginas.')
+    if result.get('suggested_search'):
+        # Telling the person that their corpus does not answer leaves them where they started; the next step is a
+        # search, and its words are not the ones they asked with (2026-12-25).
+        suggestion = result['suggested_search']
+        hint += (' Si el corpus no alcanza, dile a la persona qué buscaría EZ: ' + ' / '.join(suggestion['queries'])
+                 + '. Es una sugerencia, no evidencia; los artículos nuevos entran solo con ez research '
+                   '"<pregunta>" --project ' + args.project + ' --plan-only, y el plan se le muestra antes de gastar.')
     if result.get('integrity_issues'):
-        hint = 'Hay PDFs ausentes o cambiados: se omitió su evidencia. Revisa integrity_issues antes de usar el corpus. ' + hint
+        hint = ('Hay evidencia omitida por integridad (PDFs ausentes o cambiados, o una corrida cuyo journal no '
+                'verifica): lo omitido NO está en lo recuperado, así que no lo tomes como ausencia. Revisa '
+                'integrity_issues antes de usar el corpus. ') + hint
     emit(dict(result, kind='recall', project=args.project, **({'must_do': must_do} if must_do else {}),
               next_action=hint), args.json)
     return 0
@@ -1008,10 +1072,17 @@ def spawn_worker(root, argv):
 
 
 def in_background(root, argv, args):
-    """Run a long command in a worker; answer as the command would if it ends soon, else say it keeps running."""
+    """Run a long command in a worker; answer as the command would if it ends soon, else say it keeps running.
+
+    Answering «sigue corriendo» costs the caller a second call, and 20 of the 34 `ez continue` of a measured run
+    came back that way: 10,39 M of context resent for nothing (2026-12-24). With `--seconds` the call waits here
+    instead, so a stage costs one call. The worker is detached, so a caller whose own timeout is shorter loses
+    only its wait, never the stage.
+    """
     import time
     process, log = spawn_worker(root, argv)
-    deadline = time.monotonic() + FOREGROUND_SECONDS
+    wait_seconds = getattr(args, 'seconds', None)
+    deadline = time.monotonic() + (FOREGROUND_SECONDS if wait_seconds is None else max(wait_seconds, 0))
     while process.poll() is None and time.monotonic() < deadline:
         time.sleep(0.2)
     if process.poll() is not None:
@@ -1020,7 +1091,9 @@ def in_background(root, argv, args):
     target = f'--project {args.project}' if args.command == 'ask' else Path(args.run).name
     emit({'kind': 'background', 'command': args.command, 'running': True, 'pid': process.pid, 'log': str(log),
           'next_action': f'EZ sigue trabajando en un proceso propio, que no depende de esta terminal. Espera con ez wait {target} '
-                         '--seconds 570, o 290 si tu herramienta no espera más de 300 s, porque cada comprobación '
+                         '--seconds 570, o 290 si tu herramienta no espera más de 300 s, y en la próxima llamada a este mismo '
+                         'comando pásale --seconds con esa misma espera, para que la etapa te cueste una llamada y no dos, '
+                         'porque cada comprobación '
                          'reenvía tu contexto entero y es lo que más cuesta de una corrida; no cierres tu turno, no relances el '
                          'comando y no consultes NotebookLM por otra vía. Si tu herramienta lanza subagentes, delegá esta espera '
                          'a uno barato que solo repita ese ez wait y te devuelva su phase, signals y next_action tal cual, sin '
@@ -1051,6 +1124,12 @@ def main(argv=None):
     p.add_argument('--screening', type=Path, help='Decisiones del anfitrión sobre los candidatos de screening-request.json.')
     p.add_argument('--check', action='store_true', help='Validar la propuesta o la revisión sin modificar la corrida ni consultar servicios.')
     p.add_argument('--skip-missing', action='store_true', help='Seguir sin los PDFs que no se pudieron descargar.')
+    p.add_argument('--accept-chat-reset', action='store_true',
+                   help='La persona autoriza borrar la conversación del chat del notebook, que cada pregunta de '
+                        'EZ reinicia sin vuelta atrás. Las fuentes no se tocan.')
+    p.add_argument('--seconds', type=int, default=None, metavar='SEGUNDOS',
+                   help='Esperar hasta tantos segundos a que la etapa termine antes de responder, en vez de '
+                        'responder «sigue corriendo» y obligar a un ez wait (570 si tu herramienta lo permite).')
     p.add_argument('--verify', nargs='?', const='', metavar='IDS', help='Verificar afirmaciones de la entrega directa: '
                    'sin IDS, las 10 respaldadas por más fuentes, que es una selección parcial; o IDs de '
                    'afirmación o de pregunta del plan (qa2), separados por comas.')
@@ -1068,6 +1147,8 @@ def main(argv=None):
     p.add_argument('--uncertain', action='append', metavar='"IDS: RAZÓN"'); p.add_argument('--exclude-rest', metavar='RAZÓN')
     p.add_argument('--key', metavar='IDS', help='Incluidos centrales para responder, separados por comas.')
     p.add_argument('--check', action='store_true', help='Validar sin modificar la corrida.')
+    p.add_argument('--seconds', type=int, default=None, metavar='SEGUNDOS',
+                   help='Esperar hasta tantos segundos a que el cribado termine antes de responder.')
     p = sub.add_parser('status', help='Ver el avance y el siguiente paso.'); p.add_argument('run'); p.add_argument('--answer', action='store_true')
     p.add_argument('--claim', help='Con --answer, una afirmación entregable con todas sus referencias y verificación.')
     p = sub.add_parser('wait', help='Esperar a que la corrida se pause o termine (hasta --seconds).'); p.add_argument('run', nargs='?')
@@ -1076,6 +1157,8 @@ def main(argv=None):
     p = sub.add_parser('ask', help='Pregunta de seguimiento respondida solo con los PDFs ya verificados del proyecto.')
     p.add_argument('question'); p.add_argument('--project', default='general')
     p.add_argument('--notebook', action='store_true', help='Preguntar a NotebookLM sin consultar antes la base local.')
+    p.add_argument('--seconds', type=int, default=None, metavar='SEGUNDOS',
+                   help='Esperar hasta tantos segundos a que la respuesta llegue antes de responder.')
     p = sub.add_parser('pdf', help='Leer páginas de un único PDF existente del proyecto, sin NotebookLM.')
     p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--source')
     p.add_argument('--pages'); p.add_argument('--offset', type=int, default=0); p.add_argument('--max-chars', type=int, default=8000)
@@ -1353,6 +1436,13 @@ def main(argv=None):
                     flag, kind = 'missing_pdfs_acknowledged', 'continue_without_missing_pdfs'
                 store.append('decision', {'kind': kind, 'actor': 'user'})
                 state[flag] = True
+                store.update(state)
+            if args.command == 'continue' and getattr(args, 'accept_chat_reset', False):
+                # The person was asked because the notebook's chat held turns EZ did not write; the journal keeps
+                # who allowed deleting them.
+                store = Store(folder); state = store.state()
+                store.append('decision', {'kind': 'chat_reset_allowed', 'actor': 'user'})
+                state['chat_reset_allowed'] = True
                 store.update(state)
             if args.command == 'continue' and args.require_complete:
                 state = Store(folder).state()

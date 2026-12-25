@@ -55,6 +55,16 @@ offer to resume them.
 
 ## Waiting
 
+Each answer of `ez wait` carries `progress.say`, one line in plain words for the person: where the run is and,
+when there is a count, how far it got. Say it to them, word for word, each time it changes from what you last
+told them, and nothing when it has not changed. That line is the only thing they see while EZ works; `phase`,
+`signals` and `next_action` are for you.
+
+`ez continue`, `ez screen` and `ez ask` take `--seconds`: with it the command waits for its stage instead of
+answering «sigue corriendo» and costing you a second call, so give it the same wait your tool allows (570, or
+290 where your tool waits no more than 300 s). The work runs in a process of its own, so if your tool's own
+timeout is shorter you lose only the wait, never the stage.
+
 `ez continue`, `ez screen`, `ez ask` and `--verify` take minutes, and every check re-sends your
 whole context, which is the largest cost of a run: a 43-minute verification is nine checks at
 290 s and five at 570 s, so wait as long as your tool allows. They run in a process of their own

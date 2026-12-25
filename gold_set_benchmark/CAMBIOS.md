@@ -1,5 +1,16 @@
 # Cambios del gold set
 
+## Versión 4 (2026-12-25)
+
+Catorce preguntas nuevas para el proyecto de M2 (`preguntas_recall_v4.csv`). No reemplazan a la versión 3, que queda como está: se puntúan aparte.
+
+1. **Motivo.** El tope de `corpus_fit` cuando falta una palabra en el corpus se eligió mirando las 32 preguntas puntuables de la versión 3, así que esa versión no puede validarlo. Hacían falta preguntas que no participaran de esa decisión.
+2. **Quién las escribió.** Un proceso aislado, con acceso solo al texto de los 30 artículos y con estas condiciones: de diez a quince preguntas en castellano, como las haría un tesista; cada una con al menos una palabra que no aparezca en los artículos; algunas respondibles y otras no. No recibió la regla, el código, los resultados ni lo que se esperaba de cada una.
+3. **Quién fijó las respuestas.** Dos procesos aislados, cada uno por su lado y viendo solo las preguntas y los artículos, con las definiciones de la versión 3. Coincidieron en 13 de 14. En N12 (`thin` contra `covered`) decidió un tercero, también aislado. Los tres veredictos quedan en el CSV. Son lectores de IA: ninguna persona revisó estas respuestas.
+4. **Conteo.** covered 10, thin 2, absent 2, dudosa 0.
+5. **Descartado.** Hubo un juego anterior de quince preguntas que no se usó: a quien lo escribió le habían llegado mensajes del dueño del proyecto, y una pregunta repetía un ejemplo suyo.
+6. **Orden.** Este commit se hizo antes de correr EZ sobre estas preguntas.
+
 ## Versión 3 (2026-12-24)
 
 Re-etiquetado del banco de recall de M2 (`preguntas_recall_v3.csv`, con los términos de cada pregunta en el idioma del corpus en `terminos_recall_v3.csv` y el puntuador en `puntuar_recall_v3.py`).

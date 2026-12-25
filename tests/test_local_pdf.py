@@ -391,6 +391,103 @@ class LocateGradesWithoutLooseningTheGateTests(unittest.TestCase):
             self.assertIn(local_pdf.locate(changed, pages, 1)['level'], ('words_only', None), changed)
 
 
+class APassageCutByTheHeadOfItsPageTests(unittest.TestCase):
+    """Of the 1.380 citations that only matched by their words in the extraction of 2026-12-25, 829 held almost
+    the whole passage on the page they cite, broken by a running head or a page number glued into the text."""
+
+    def test_a_page_number_dropped_into_the_prose_still_counts_as_found_on_its_page(self):
+        pages = {1: 'Chapter 3The synthetic blue counter changed from -2 to +3 units in this fixture.'}
+        quote = 'The synthetic blue counter changed from -2 to +3 units in this fixture.'
+        # A head at the very start is already a substring once the format is levelled.
+        self.assertEqual(local_pdf.locate(quote, pages, 1)['level'], 'format')
+        pages = {1: 'The synthetic blue counter changed 14 from -2 to +3 units in this fixture.'}
+        found = local_pdf.locate(quote, pages, 1)
+        self.assertEqual((found['level'], found['page'], found['pieces']), ('in_pieces', 1, 2))
+
+    def test_a_figure_the_quote_lost_is_not_a_page_number(self):
+        # Measured on the stored answers: «[1,2-14C]acetate» on the page and «[1,2-C]acetate» in the quote passed
+        # as checked, with the lost «14» in the gap. A page number lands in prose, between two letters.
+        self.assertIsNone(local_pdf.in_pieces('[1,2-C]acetate was added to the medium of this fixture',
+                                              '[1,2-14C]acetate was added to the medium of this fixture'))
+        self.assertIsNone(local_pdf.in_pieces('the reading of 1.55 111 units of the fixture',
+                                              'the reading of 1.55 −111 units of the fixture'))
+
+    def test_a_row_of_a_table_is_not_a_page_number(self):
+        # Of the 23 gaps with digits that passed over the extraction of 2026-12-25, 22 were a plain whole number
+        # and one was a row of a table, «1.55 −111», skipped by a quote that glued two rows and lost both values.
+        page = 'starch, and sucrose metabolism 1.55 -111 cg0304 Putative membrane protein 1.36'
+        quote = 'starch, and sucrose metabolismcg0304 Putative membrane protein 1.36'
+        self.assertIsNone(local_pdf.in_pieces(quote, page))
+        # A page's own number, bare or in brackets, is still the page's own.
+        for number in ('156', '(2)'):
+            held = 'starch, and sucrose metabolism ' + number + ' cg0304 Putative membrane protein'
+            self.assertEqual(local_pdf.in_pieces('starch, and sucrose metabolismcg0304 Putative membrane protein',
+                                                 held), 2, number)
+
+    def test_a_word_the_quote_dropped_is_never_an_insert_of_the_page(self):
+        # Measured on the stored answers of 2026-12-25: «did not increase» read as «did increase» passed as
+        # checked, with «not» in the gap. A letter in the gap can reverse a finding, so no letter is allowed.
+        page = 'The synthetic blue counter did not increase in the treated plates of this fixture.'
+        self.assertIsNone(local_pdf.in_pieces('The synthetic blue counter did increase in the treated plates',
+                                              page))
+        self.assertIsNone(local_pdf.in_pieces('counter chan- Chapter 3 ged from', 'counter changed from'))
+
+    def test_three_fragments_stitched_from_across_the_page_are_not_a_passage(self):
+        page = ('The synthetic blue counter changed in this fixture. ' + 'Filler of the same page. ' * 6
+                + 'from -2 to +3 units of the green counter.')
+        quote = 'The synthetic blue counter changed from -2 to +3 units'
+        self.assertIsNone(local_pdf.in_pieces(quote, page))
+        self.assertIn(local_pdf.locate(quote, {1: page}, 1)['level'], ('words_only', None))
+
+    def test_a_digit_a_sign_or_a_scrap_is_not_levelled_by_the_pieces_either(self):
+        page = 'The synthetic blue counter changed 14 from -2 to +3 units in this fixture.'
+        for changed in ('The synthetic blue counter changed from 2 to +3 units in this fixture.',
+                        'The synthetic blue counter changed from -2 to +4 units in this fixture.',
+                        'the synthetic blue counter changed from -2 to +3 units in this fixture.'):
+            self.assertIsNone(local_pdf.in_pieces(changed, page), changed)
+        # A cut never sits beside a digit or a sign, which is what would let a changed number pass as an
+        # insert of the page: «from 2» against a page that says «from -2».
+        self.assertIsNone(local_pdf.in_pieces('counter changed from 2 to +3 units of the fixture',
+                                              'counter changed from -2 to +3 units of the fixture'))
+        # A piece of a handful of characters is a coincidence, not a piece of the passage.
+        self.assertIsNone(local_pdf.in_pieces('counter chan- ged from', 'counter chan' + 'x' * 30 + 'ged from'))
+
+
+class NothingStitchedFromOnePagePassesAsItsPassageTests(unittest.TestCase):
+    """`in_pieces` is the only rule that lets a passage be found with something between its parts, so it is the
+    only door that could let a sentence assembled from a page pass as a quote of it. Swept here over hundreds of
+    stitched quotes, because one example proves nothing about a rule meant to hold over thousands of citations."""
+
+    def page(self, seed):
+        import random
+        maker = random.Random(seed)
+        words = ['synthetic', 'counter', 'fixture', 'medium', 'replicate', 'culture', 'value', 'sample',
+                 'control', 'treated', 'growth', 'assay', 'buffer', 'strain', 'reading', 'plate']
+        return ' '.join(maker.choice(words) + maker.choice(['', '', '', ',', '.']) for _ in range(400))
+
+    def test_two_fragments_from_far_apart_never_pass_however_the_page_reads(self):
+        for seed in range(60):
+            page = self.page(seed)
+            words = page.split()
+            for start in (0, 40, 120):
+                head = ' '.join(words[start:start + 8])
+                tail = ' '.join(words[start + 60:start + 68])  # far beyond any head or page number
+                self.assertIsNone(local_pdf.in_pieces(head + ' ' + tail, page), (seed, start))
+
+    def test_what_the_page_itself_holds_whole_is_found_whatever_the_rule_allows(self):
+        for seed in range(60):
+            page = self.page(seed)
+            words = page.split()
+            whole = ' '.join(words[30:46])
+            self.assertEqual(local_pdf.in_pieces(whole, page), 1, seed)
+            # The same passage with a running head dropped in the middle is the case this rule is for.
+            cut = ' '.join(words[30:38]) + ' 14 ' + ' '.join(words[38:46])
+            self.assertEqual(local_pdf.in_pieces(whole, cut), 2, seed)
+            # A head that carries letters is refused, because a dropped word reads exactly the same way.
+            self.assertIsNone(local_pdf.in_pieces(whole, ' '.join(words[30:38]) + ' Chapter 3 '
+                                                  + ' '.join(words[38:46])), seed)
+
+
 class FindingThePdfCostsOneStatAndNotTwoTests(unittest.TestCase):
     """Reading the 707 claims of the real corpus made 1.777 identity checks over 30 files, about 0,48 ms each
     on Windows, and half of that was a stat that `digest` makes again. The check itself is not cached away."""
@@ -410,3 +507,46 @@ class FindingThePdfCostsOneStatAndNotTwoTests(unittest.TestCase):
             self.assertIsNone(locate_pdf({'content_sha256': 'cd' * 32, 'pdf_path': temp}))
             pdf.write_bytes(b'%PDF-1.4 another file with the same name\n')
             self.assertIsNone(locate_pdf({'content_sha256': 'ef' * 32, 'pdf_path': str(pdf)}))
+
+
+class TheObligationNamesThePagesThatWereReadTests(unittest.TestCase):
+    """El operador afirmó una ausencia sobre una obra de 83 páginas habiendo leído 3, y en otro turno dijo que
+    había releído cada página pedida, que era falso (corrida del arnés, 2026-12-25). El dato ya estaba en
+    `coverage`: lo que faltaba era que la obligación lo dijera con las páginas y el total adentro."""
+
+    def test_reading_some_pages_says_which_and_how_many_are_left(self):
+        from ez.local_pdf import pages_read
+        said = pages_read([3, 4, 5], 83)
+        self.assertIn('3 de las 83', said)
+        self.assertIn('(3, 4, 5)', said)
+        self.assertIn('80 páginas sin leer', said)
+        self.assertIn('no digas ni des a entender que leíste más', said)
+
+    def test_reading_the_whole_work_says_so_with_its_number(self):
+        from ez.local_pdf import pages_read
+        self.assertIn('las 12 páginas', pages_read(list(range(1, 13)), 12))
+
+    def test_reading_no_whole_page_forbids_talking_about_the_work(self):
+        from ez.local_pdf import pages_read
+        self.assertIn('no digas nada sobre lo que dice o deja de decir', pages_read([], 83))
+
+
+class APassageThatEndsOnThePageItCitesTests(unittest.TestCase):
+    """Desde que la página citada es la del grueso del pasaje, el que cruza el corte llega con la página de
+    llegada, no con la de salida: sin mirar atrás, 8 citas de Birch 2011 y Trötschel 2013 se quedaban sin
+    comprobar aunque su texto esté entero entre las dos páginas (2026-12-25)."""
+
+    PAGES = {1: 'Results. The culture was followed for twelve hours and each point is the mean of three',
+             2: 'biological replicates measured by mass spectrometry in this fixture, as described above.',
+             3: 'Discussion. Another sentence entirely of its own about the fixture.'}
+
+    def test_it_is_checked_and_says_where_it_starts(self):
+        quote = ('The culture was followed for twelve hours and each point is the mean of three biological '
+                 'replicates measured by mass spectrometry')
+        found = local_pdf.locate(quote, self.PAGES, 2)
+        self.assertEqual((found['level'], found['page'], found['continues_on']), ('spans_pages', 1, 2))
+
+    def test_a_passage_whole_on_the_page_before_is_not_a_crossing_one(self):
+        # Entero en la página de antes es `another_page`: decir que cruza sería inventar un corte.
+        found = local_pdf.locate('Results. The culture was followed for twelve hours', self.PAGES, 2)
+        self.assertEqual(found['level'], 'another_page')

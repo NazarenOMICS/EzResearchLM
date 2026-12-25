@@ -195,7 +195,7 @@ def read(root, project, question, selector=None, pages=None, offset=0, max_chars
                          'whole_document_returned': len(complete) == total, 'absence_assessed': False},
             'must_do': 'Lee contexto y atribución antes de proponer una respuesta. Ranking léxico no prueba suficiencia. '
                        'Sin respuesta: di solo «no encontrado en lo consultado»; ni texto vacío ni falta de coincidencias '
-                       'prueban ausencia. No registres ausencias.',
+                       'prueban ausencia. No registres ausencias. ' + pages_read(complete, total),
             'next_action': 'Amplía con --pages y, si hay recorte, --offset next_offset sin saltar caracteres. '
                            'Si el artículo está en otro idioma que la pregunta, repite con --terms "<los términos en '
                            'el idioma del artículo, separados por comas>", que es lo que el orden de páginas compara. '
@@ -218,6 +218,25 @@ def load_claims(root, project):
         if event['kind'] == 'transaction':
             return event['payload']['state'].get('claims', {})
     return {}
+
+
+def pages_read(complete, total):
+    """La obligación de decir QUÉ páginas se leyeron, con el número entero a la vista.
+
+    En la corrida del arnés del 2026-12-25 el operador afirmó una ausencia sobre una obra de 83 páginas habiendo
+    leído 3, y en otro turno le dijo a la persona que había releído cada página pedida, que era falso. Las dos
+    cosas eran indecibles con lo que tenía, y el dato que lo muestra ya estaba en `coverage`: lo que faltaba era
+    que la obligación lo dijera con las páginas y el total adentro, para que no haya que calcularlo.
+    """
+    if not complete:
+        return 'No leíste ninguna página entera de esta obra: no digas nada sobre lo que dice o deja de decir.'
+    which = ', '.join(str(page) for page in complete)
+    if len(complete) == total:
+        return ('Leíste las ' + str(total) + ' páginas de esta obra. Cuando hables de ella, dilo así, con el '
+                'número, y cita la página de cada afirmación.')
+    return ('Leíste ' + str(len(complete)) + ' de las ' + str(total) + ' páginas de esta obra (' + which + '). '
+            'Cuando hables de ella, di qué páginas leíste; no digas ni des a entender que leíste más, y no digas '
+            'que la obra no trae algo, que con ' + str(total - len(complete)) + ' páginas sin leer es indecible.')
 
 
 def literal(quote, page):
@@ -254,6 +273,115 @@ def as_spacing(text):
     return re.sub(r'\s+', '', as_format(text))
 
 
+# How far apart two pieces of the same quote may sit, and how short a piece may be. What splits a quote on its
+# own page is a running head, a page number or a figure label glued into the text («Chapter 3observation that…»),
+# which is tens of characters, not hundreds. Of the 1.380 citations that only matched by their words in the
+# extraction of 2026-12-25, 829 held almost the whole passage on the page they cite; once the pieces have to be
+# in order, close together and parted by nothing that carries a letter, 37 of them are found. The rest are in
+# another order on the page, or dropped a sign between figures («10-20» read as «1020»), and are rightly refused.
+PIECE_GAP, LEAST_PIECE, MOST_PIECES = 60, 12, 3
+
+
+SENTENCE_MARKS = '.,;:)('
+
+
+def is_a_number_of_the_page(gap):
+    """Is this gap a page's own number, and not a figure of its text?
+
+    Of the 23 gaps with digits that the pieces accepted over the extraction of 2026-12-25, 22 are a plain whole
+    number, sometimes in brackets: 66, 156, 160, 165, (2), (3). The odd one out was a row of a table, «1.55 −111»,
+    which a quote skipped when it glued two rows together and lost both values of that row. A point or a sign is
+    what tells a measurement from a page's number, so a gap with either is no longer the page's own.
+    """
+    return ''.join(gap.split()).strip('()[]').isdigit()
+
+
+def beside_prose(quote, at, away):
+    """Is this side of a cut prose, and not a figure: a letter, or a mark of the sentence with no digit behind it.
+
+    A page number falls in the middle of a sentence, after a letter or a comma. «[1,2-14C]acetate» read as
+    «[1,2-C]acetate» falls beside a hyphen that joins two figures, which is why a sign of a number never counts
+    as prose and a point or a comma only counts when what it follows is not a digit.
+    """
+    character = quote[at]
+    if character.isalpha():
+        return True
+    if character not in SENTENCE_MARKS:
+        return False
+    beyond = at + away
+    return not (0 <= beyond < len(quote) and quote[beyond].isdigit())
+
+
+def cut_is_an_insert(quote, at, gap):
+    """Is what sits in this cut something the page itself puts in, and not a word or a number the quote dropped?
+
+    A gap may hold NO LETTER, and that is the whole rule. What a cut skips is always text of the page, because
+    the quote is consumed whole, but «text of the page» covers two things that no position can tell apart: a
+    running head the page glues in, and a word of the page that the quote left out. Measured on the stored
+    answers of 2026-12-25: a page that says «did not increase» and a quote that says «did increase» read as two
+    pieces with «not» in the gap, so a letter in the gap can reverse a finding and still count as checked. That
+    costs 7 of the 76 real gaps, and it is not a price worth paying for them.
+
+    What is left is the page's own furniture with no letters in it: a page number dropped into the prose, a
+    hyphen or a bracket the quote did not keep. A number stays out of it too, because «from 2» against a page
+    that says «from -2» also reads as two pieces, with the sign in the gap, so no gap of signs may touch a digit.
+
+    A gap that holds digits is the page number itself, and that one is told apart by where it falls: a page
+    number lands in the middle of prose and is a whole number. Measured on the same answers: «[1,2-14C]acetate»
+    on the page and «[1,2-C]acetate» in the quote passed as checked, because the cut fell between a sign and a
+    letter with the lost «14» in the gap (3 of 152 gaps, and one more out of a table). Asking for letters on
+    both sides closes that and keeps the page numbers.
+    """
+    if any(character.isalpha() for character in gap):
+        return False
+    if any(character.isdigit() for character in gap):  # a page number sits in prose; a lost figure does not
+        return is_a_number_of_the_page(gap) and beside_prose(quote, at - 1, -1) and beside_prose(quote, at, 1)
+    return not (quote[at - 1].isdigit() or quote[at].isdigit())
+
+
+def in_pieces(quote, page, most=MOST_PIECES, gap=PIECE_GAP, least=LEAST_PIECE):
+    """How many ordered pieces of the page the quote takes, when something is glued into the middle of it.
+
+    Nothing is loosened: the pieces are compared with every space ignored, as `as_spacing` already allows, and a
+    digit, a sign, an accent and a point still have to match. What this adds is that the page may carry
+    something of its own INSIDE the passage, which is why each gap is bounded and a piece cannot be a scrap:
+    three distant fragments stitched into a sentence are not a passage, and must not pass as one.
+
+    The cut itself is bounded too, and that is what keeps a changed digit out: a quote that says «from 2» where
+    the page says «from -2» can always be read as two pieces with the sign left in the gap, and a quote that
+    drops a «not» reads the same way, so `cut_is_an_insert` allows in the gap only what has no letter in it and
+    touches no digit. Measured, that is 37 of the 1.380 citations that only matched by their words, which is why
+    this level answers a measurement and is not worth pushing further.
+    """
+    asked, held = as_spacing(quote), as_spacing(page)
+    if not asked or not held:
+        return None
+    at, cursor, pieces = 0, 0, 0
+    while at < len(asked):
+        pieces += 1
+        if pieces > most:
+            return None
+        low, high, found = 1, len(asked) - at, None
+        while low <= high:  # the longest prefix of what is left that the page still holds, after the last piece
+            middle = (low + high) // 2
+            position = held.find(asked[at:at + middle], cursor)
+            if position >= 0:
+                found, low = (position, middle), middle + 1
+            else:
+                high = middle - 1
+        if not found:
+            return None
+        position, length = found
+        if length < least and at + length < len(asked):
+            return None
+        if pieces > 1 and position - cursor > gap:
+            return None
+        if at and not cut_is_an_insert(asked, at, held[cursor:position]):
+            return None
+        at, cursor = at + length, position + length
+    return pieces
+
+
 def locate(quote, pages, cited_page, offset=0):
     """Where a quote sits, and how surely, without loosening what `literal` means.
 
@@ -261,6 +389,10 @@ def locate(quote, pages, cited_page, offset=0):
     This says something else, for the cross-check of an extraction: whether the quote is on the page it names,
     on another page of the same PDF, or only as the same words in another order. Every level but `literal` and
     `format` says that the passage was NOT checked where it was cited.
+
+    `in_pieces` is the page's own text cutting the passage in two or three: a running head, a page number or a
+    figure label glued in the middle. It counts as found on its page, with the same characters as every other
+    level, because what sits between the pieces belongs to the page and not to the quote.
     """
     page = pages.get(cited_page + offset) or ''
     if literal(quote, page):
@@ -271,6 +403,9 @@ def locate(quote, pages, cited_page, offset=0):
     tight = as_spacing(quote)
     if tight and as_spacing(page).find(tight) >= 0:
         return {'level': 'spacing', 'page': cited_page + offset}
+    taken = in_pieces(quote, page)
+    if taken and taken > 1:
+        return {'level': 'in_pieces', 'page': cited_page + offset, 'pieces': taken}
     # A passage that begins on the page it cites and runs into the next one is cited right: 29 of the pilot's
     # 340 unmatched citations were that. It only counts when the match starts before the page ends.
     following = pages.get(cited_page + offset + 1)
@@ -279,6 +414,18 @@ def locate(quote, pages, cited_page, offset=0):
         position = as_spacing(page + ' ' + following).find(tight)
         if 0 <= position < len(held):
             return {'level': 'spans_pages', 'page': cited_page + offset, 'continues_on': cited_page + offset + 1}
+    # Y el que EMPIEZA en la página de antes y termina en la citada: desde que la página citada es la del
+    # grueso del pasaje (`page_span`), ese caso es el de las citas que cruzan el corte, y sin mirar atrás se
+    # quedaban sin comprobar aunque su texto esté entero entre las dos páginas (8 citas de Birch 2011 y
+    # Trötschel 2013, 2026-12-25). Se informa con la página donde empieza, que es la que el pasaje cruza.
+    previous = pages.get(cited_page + offset - 1)
+    if tight and previous:
+        held = as_spacing(previous)
+        position = as_spacing(previous + ' ' + page).find(tight)
+        # Tiene que CRUZAR de verdad: si el pasaje entero está en la página de antes, eso es `another_page` y
+        # no un pasaje partido, así que se pide que empiece antes del final de esa página y termine después.
+        if 0 <= position < len(held) < position + len(tight):
+            return {'level': 'spans_pages', 'page': cited_page + offset - 1, 'continues_on': cited_page + offset}
     from .vault import words as tokens
     asked = set(tokens(quote))
     if not asked:

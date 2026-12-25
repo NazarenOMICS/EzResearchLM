@@ -115,6 +115,20 @@ class CallsAreRecordedTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(EZ_CALL.search(command), command)
 
+    def test_a_run_that_measured_the_installed_ez_says_so_by_itself(self):
+        # A measured run of 2026-12-25 was lost because the operator read ~/.ezresearch/install.json, as
+        # AGENTS.md tells it to, and ran the INSTALLED ez rather than the clone under test. The summary said
+        # nothing: it kept the command's name and threw the path away.
+        rows = [{'side': 'operator', 'turn': 1, 'text': '', 'calls': [
+            {'tool': 'Bash', 'command': '& "C:\\Users\\a\\ez-sim\\harness\\.venv\\Scripts\\ez.exe" recall "x" --json'},
+            {'tool': 'Bash', 'command': '& "C:\\Users\\a\\Documents\\EZresearchLM\\.venv\\Scripts\\ez.exe" pdf "y"'}]}]
+        summary = summarize(rows, 'student_finished', under_test=Path('C:\\Users\\a\\ez-sim\\harness'))
+        self.assertEqual(len(summary['calls']['ez_ajeno']), 1)
+        foreign = summary['calls']['ez_ajeno'][0]
+        self.assertEqual((foreign['turno'], foreign['comando']), (1, 'ez pdf'))
+        self.assertIn('EZresearchLM', foreign['lanzador'])
+        self.assertEqual(sum(summary['calls']['lanzadores'].values()), 2)
+
     def test_a_marker_that_names_nothing_is_counted_as_malformed(self):
         # One went out elided as «[EZ:pdf-...]» in the run of 2026-12-19 and was caught by eye, not by the harness.
         kinds, malformed = marker_kinds('Uno [EZ:r1/qa1-1], otro [EZ:pdf-abababababab-p3], una propuesta '

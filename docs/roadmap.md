@@ -100,7 +100,7 @@ Unpaywall configurado:
 1. Protocolos de verificación v3 y v4 (pasajes en la pregunta, lotes grandes): rompían la entrega en vivo. Los reemplaza v5.
 2. Plantilla compacta de revisión QA para el agente: la reemplazan el modo directo y `--verify`.
 3. Un notebook por corrida: lo reemplaza el notebook por proyecto.
-4. Consultas paralelas a NotebookLM: con `--new` en un mismo notebook tienen que ir en serie. Cada pregunta tarda alrededor de un minuto, igual que en la web.
+4. Consultas paralelas a NotebookLM: se suponía que con `--new` en un mismo notebook tenían que ir en serie. MEDIDO EN VIVO el 2026-12-24 y construido el 2026-12-25: van de a dos sin mezclarse; ver la entrada «Preguntar de a dos» al final.
 5. Parámetro `min_oa`: pertenece a los wrappers legacy y no afecta a `ez`. No se toca.
 6. Entrega progresiva en dos tandas: con notebook compartido y modo directo, la primera respuesta ya llega en minutos. Se reconsidera solo si la corrida desde cero tarda demasiado.
 
@@ -1808,3 +1808,612 @@ corrida de investigación de 59 a unos 10 MB y la de extracción de 7 a menos de
 consulta de 0,436 s a algo cerca de 0,08. Es una estimación, no una medición. Y **es un cambio del formato del
 journal, que es la cadena de integridad y además alcanza a las corridas que ya existen**, así que no se hace
 sin decisión de la persona: queda escrito acá con sus números, no construido.
+
+## 2026-12-24 — El journal guarda las entradas que cambian (rama aparte, sin migrar nada)
+
+Construido en una rama propia, fuera del PR 6, porque cambia cómo se graba la cadena de integridad y eso lo
+decide la persona: `sources.json` se graba como las entradas que cambiaron (`delta`, con la clave que nombra
+una entrada, el hash del valor sobre el que se apoya, el orden de los ids y las entradas cambiadas). Todo lo
+demás se graba entero, igual que antes.
+
+La verificación no cambia, porque lo que la cadena hashea es el cuerpo del evento: un byte cambiado sigue
+rompiendo el hash, un journal recortado lo sigue detectando el snapshot por su longitud, y un delta cuya base
+no coincide con lo que el journal reconstruyó levanta `ContractError`. Las corridas viejas, que solo traen
+`value`, se leen igual que siempre y no se migran: no se toca ni un byte de lo que ya existe.
+
+Falta medirlo sobre datos reales, que es lo que Naza necesita para decidir: el ahorro solo aparece en las
+corridas nuevas, así que hay que volver a extraer una fuente en una copia y comparar su journal contra los
+7,16 MB de la del piloto.
+
+## 2026-12-24 — Una corrida omitida por integridad se nombra, no se calla
+
+Medido en Naza-PC sobre una copia: con un byte cambiado en el journal de una corrida, `ez recall` dejaba de
+servir sus 77 afirmaciones (que es lo que tiene que pasar) pero `integrity_issues` quedaba vacío y el
+`next_action` decía que el corpus rozaba el tema, o sea que una omisión podía contarse como ausencia. Venía
+de antes de esta rama: `context.run_row` devolvía `None` tanto para la corrida de otro proyecto como para la
+que no verifica.
+
+Ahora `history` acepta una lista de problemas, `run_row` anota ahí por qué dejó una corrida afuera
+(`journal_unreadable` o `journal_out_of_step`, con la ruta de la corrida), y lo guarda junto a la fila
+cacheada para que una segunda lectura de la historia también lo reporte. `ez recall` y `ez knowledge` lo
+pasan a `integrity_issues`, y el aviso de recall ahora dice que lo omitido no está en lo recuperado y no se
+tome como ausencia. Una corrida que todavía se está planificando no tiene estado y no genera aviso.
+
+## 2026-12-24 — Análisis del recorrido del tesista (sin construir nada)
+
+`docs/evaluation/experiencia-del-tesista-2026-12-24.md`: las ocho etapas del camino de un usuario
+nuevo, con lo medido y lo que es juicio. Lo que frena primero no es ninguna pantalla: hace falta un
+agente anfitrión ya instalado, la instalación son cinco líneas con una trampa ya documentada, la
+sesión de NotebookLM vence dentro del día y hoy mismo frenó una medición, la persona no ve nada
+durante los cinco a diez minutos de espera, y el costo (56,68 USD una corrida completa, 4,65 por
+turno) no se nombra en ningún momento del recorrido aunque lo paga la cuenta del usuario. Hay además
+una inconsistencia real entre `SETUP.md` y `docs/ez-user-guide.md` sobre dónde quedan los proyectos.
+Seis propuestas en orden, la primera decir el costo junto a la estimación de tiempo que el plan ya
+muestra. Nada de esto toca el techo de confiabilidad, que manda sobre lo demás.
+
+## 2026-12-24 — Cada journal se verifica una vez por consulta
+
+Medido de punta a punta en Naza-PC, que corrige un número que habíamos dado en caliente: una consulta son 4,01 s
+con el formato viejo y 3,42 con el journal liviano, no 2,2, porque cada `ez recall` abre un proceso nuevo. De
+esos segundos, unos 0,4 se iban en verificar cada journal dos veces, una para listar las corridas y otra para
+leer la entrega. `Store.state()` ahora recuerda por proceso el estado que verificó, con la clave que ya usaba la
+caché del historial (tamaño y fecha del journal, más los del snapshot): el hash se vuelve a calcular en cuanto
+cualquiera de los dos cambia, así que un journal alterado, reemplazado o recortado se rechaza igual que antes.
+
+Desglose de los 3,42 s, para decidir sobre la meta de 2 s: piso fijo del proceso 0,69 s (arranque de Python,
+import de `ez.cli`, lanzador y salida), unos 43 ms por PDF (1,28 s con 30) y ~1,05 ms por afirmación. Trocear
+los PDF son 1,15 s y es el tramo más grande. Con las 30 fuentes extraídas la cuenta da ~5,6 s de espera real.
+O sea que la meta de <2 s no se sostiene sin un proceso que quede abierto y guarde en memoria lo troceado,
+comprobando los PDF igual que hoy; sin eso, conviene revisar la meta. Nada de eso está construido.
+
+## 2026-12-24 — Cuánto tarda cada llamada, anotado en el journal
+
+Naza cambió la prioridad: la velocidad de la consulta le alcanza, lo que le pesa es el tiempo y los tokens que
+se gastan trabajando con NotebookLM. Para medirlo sin estimar, cada `external_result` ahora anota `seconds`, el
+tiempo que tardó esa llamada, también en las que corren en paralelo. `scripts/profile_notebook.py` lee el
+journal de una corrida terminada y separa su reloj en tres: lo que se esperó a NotebookLM, lo que se fue en las
+otras llamadas externas y lo que queda fuera de las llamadas, que es EZ y los turnos del agente anfitrión. Un
+journal viejo no trae `seconds` y entonces el tiempo de una llamada se toma como el hueco desde el evento
+anterior, que incluye lo que EZ hizo en el medio: la respuesta lo dice por corrida (`measured`, `estimated` o
+`mixed`) en vez de hacer pasar una cosa por la otra.
+
+Los tokens no están ahí y no son de EZ: lo que paga la cuenta es el contexto que el agente anfitrión reenvía en
+cada llamada, y eso solo lo registra el arnés. El perfilador devuelve las llamadas por operación para poder leer
+los dos registros al lado.
+
+## 2026-12-24 — Lo que mostró la medición de NotebookLM, y dos arreglos que salieron de ella
+
+Medido sobre las 11 corridas y los registros del agente del 8 y el 13 de diciembre, sin correr el arnés (los
+tiempos de esos journals son estimados, porque todavía no guardaban cuánto tardó cada llamada). El tiempo se va
+en preguntar de a una: en las cinco investigaciones, 12.816 s de reloj, de los que 4.216 (33 %) son NotebookLM,
+1.952 (15 %) las otras llamadas y 6.648 (52 %) quedan fuera de las llamadas. En las seis extracciones, que no
+buscan ni descargan nada, NotebookLM es el 85 % de los 1.233 s. Por pregunta, una investigación espera 72 s de
+mediana y EZ agrega 3; una extracción, 32 y 1. Por artículo cargado, unos 10 s de subida y 13,5 con lo que hace
+EZ.
+
+Los tokens, en cambio, no se van ahí: mientras NotebookLM carga y contesta, el agente gasta el 6 % de los
+117,9 M releídos. Se van desde la entrega hasta cerrar la verificación (33,7 M en 64 llamadas, buena parte
+releyendo el informe), en los PDF abiertos enteros para confirmar identidad (unos 42,5 M, arreglado el 16 de
+diciembre y todavía sin medir el ahorro) y en las esperas (67 llamadas y 32,2 M, porque cada `ez wait` o
+`ez continue` recarga el contexto entero). Los grupos se superponen y no se suman.
+
+Dos arreglos inmediatos. El primero es un defecto de `69bc4cb` que encontró la prueba: la memoria de estados
+guardaba 32 y un proyecto con las 30 fuentes extraídas tiene 35 corridas, así que la más vieja se descartaba
+justo antes de necesitarse otra vez y se verificaban las 35 dos veces igual; ahora son 512, que es cota de
+memoria y no de corrección. El segundo: el journal anotaba «source» para subir, listar y leer el texto de una
+fuente, y había que deducir cuál era; ahora anota también `action`, las dos palabras de comando que no son
+banderas, sin identificadores ni rutas ni texto de la pregunta.
+
+## 2026-12-24 — Dos llamadas menos por etapa y una entrega que no manda al informe
+
+Las dos palancas que mostró la medición de tokens, construidas.
+
+`ez continue`, `ez screen` y `ez ask` aceptan `--seconds`: esperan a que su etapa termine en vez de responder
+«sigue corriendo» y obligar a un `ez wait`. En la corrida medida, 20 de los 34 `ez continue` volvieron así y
+costaron 10,39 M de contexto reenviado para nada. El trabajo sigue corriendo en un proceso propio, así que un
+anfitrión con un tiempo de espera más corto pierde la espera, nunca la etapa. Sin la bandera, la espera es la de
+antes.
+
+`ez status --answer --json` trae ahora `by_question` (cada subpregunta con su estado, los marcadores que la
+responden y cuántas quedaron retenidas en ella) y `sources_answering` (cada obra que la entrega cita, con su
+cita y cuántas afirmaciones la citan). Eso es lo que el agente iba a buscar al informe en 24 llamadas después de
+una sola entrega, 14,3 M de contexto para agregar 110 kB de texto: los datos ya estaban, faltaba el cruce entre
+las afirmaciones y la cobertura.
+
+## 2026-12-24 — EZ no borra una conversación del chat que no escribió
+
+Salió de la prueba del paralelo: `ask --new` borra la conversación abierta del notebook antes de preguntar y los
+turnos no se recuperan (notebooklm-py 0.8.0, leído en su código). En un notebook por proyecto ese chat también es
+de la persona, así que lo que haya escrito a mano se perdía en la siguiente pregunta de EZ, y en la extracción en
+vivo de hoy pasó antes de que nadie lo supiera.
+
+Ahora, antes de la primera pregunta de cada proceso, EZ lee los turnos con `notebooklm history`: los suyos los
+reconoce por la frase que agrega a cada pregunta y por la marca `EZ_VERDICT` de su prompt de verificación, y
+cualquier otro detiene la corrida con `notebook_chat_not_ours`, sin borrar nada. La persona decide, y
+`ez continue --accept-chat-reset` lo deja asentado en el journal. Cuesta una llamada de lectura por proceso.
+Queda pendiente, y es mejor salida, ver si se puede preguntar sin `--new`: la conversación se continuaría en vez
+de borrarse, pero entonces una respuesta podría depender de los turnos anteriores, que es justo lo que `--new`
+evitaba.
+
+## 2026-12-24 — Preguntar de a dos: cuánto ahorra de verdad, y una entrega que ya no se cae
+
+Medido en vivo sobre el corpus real, con las 30 fuentes: dos preguntas de investigación a la vez tardaron 61,5 s
+contra 120 de a una, y 68 s pasando las 30 fuentes con `--source` como hace EZ. No se vio mezcla entre las dos
+respuestas y todas las citas son de fuentes del notebook, en una sola pasada de cada modo. Pero el ahorro sobre
+la corrida entera es chico, porque cinco preguntas son tres tandas, cada par dura lo que la más lenta, y subir y
+leer fuentes no se acorta: la espera de las preguntas baja 22 % y el reloj total 6 % en una investigación, 30 % y
+8 % contando la verificación, y 38 % y 29 % en una extracción. El «un sexto» que se había dicho era optimista.
+Queda como palanca real de las extracciones, no de las investigaciones.
+
+Preguntar sin `--new` se puede y no borra nada, pero la respuesta ve los turnos anteriores: preguntándole qué se
+le había consultado antes, los enumeró aun estando acotada a una sola fuente. El programa de NotebookLM no deja
+abrir otra conversación sin borrar la actual, así que `--new` se queda, con el freno de 3ecdd35, que además se
+probó contra el chat real y se detuvo sin borrar el único turno ajeno.
+
+Defecto anterior a todo esto, encontrado en esas pruebas y arreglado: un `ez continue` sobre una corrida ya
+entregada, con NotebookLM fallando, dejaba la corrida como si no tuviera respuesta, porque toda pausa escribía
+`answer: unavailable`, mientras `answer.json` seguía intacto. Ahora una entrega hecha solo la deshace una falla
+de integridad, nunca un servicio que hoy no contestó.
+
+## 2026-12-25 — El plan dice lo que va a costar, no solo lo que va a tardar
+
+Primer punto del análisis del recorrido del tesista. La estimación ya mostraba las consultas y los minutos y
+pedía un sí, y no nombraba el dinero, mientras una corrida completa le facturó 56,68 USD a la cuenta del propio
+usuario. Ahora `estimate` trae `cost`: el rango en dólares, el de la verificación, quién paga (la cuenta de IA
+del anfitrión, no EZ, y NotebookLM no gasta tokens de ella) y en `basis` de dónde sale cada número, con lo
+medido separado de lo dividido: 3,02 USD en 16 llamadas sobre el corpus ya cargado, 56,68 en 182 llamadas para
+tres investigaciones desde cero, y el rango por investigación es esa corrida dividida entre tres. El `text` que
+el agente le lee a la persona lo nombra, y `docs/agent/corpus.md` le prohíbe omitirlo.
+
+## 2026-12-25 — Una instalación de un comando, y los comandos escritos como hay que tipearlos
+
+Segundo y tercer punto del recorrido del tesista. `scripts/install.ps1` y `scripts/install.sh` instalan con un
+solo comando: se paran dentro del clon (que es donde fallaba el instructivo de cinco líneas), instalan con
+`requirements.lock`, escriben el puntero y terminan diciendo el comando exacto con el que se llama a EZ en esa
+máquina; con `-AddToPath` agregan la carpeta al PATH del usuario, y sin eso no tocan ninguna variable. Se
+escribieron leyendo, no corriendo: acá no hay PowerShell ni un Windows limpio, así que sus pruebas leen los
+scripts y la primera corrida de verdad está pendiente.
+
+Y el problema de fondo, confirmado en la máquina real porque su dueño no pudo correr `ez`: la carpeta del
+entorno no queda en el PATH, así que una terminal nueva dice que `ez` no existe aunque la instalación esté
+perfecta y `install.json` apunte bien. `ez setup --check` ahora devuelve `ez_command`, la forma exacta de
+llamarlo acá (con `&` adelante en PowerShell), los pasos del onboarding vienen escritos con esa forma, y cuando
+no es `ez` a secas se agrega `ez_command_note` para que el agente no mande a la persona a un nombre que su
+terminal no conoce.
+
+## 2026-12-25 — Avance visible para la persona durante la espera
+
+Cuarto punto del recorrido del tesista, y el último de los tres que se podían hacer sin su máquina. Una
+investigación tarda entre cinco y diez minutos y la persona miraba una conversación quieta, porque `phase`,
+`signals` y `next_action` están escritos para el agente. Ahora el estado lleva `progress`, una línea en palabras
+llanas y con su conteo cuando lo hay: buscando en los índices, descargando los PDFs, cargando los artículos (uno
+por uno, «va 7 de 30»), preguntándole a NotebookLM («va 3 de 5, cada una tarda alrededor de un minuto») y
+comprobando las afirmaciones. No lleva comandos ni identificadores. `ez wait` la devuelve en cada respuesta y
+AGENTS.md manda decírsela a la persona tal cual, una sola vez por cambio, no en cada chequeo.
+
+## 2026-12-25 — Preguntar de a dos a NotebookLM
+
+Esperar a NotebookLM es un tercio del reloj de una investigación y el 85 % del de una extracción, y la espera es
+la misma con una pregunta en vuelo o con dos: medido en vivo el 2026-12-24 sobre el corpus de 30 fuentes, dos
+preguntas tardaron 61,5 s contra 120 de a una, sin mezcla entre las respuestas y con las citas apuntando a las
+fuentes del notebook. Eso es −22 % de la espera y −6 % del reloj en una investigación, y −38 % y −29 % en una
+extracción; con la verificación incluida, −30 % y −8 %.
+
+Construido: `Engine.notebook_many` manda varias preguntas juntas y lee cada resultado por separado, `qa()` arma
+tandas de `EZ_QUESTIONS_AT_ONCE` preguntas (2 por omisión, tope el número de procesos paralelos de EZ) y
+`prefetch_verification` pide de a dos los lotes de verificación que todavía no tienen respuesta, para que
+`verify` los encuentre guardados con el mismo recibo de siempre. Cada pregunta sigue abriendo su propia
+conversación con `--new`, así que ninguna depende del turno de otra, y nada se guarda sin pasar por el journal.
+La tanda se mantiene chica a propósito: borrar la conversación del notebook en paralelo es lo único que no está
+medido más allá de dos. Si la sesión vence en mitad de una tanda, el resto se pregunta de a una, que es donde la
+renovación del acceso ya funciona. Un lote que NotebookLM rechaza por tamaño queda para `verify`, que lo parte.
+
+También quedó al día la estimación del plan: cuenta tandas y no preguntas (cinco preguntas son tres tandas), y
+lo dice con esas palabras antes de pedir el sí. Con cuatro preguntas desde cero el rango pasó de 11-27 a 9-25
+minutos.
+
+## 2026-12-25 — Cargar los PDFs de a dos
+
+Una subida tarda alrededor de 10 s, así que un corpus de 30 artículos se iba cinco minutos solo en mandarlos de
+a uno (medido el 2026-12-24). `Engine.send_uploads` los manda en tandas de `EZ_UPLOADS_AT_ONCE` (2 por omisión,
+tope en los procesos paralelos de EZ) y asienta cada id a medida que contesta. La reconciliación no cambia: cada
+subida conserva su título determinista, el manifiesto marca la tanda entera como pendiente antes de que salga
+nada, y una que llegó mientras la tanda fallaba se encuentra por ese título en la corrida siguiente, sin
+mandarse dos veces, que es lo que comprueba la prueba nueva. Una subida no es una pregunta: no abre ni borra
+conversación, así que el único recurso compartido es la reconciliación del notebook. ESTO NO ESTÁ MEDIDO EN VIVO
+todavía, a diferencia de las preguntas de a dos; `EZ_UPLOADS_AT_ONCE=1` vuelve al camino anterior.
+
+## 2026-12-25 — Una base más grande que una consulta
+
+Hallazgo de otro hilo, comprobado en el código: una pregunta nueva sobre la base consolidada
+(`discovery_mode: reuse_only`) adopta todos los PDFs verificados del proyecto, y `upload` se detenía con
+`corpus_limit` cuando pasaban de `budgets.max_sources` (40 por omisión), pidiéndole a la persona que excluyera
+artículos a mano. O sea que un proyecto con 60 artículos no podía preguntarle nada nuevo a NotebookLM, que es
+justo lo contrario de una base que crece.
+
+`Engine.narrow_to_the_question` los ordena con la misma búsqueda léxica que responde en local, manda los que
+entran y deja el resto fuera de esa pregunta con la razón `beyond_notebook_capacity` y una frase que dice que el
+artículo sigue en la base. La elección queda en el journal como `library_narrowed` (cuántos tiene la base, a
+cuántos fue la pregunta y cuáles quedaron fuera) y `progress.say` se lo cuenta a la persona. Dos límites
+dichos en el código: el ranking no prueba que lo que quedó fuera no diga nada, y la consulta local no tiene este
+límite. Una investigación desde cero sigue pausando para que la persona cribe, que ahí sí es criterio suyo.
+
+## 2026-12-25 — Qué buscar cuando la base no responde
+
+Decirle a alguien que su corpus no responde lo deja donde estaba. El paso siguiente es una búsqueda, y sus
+palabras no son las que preguntó: 35 de las 37 preguntas del banco tenían palabras que el corpus nunca contiene,
+y casi todo era que la pregunta está en castellano y los artículos en inglés (2026-12-24). Con `absent` o `thin`,
+`ez recall` devuelve ahora `suggested_search`: las dos palabras que hacen la pregunta y, cuando el corpus del
+proyecto tiene su forma, la misma búsqueda escrita como la escriben los artículos (`kin_word` elige la más
+corta, así que el compuesto de una familia no desplaza al término llano). Es una propuesta de qué buscar, lo dice
+en su propia `note`, y no afirma que esos artículos existan; los artículos nuevos siguen entrando solo por
+`ez research`. Expandir la búsqueda con esos términos sigue descartado con datos: medido dos veces contra el
+banco v3 bajaba el acierto de 0,812 a 0,750.
+
+## 2026-12-25 — Tres arreglos que salieron de la extracción de cinco fuentes
+
+Medido en Naza-PC: cinco fuentes nuevas en 15 minutos, 458 afirmaciones y 970 citas, 554 comprobadas (57 %,
+contra 48 % del segundo piloto con estas mismas reglas), ninguna cita a otra fuente y 175 s por fuente contra
+214. Respaldo semántico sobre 30 al azar, dos lectores que coincidieron en 29: 18 respaldadas, 11 en parte y 1
+no. Sin las afirmaciones de ausencia, 18 de 24.
+
+1. **Decir que un trabajo no trae algo.** De las 6 afirmaciones de ausencia de la muestra EZ marcaba 1: las
+   frases fijas solo tenían las formas «no se …», así que «no reporta», «no presenta», «no detalla» y «no
+   incluye» pasaban. `asserts_absence` suma los verbos de REPORTAR en negativo, con o sin «se», y deja afuera a
+   propósito los de OBSERVAR (observar, detectar, encontrar, hallar, diferir), porque «no se observaron
+   diferencias» es un resultado del trabajo, que su página puede sostener, y «no reporta la desviación» no lo
+   es. Sobre las 458 marca 64 contra 30, con alrededor de una de más. Sigue siendo un piso, no un filtro, y hay
+   que probarlo contra otra muestra.
+2. **El perfilador sumaba llamadas simultáneas.** Con las preguntas de a dos, sumar duraciones contaba dos veces
+   los mismos segundos: una corrida de 835,8 s de reloj daba 1.110,3 s dentro de las llamadas y −274,5 fuera.
+   Cada `external_result` guarda ahora `started_at`, el perfilador une los intervalos en vez de sumarlos, deja la
+   suma vieja en `added_seconds` y lo ahorrado en `overlapped_seconds`, y el tiempo fuera de las llamadas no
+   puede quedar negativo. Control: 731,5 s de NotebookLM y 104,3 s fuera, que es lo contado a mano.
+3. **`extracted` no servía para saber qué falta.** Daba verdadero con una sola afirmación previa, así que las 30
+   fuentes de un proyecto real figuraban como extraídas. Ahora cuenta solo si la afirmación la dejó una
+   extracción (`from_extraction`), `ez knowledge` trae `claims_from_extraction` por fuente y
+   `sources_not_extracted` aparte de `sources_without_claims`, y el plan de extracción vuelve a encontrar lo que
+   falta.
+
+Lo que se puede afirmar hoy, y nada más: EZ muestra el pasaje y la página. No que cada afirmación esté
+respaldada, porque aun con todos sus pasajes comprobados 3 de 13 lo estaban solo en parte.
+
+## 2026-12-25 — La instalación, corrida de verdad por primera vez
+
+`scripts/install.sh` se había escrito leyendo, no corriendo. Corrida de punta a punta en una carpeta vacía de
+Linux: clona, crea el entorno DENTRO del clon, instala con `requirements.lock`, deja `.venv/bin/ez`, corre
+`ez setup --check` y `ez setup`, y termina diciendo la ruta exacta. Funciona, y `ez setup --check` del EZ
+instalado responde con su `introduction` y su `onboarding`.
+
+Lo que sí encontró: la instalación escupía media pantalla de advertencias de setuptools antes del mensaje final
+(«Package 'ez.schemas' is absent from the `packages` configuration» y `project.license` como tabla TOML), que
+alguien que instala EZ por primera vez no puede distinguir de un error. Las dos son de empaquetado y están
+arregladas: `ez.schemas` se nombra como paquete, los esquemas siguen viajando como datos y `license` pasa a la
+forma de cadena. La instalación ahora no imprime ninguna advertencia. En Windows (`install.ps1`) sigue sin
+correrse: eso necesita la máquina de Naza.
+
+
+
+## 2026-12-25 — El pasaje partido por el encabezado de su propia página
+
+De las 1.380 citas que la extracción de 24 fuentes solo pudo ubicar por sus palabras, 829 (60 %) tenían casi
+todo el pasaje en la página que citan y fallaban por una sola razón: NotebookLM pega el encabezado, el número
+de página o una leyenda adentro del pasaje («Chapter 3observation that…»). Eso no es un pasaje distinto, es la
+página metiendo texto suyo en el medio.
+
+Nivel nuevo `in_pieces`, con su cuenta de tramos, que cuenta como comprobado: el pasaje aparece en la página en
+tres tramos o menos, en orden, con huecos de hasta 60 caracteres y ningún tramo de menos de 12. `literal` no se
+tocó, que sigue siendo la puerta de las afirmaciones, y nada se aflojó: los espacios se ignoran como ya
+permitía `spacing`, y los números, los signos, los acentos y la puntuación tienen que coincidir igual.
+
+El agujero que había que tapar, encontrado por los tests antes de medir nada: un número cambiado siempre se
+puede leer como dos tramos con el signo en el hueco, así que «from 2» contra una página que dice «from -2»
+pasaba como comprobado. El corte, entonces, se juzga por lo que quedó en el hueco: si no tiene ninguna letra,
+no puede tocar un dígito del pasaje. Un encabezado o una leyenda traen letras; un número de página no trae
+ninguna pero cae en medio de la prosa, y un guion que el pasaje se comió es un solo signo entre dos letras, así
+que esos tres siguen pasando. Un barrido sobre cientos de pasajes armados pegando dos tramos lejanos de la
+misma página no deja pasar ninguno, y el mismo barrido confirma que el pasaje entero, con o sin encabezado
+metido en el medio, se sigue encontrando.
+
+## 2026-12-25 — Las formas de decir que un trabajo no trae algo
+
+El detector de ausencias se leyó a mano sobre las 25 fuentes que no se habían usado para escribir la regla: de
+50 afirmaciones marcadas, 3 estaban de más y 1 era dudosa; de 50 sin marcar, 9 traían una negación que la regla
+no veía y 4 eran dudosas. Las formas que se escapaban ya están: «no evalúa», «ni compara» (la regla solo miraba
+«no», nunca «ni»), «no formula», «no enuncia», «no forman parte del texto», «ausente en el corpus», y las que se
+escriben sin verbo negado, «sin precisar», «sin incluir», «sin identificación».
+
+Lo que NO se cambió, a propósito: el límite que el propio trabajo cuenta de sí mismo («no se incluyeron las
+interacciones… porque») se sigue marcando, porque es una ausencia igual y marcarla solo impide que cuente como
+comprobada. Dejar afuera esa forma pedía una regla que nadie midió.
+
+
+## 2026-12-25 — Lo que el cotejo en tramos rinde de verdad, y lo que dejaba pasar
+
+Medido sobre las respuestas guardadas, que es lo que había que hacer antes de festejarlo: de las 1.380 citas que
+solo se ubicaban por sus palabras, el nivel `in_pieces` recupera **37**, no las 829 que parecían. Las demás
+están en otro orden en la página, o perdieron un signo entre cifras («10-20» leído como «1020»), y rechazarlas
+es correcto. Las citas comprobadas pasan de 48,9 % a 49,8 % sobre las 30 fuentes: **menos de un punto**.
+
+Y antes de eso había que cerrar un agujero peor que el de los números: si la página dice «did **not** increase»
+y la cita dice «did increase», el pasaje se lee como dos tramos con el «not» en el hueco. O sea que una letra en
+el hueco puede **invertir un hallazgo** y contar como comprobado. Lo que un corte saltea siempre es texto de la
+página, pero «texto de la página» tapa dos cosas que ninguna posición distingue: un encabezado que la página
+mete, y una palabra de la página que la cita se comió.
+
+Por eso el hueco no puede tener **ninguna letra**, y tampoco puede tocar un dígito. Lo que queda es la
+mueblería de la página: un número de página caído en medio de la prosa, un guion o un paréntesis que la cita no
+conservó. Cuesta 7 de los 76 huecos reales, y es un precio que vale la pena.
+
+## 2026-12-25 — La base llena hace que EZ diga «cubierto» de más
+
+El banco v3 re-puntuado con las 3.079 afirmaciones de las 30 fuentes extraídas: el acierto **baja de 0,812 a
+0,750**, y las preguntas que EZ da por cubiertas sin estarlo pasan de tres a cinco. Es el costo de llenar la
+base: cuantas más afirmaciones hay, más vocabulario, y menos veces EZ dice «esto no está». Para la promesa de
+avisar cuando los papers de la persona no lo dicen, esto manda sobre el cotejo.
+
+De las dos nuevas, una está arreglada: **R32**, sobre germinación de semillas, daba cubierta porque
+«germinación» se emparejaba con «eliminación». `kin` une dos palabras que comparten ocho caracteres del final,
+y la derivación del castellano le da a las dos el mismo «minación». El nombre de una familia es más largo que
+un sufijo («siltransferasas» son 15 caracteres), así que la cola pasa a pedir 12: sigue uniendo
+«arabinosiltransferasas» con «arabinofuranosiltransferasas» y deja de unir cualquier cosa terminada igual.
+
+**R33** queda abierta a propósito, sin inventarle una regla: el veredicto se apoya en las dos palabras más
+largas de la pregunta, «anticuerpos» y «mutaciones», que la base ahora tiene, y que falten «spike», «sars» y
+«escapan» no lo frena. Esas tres son cortas, así que nunca entran en `distinctive`. Antes de tocar eso hace
+falta ver, pregunta por pregunta del banco, cuántas palabras quedan fuera del corpus y hasta dónde llega la
+búsqueda, porque cualquier regla más dura se paga con las 22 que sí están cubiertas.
+
+
+## 2026-12-25 — Que la base llena no haga decir «cubierto»
+
+Con la tabla pregunta por pregunta del banco v3 sobre la base llena (32 preguntas, con `coverage`,
+`pdf_coverage` y qué palabras quedan fuera del corpus) se puede decidir con datos y no de oído.
+
+Lo que se arregló: **una palabra que el corpus no tiene, ni siquiera en una forma cercana, impide decir
+«cubierto»**. Eso manda R32 (germinación de semillas) y R33 (spike del SARS-CoV-2) a `thin` y no toca ninguna
+de las 22 cubiertas del banco, porque ninguna de ellas tiene palabras fuera. Los errores graves, ausentes dadas
+por cubiertas, bajan de cinco a tres.
+
+Queda en `thin` y no en `absent` a propósito, aunque mandarlas a `absent` daría 0,812 de acierto en vez de
+0,750: **un `absent` falso le cuesta a la persona una búsqueda**.
+
+Y el tope vale **solo en el piso de «cubierto»**, que es lo que enseñó medirlo dos veces. Con la base llena
+ninguna de las 22 cubiertas del banco tiene una palabra fuera del corpus, así que toparlas siempre parecía
+gratis; puntuado otra vez sobre el mismo banco con 177 afirmaciones en vez de 3.079, costó **tres respuestas
+buenas**, porque en una base chica lo que queda afuera son palabras comunes y no el tema de la pregunta
+(«activo», «enlaces», «editar»). Eso es exactamente lo que le pasa a quien recién empieza su base, que es el
+usuario del que hablamos. Lo que distingue un caso del otro es hasta dónde llegó el corpus: las tres que rompía
+están en 0,60 y 0,67, y las dos que arregla están justo en el piso. Con el tope atado al piso: 0,750 con la base
+llena y 27 de 32 sin lo extraído, con los mismos tres graves.
+
+Lo que NO se arregló, y se dice en vez de taparlo: R23, R24 y R28 ya fallaban con la base vacía y tienen cero
+palabras fuera del corpus. Con un umbral sobre una sola de estas señales, atrapar R24 se lleva puestas al menos
+6 de las 22 cubiertas, R28 al menos 4 y R23 al menos 3. O sea que no hay regla léxica que las salve, que es lo
+mismo que ya se había concluido en diciembre por otro camino. La salida no es un umbral: es que el veredicto
+salga de leer los pasajes, que es lo que el `must_do` ya obliga al anfitrión a hacer, y que el puntaje deje de
+afirmar «cubierto» antes de que alguien lea.
+
+## 2026-12-25 — El número que el pasaje perdió en el hueco
+
+Con el hueco sin letras quedaba un agujero chico, medido: la página dice «[1,2-14C]acetate», la cita dice
+«[1,2-C]acetate» y contaba como cotejada, porque el corte cae entre un signo y una letra con el «14» perdido en
+el hueco. Son 3 de 152 huecos, más uno de una tabla.
+
+Prohibir todas las cifras habría perdido los cortes por número de página, que son legítimos, así que lo que
+decide es **dónde** cae el corte: un número de página aterriza en medio de la prosa, después de una letra o de
+una coma que no viene de una cifra. Un guion que une dos números no es prosa. Con eso el cotejo queda en 48,0 %
+de las 6.388 citas de las 30 fuentes, contra 46,4 % sin tramos.
+
+
+## 2026-12-25 — La fila de una tabla no es el número de una página
+
+El último hueco que quedaba abierto, leído en la página real: una cita pegó dos filas de una tabla y se comió
+los dos valores de la primera («1.55 −111»), y pasaba como tramos porque el hueco tiene cifras y hay prosa a los
+dos lados, que es lo que define a un número de página.
+
+Lo que lo distingue, contado sobre los 23 huecos con cifras que el cotejo aceptaba: los otros 22 son un número
+entero, a veces entre paréntesis (66, 156, 160, 165, (2), (3)), y este es el único con punto decimal y signo. Así
+que un hueco con cifras pasa solo si es un número entero: un punto o un signo es lo que separa una medición del
+número de una página.
+
+## 2026-12-25 — El error de `mcp` que no era del repo
+
+El único error que la validación deja en este contenedor, `test_server_registers_every_tool`, no es un defecto
+del proyecto: `pyproject.toml` ya pide `mcp>=1.2,<2`, y con esa versión las seis pruebas pasan, también en
+Windows. El error aparece cuando `mcp` se instala a mano sin ese tope y entra la 2.x, donde `FastMCP` pasó a
+llamarse `MCPServer`. Quien instale EZ con su extra no lo ve.
+
+
+## 2026-12-25 — Una corrida que mide el EZ equivocado tiene que decirlo sola
+
+La primera corrida del arnés del día midió el EZ **instalado**, no el clon que se estaba probando, y el resumen
+no lo dijo: 6,75 USD y 11 turnos midiendo código de nueve días antes. El operador hizo exactamente lo que
+`AGENTS.md` le manda hacer, leer `~/.ezresearch/install.json` y usar ese `ez`, así que no es un error suyo ni de
+EZ; es del arnés, que contaba el nombre del comando y tiraba la ruta.
+
+Ahora guarda el lanzador de cada llamada en `calls.lanzadores`, y las llamadas a un `ez` que está fuera de la
+carpeta bajo prueba van aparte en `calls.ez_ajeno`, con su turno y su comando. Una corrida que mide lo que no
+quería medir se delata en su propio resumen, que es lo único que evita gastar la medición dos veces.
+
+
+## 2026-12-25 — Más de la mitad del costo de una corrida no es EZ
+
+Desglosada la corrida del arnés sobre la base llena (6,75 USD, 11 turnos), los cuatro pasos más caros suman
+3,55 USD, el **53 % de lo que gastó el operador**, y en los cuatro lo que pasó es que la caché se perdió entera
+y se volvió a escribir todo el contexto acumulado. Tres de ellos caen justo al comienzo de un turno, que es
+cuando el arnés retoma la sesión del operador.
+
+El síntoma que lo deja a la vista: el turno más caro de la corrida, 2,31 USD, hizo **una sola llamada**. O sea
+que el costo por turno mide sobre todo el tamaño del contexto y si la caché sobrevivió, no cuántas veces se
+llamó a EZ, así que la tabla de la línea base se lee con ese cuidado y la hipótesis de diciembre («lo que se
+paga es releer contexto») queda en pie pero con otra causa inmediata: no es EZ devolviendo mucho, es la sesión
+que se retoma.
+
+Lo que sí es de EZ y vuelve a aparecer: `recall --full` se pidió dos veces, 55 y 54 KB, el operador leyó el
+archivo entero las dos veces y nada de eso entró en su respuesta. Es el mismo arrastre anotado el 19 de
+diciembre por otra puerta, y ahora se paga doble, porque lo que se lee agranda el contexto que después se
+reescribe.
+
+
+## 2026-12-25 — El PATH que el instalador no debe romper
+
+`install.ps1 -AddToPath` leía el PATH del usuario con `[Environment]::GetEnvironmentVariable`, que lo devuelve
+**ya expandido**, y lo escribía de vuelta entero. En una máquina cuyo PATH usa variables, eso convierte
+`%USERPROFILE%\...` en una ruta fija y rompe el PATH de la persona, que es un daño peor que no poder escribir
+«ez» a secas.
+
+Ahora se lee del registro con `DoNotExpandEnvironmentNames` y se escribe conservando su tipo, y todo el paso va
+en un `try` que nunca deja la instalación por la mitad: si no se puede escribir el PATH, EZ ya quedó instalado y
+el script dice con qué ruta llamarlo. Sin `-AddToPath` no se toca ninguna variable, como antes.
+
+Queda sin correr en Windows: el instalador de PowerShell nunca se ejecutó de punta a punta, y esto hay que
+probarlo en una carpeta nueva, no sobre la instalación de Naza.
+
+
+## 2026-12-25 — La página que se cita tiene que ser la página donde está el texto
+
+Leídas a mano sobre los artículos reales, 13 citas servidas por EZ: las 13 son texto real de su artículo, y
+**4 están una página corrida**, las cuatro del mismo artículo. La página que lleva una afirmación es la que dio NotebookLM, el cotejo ya sabía
+dónde está el texto, y esa diferencia no llegaba nunca a lo que `ez recall` sirve, porque el cotejo es un
+informe de su propia corrida. Una tesista citaría la página equivocada.
+
+Ahora cada pasaje de lo que se sirve, que son un puñado, se busca en su propio PDF: la respuesta trae
+`page_found` y `page_level` al lado de `page`, más `continues_on` cuando el pasaje empieza en la página citada y
+sigue en la siguiente. Nada se reescribe, porque lo que dijo la fuente es parte del registro, y el `next_action`
+avisa cuántos pasajes no coinciden y manda citar `page_found`. El barrido del árbol de corridas sigue siendo uno
+solo: las fuentes que ya buscaba `recall` son las que se usan acá.
+
+
+## 2026-12-25 — Una palabra que el cotejo ni siquiera puede comparar no vale como ausente del corpus
+
+El veredicto de `corpus_fit` baja a `thin` o a `absent` cuando la pregunta trae una palabra que el corpus no
+tiene. `kin`, que es quien lo decide, **no compara palabras de menos de seis caracteres**: ni el prefijo ni la
+cola se miran, así que para ellas solo sabe responder por pertenencia exacta. En una base chica, que es la del
+tesista que recién arranca, eso es ruido puro: «arma», «estos», «debe» y «crio» mandaron a `absent` o a `thin`
+preguntas que el corpus sí respondía.
+
+Desde ahora una palabra más corta que ese límite no cuenta como ausente del corpus. Puntuado sobre los **dos**
+bancos y las **dos** bases, como manda la lección de ayer: v3 con la base llena 24 de 32 (igual), v3 sin lo
+extraído 27 → **28**, v4 con la base llena 12 de 14 (igual), v4 sin lo extraído 10 → **13**. No rompe ninguna
+pregunta y las graves siguen siendo R23, R24 y R28. Lo que se pierde está dicho y no se tapa: si el tema de una
+pregunta es una palabra corta, como «sars», deja de pesar; en R33 la sostiene «escapan», y ningún banco tiene
+todavía un caso que lo ponga a prueba solo.
+
+Dos cosas que la medición dejó en claro y conviene no volver a mezclar. La primera: la guarda del idioma sigue
+contando todas las palabras que el corpus no tiene, cortas incluidas, porque mide si la pregunta está escrita en
+otra lengua que los PDF y ahí las cortas son la señal más clara; sacarlas de las dos cuentas hacía que «¿Qué
+dice el artículo con DOI …?» saliera `absent` sobre un corpus en inglés sin afirmaciones entregadas. La segunda:
+**N01 sigue mal** y la regla no lo arregla. Sale `absent` con la base chica por «enlaces», de siete letras, con
+0,33 de cobertura contra el piso de 0,35, y no hay umbral que lo salve, porque N02, que es ausente de verdad,
+tiene exactamente la misma cobertura. Es el mismo límite que R23, R24 y R28: el veredicto léxico no distingue
+una pregunta vecina de una respondida, y lo que queda es el procedimiento, o sea lo que `must_do` le obliga a
+hacer al operador antes de hablar.
+
+
+## 2026-12-25 — El instalador de Windows no instalaba nada, y recién se vio corriéndolo
+
+Primera corrida de `scripts/install.ps1` en una Windows de verdad, en carpeta nueva y sin tocar ninguna
+instalación: **se cortaba en el primer chequeo y no llegaba a instalar nada**. Windows PowerShell 5.1, que es el
+que trae Windows y el que usa el comando de `SETUP.md`, le saca las comillas dobles al código que le pasa a
+Python, así que `print("%d.%d" % sys.version_info[:2])` llegaba sin comillas y Python cortaba con
+`SyntaxError`; la persona veía ese error y después «You cannot call a method on a null-valued expression», que no
+dice qué hacer. El chequeo ahora se escribe sin comillas dobles adentro.
+
+Con eso corregido el resto termina en 81 segundos y 54 MB (entorno 29 s, pip 17, EZ y dependencias 32 con la
+caché vacía), el PATH queda bien, una segunda corrida no duplica la entrada y el `ez` instalado arranca. Tres
+cosas más que salieron de esa corrida y que estaban rotas de otra manera: el archivo no tenía BOM, así que
+PowerShell 5.1 lo leía con otra codificación y los acentos salían rotos («ayÃºdame»); un usuario sin PATH propio
+hacía fallar la lectura del tipo del valor y, peor, igual terminaba mandándolo a escribir `ez` a secas, que no
+podía andar; y escribir el PATH en el registro no le avisa a Windows, así que una terminal nueva podía seguir sin
+encontrar `ez` hasta cerrar sesión, cosa que ahora se avisa con `WM_SETTINGCHANGE` (`SetEnvironmentVariable`, que
+avisa solo, sigue descartado porque expande los `%…%`).
+
+Falta todavía, y se dice para no darlo por probado: la escritura en el PATH real con una terminal nueva, que
+pide el permiso de la persona porque le deja una carpeta en su configuración; `ez setup --install-notebooklm`; y
+un Windows limpio, porque la máquina donde se corrió ya tenía Git y Python. Aparte, el comando de `SETUP.md` baja
+el script de `main`, donde todavía no está: hasta que esta rama se fusione, ese comando no puede funcionar.
+
+
+## 2026-12-25 — Lo que el operador no puede decir tiene que estar dicho con los números adentro
+
+La corrida del arnés con el código del clon dejó tres afirmaciones que el operador no había comprobado: una
+ausencia sobre una obra de 83 páginas habiendo leído 3, un «releí cada página pedida» que era falso, y un conteo
+de artículos armado a partir de lo que `ez recall` le sirvió, que son los mejores y no todos. Las tres eran
+indecibles con lo que tenía, y los datos que lo muestran ya estaban en la respuesta: `coverage` traía las
+páginas leídas y el total, y la base sabe cuántas obras tiene. Lo que faltaba era que la obligación los dijera.
+
+Ahora el `must_do` de `ez pdf` dice cuántas páginas de esa obra se leyeron y de cuántas, con sus números, que
+no se diga ni se dé a entender que se leyó más, y que con páginas sin leer una ausencia es indecible; sin
+ninguna página entera, prohíbe hablar de la obra. `ez recall` devuelve `sources_in_project` y su `must_do` da
+ese número como el único que se le dice a la persona. Ninguna de las dos cosas es un cálculo nuevo: es poner el
+número donde está la orden, que es la diferencia entre una regla que se cumple y una que hay que deducir.
+
+
+## 2026-12-25 — La página equivocada la ponía EZ, no NotebookLM
+
+Las 52 citas de la tesis de Melo que caían en otra página, abiertas por fin, no eran ni un desfase de
+numeración impresa ni un error de la fuente: **la página la calcula EZ** y la calculaba mal. En las respuestas
+NotebookLM da el pasaje y su posición, nunca una página; `find_page` tomaba tres tramos de seis palabras (del
+comienzo, del medio y del final) y devolvía **la primera página que tuviera cualquiera de los tres**. En una
+tesis el epígrafe de una figura está también en la lista de figuras y el título de una sección en el sumario, y
+esas páginas van primero, así que la cita terminaba apuntando a las preliminares. No era de esa tesis sola:
+sobre las 6.365 citas de las 30 fuentes, **264 de 22 obras** apuntaban a otra página (Melo 59, Birch 53,
+Albaum 19, Mizuno 17, y 116 repartidas en otras 18). En los artículos cortos no hay lista de figuras y alcanza
+con que una frase del pasaje se repita antes.
+
+Ahora la página se elige por cuántos tramos del pasaje comparte, no por ser la primera que comparte uno: en la
+figura de la tesis, la lista comparte 13 tramos y la página de verdad 165. Medido sobre esas mismas 6.365 citas,
+las 264 vuelven a su página, 11 que solo coincidían por palabras pasan a comprobadas, 16 que no tenían página la
+tienen, y **ninguna de las 3.983 que ya estaban bien se movió**.
+
+El pasaje que cruza el corte de página se resolvió diciendo las dos cosas, y no eligiendo. La primera versión
+citaba por donde EMPIEZA el pasaje, para no mover 8 citas que ya estaban bien; medida, esa salvedad decidía 414
+citas y en 184 mandaba a una página con menos del 10 % del pasaje, que es exactamente el caso que una lectura a
+mano ya había encontrado (cuatro fragmentos citados en la página 5 de Batt 2020 cuyo texto está entero en la 6).
+Así que `page_span` devuelve la página del grueso del texto y, aparte, `starts_on` cuando el pasaje empieza en
+otra; la cita lleva las dos y ninguna regla tiene que elegir mal. `starts_on` solo se informa si la página
+ganadora no tiene el comienzo, para que una frase repetida antes (una entrada de tabla, una remisión) no pase por
+el principio del pasaje.
+
+Dos cosas que esto no arregla y conviene decir. Las respuestas ya guardadas conservan el número viejo, así que
+la corrección vale para lo que se extraiga de ahora en más; para lo ya guardado, lo que sirve es lo del cambio
+anterior, que `ez recall` busque el pasaje en su PDF y sirva `page_found` junto a la página citada. Y la
+numeración impresa de esa tesis difiere del archivo en uno en las 100 páginas del cuerpo: quien busque la hoja
+por el número impreso va a caer una página después, lo que no es el error de acá pero es la misma molestia para
+la persona.
+
+
+## 2026-12-25 — Dónde empieza el pasaje era el mismo error del sumario, al revés
+
+Medida la regla nueva sobre las 6.365 citas: **ninguna queda en otra página**, Batt 2020 ya cita la 6 y dice que
+empieza en la 5, y las tres que empezaban dos páginas antes (Birch 2008, Hart 2024, Zhang 2020) quedan bien. Pero
+`starts_on` salió con un error propio y de la misma familia: tomaba la **primera** página del documento con esas
+seis palabras, así que de las 434 citas que lo llevan, 35 apuntaban cinco o más páginas antes (la 9 en vez de la
+138, que es otra vez el sumario) y 4 apuntaban **después** de la página citada. Ahora es la página más cercana
+**antes** de la citada, y si no hay ninguna antes no se informa nada, porque un comienzo que aparece después no
+es dónde empieza el pasaje. Eso deja las 35 en su página inmediata anterior, saca `starts_on` de las 4 y no
+mueve las otras 395.
+
+Lo segundo que salió de esa medición es del cotejo y no de la página: las 8 citas de Birch 2011 y Trötschel 2013
+que ahora citan la página de llegada dejaban de contar como comprobadas, porque `spans_pages` solo miraba hacia
+adelante y su texto está repartido entre la página anterior y la citada. Ahora `locate` también prueba la página
+de antes pegada a la citada, con la condición de que el pasaje CRUCE de verdad, es decir que empiece antes del
+final de esa página y termine después: un pasaje entero en la página anterior sigue siendo `another_page`, porque
+decir que cruza sería inventar un corte.
+
+Quedan dos casos sueltos que no se tocaron, para no inventarles regla sin medirla. Uno: en Zhang 2020 las páginas
+2 y 34 empatan con 53 tramos y gana la 2 por ser la más temprana, cuando el comienzo está en la 33, así que el
+desempate debería mirar dónde empieza el pasaje. Otro: en Jankute 2015 una cita de 16 tramos de 48 sigue cayendo
+en el sumario. Son 3 citas de 6.365 y la regla para arreglarlas hay que puntuarla antes de escribirla.
+
+Medido ya con esa regla, sobre las mismas 6.365 citas: `starts_on` lo llevan 430 (414 en la página anterior y 16
+dos páginas antes), **ninguno** a más de dos páginas ni después de la citada, **ninguna cita queda en otra
+página**, y las 8 de Birch 2011 y Trötschel 2013 vuelven a contar como comprobadas. El pasaje queda ubicado en
+la página que cita en **4.258 de 6.365 (66,9 %)** contra 3.983 (62,6 %) con las páginas guardadas, sin perder
+ninguna de las que ya estaban bien: las 275 que se suman son las 264 que caían en otra página y 11 que antes solo
+coincidían por palabras. De las 2.107 restantes, 1.950 solo coinciden por palabras y 157 no llegan ni a eso.
+Cuidado al leer estos números junto a los de más arriba: el 66,9 % mide si el pasaje está en la página citada,
+mientras que el 47,9 % de hoy a la mañana era más exigente, porque además descartaba las afirmaciones de ausencia
+y las que traen números sin respaldo.
+

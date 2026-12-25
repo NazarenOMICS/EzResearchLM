@@ -83,14 +83,39 @@ def lock(directory):
 SNAPSHOT = 'state-snapshot.json'  # The state beside the journal, with the bytes it was verified from.
 
 # Verified journals of this process: path -> (bytes verified, their sha256, events). A few, as one can weigh 95 MB.
+# Documents stored as the entries that changed, by the key that names an entry. Everything else goes whole.
+DELTA_KEYS = {'sources.json': 'source_id'}
+
 _JOURNALS = OrderedDict()
 JOURNALS_KEPT = 4
+
+# States verified in this process: journal path -> (its size and mtime, the state). Every `recall` verified each
+# journal twice, once to list the runs and once to read the delivery, and with 223 MB of journals that was about
+# 0,4 s of a 4,0 s query (Naza-PC, 2026-12-24). The key is the one the history cache already trusts, and a
+# journal that changes changes its size or its time: the hash is still computed whenever either does, so a
+# replaced or altered journal is caught as before. The snapshot's own size and time are part of the key, so a
+# snapshot that was replaced, or one still to be stamped with its first event, is read again.
+_STATES = OrderedDict()
+# One state is a few kilobytes, and a query reads every run of the project twice: with 32 kept and 35 runs read
+# in the same order each time, the oldest was dropped just before it was needed again and all 35 were verified
+# twice anyway (probed on 35 runs, 2026-12-24). The bound is for memory, not for correctness, so it is set well
+# past the runs a project can hold.
+STATES_KEPT = 512
+
+
+def file_stamp(path):
+    try:
+        info = path.stat()
+        return info.st_size, info.st_mtime_ns
+    except OSError:
+        return None
 
 
 class Store:
     def __init__(self, root):
         self.root = Path(root)
         self.journal = self.root / 'events.jsonl'
+        self.stamped = False  # whether the snapshot read last carries the hash of the journal's first event
 
     def events(self):
         """Every committed event, its hash chain verified.
@@ -164,8 +189,18 @@ class Store:
         tail, and anything else falls back to the whole chain. A changed byte invalidates the hash, so a
         tampered journal still fails.
         """
+        key = str(self.journal.resolve())
+        held = _STATES.get(key)
+        mark = (file_stamp(self.journal), file_stamp(self.root / SNAPSHOT))
+        if held and mark[0] is not None and held[0] == mark:
+            _STATES.move_to_end(key)
+            return deepcopy(held[1])
         snapshot = self.snapshot()
         if snapshot is not None:
+            # Only a snapshot that already carries its first event is remembered: one written before that was
+            # recorded is stamped on the next read, and skipping the read would leave the cut-short hole open.
+            if self.stamped:
+                self.remember(key, mark, snapshot)
             return snapshot
         state = None
         for event in reversed(self.events()):
@@ -176,7 +211,17 @@ class Store:
                 state = deepcopy(event['payload'])
                 break
         self.save_snapshot(state)
+        self.remember(key, (file_stamp(self.journal), file_stamp(self.root / SNAPSHOT)), state)
         return state
+
+    @staticmethod
+    def remember(key, mark, state):
+        if mark[0] is None or state is None:
+            return
+        _STATES[key] = (mark, deepcopy(state))
+        _STATES.move_to_end(key)
+        while len(_STATES) > STATES_KEPT:
+            _STATES.popitem(last=False)
 
     def snapshot(self):
         """The saved state, if the journal's bytes are still the ones it was verified from.
@@ -217,7 +262,8 @@ class Store:
                     state = event['payload']['state']
                 elif event['kind'] == 'state':
                     state = event['payload']
-        if 'first_event_hash' not in saved:
+        self.stamped = 'first_event_hash' in saved
+        if not self.stamped:
             self.stamp_first_event(saved, raw)
         return deepcopy(state) if state is not None else None
 
@@ -270,32 +316,81 @@ class Store:
         except (OSError, ValueError, ContractError):
             return
 
+    def projected(self):
+        """The last committed value of every document, rebuilt from the journal alone.
+
+        A transaction may hold a document whole (`value`) or as the entries that changed since the previous
+        one (`delta`). Both are verified the same way, because what the chain hashes is the event's own body;
+        a delta whose base does not match what the journal rebuilt is an integrity failure.
+        """
+        documents = {}
+        for event in self.events():
+            if event['kind'] != 'transaction':
+                continue
+            for name, document in event['payload']['documents'].items():
+                if 'delta' in document:
+                    documents[name] = self.rebuilt(name, document['delta'], documents.get(name))
+                else:
+                    documents[name] = document['value']
+        return documents
+
+    def rebuilt(self, name, delta, before):
+        """The value a delta describes, over the value the journal rebuilt before it."""
+        key = delta['keyed_by']
+        held = {entry[key]: entry for entry in (before or [])}
+        if digest(before) != delta['base_hash']:
+            raise ContractError(f'El artefacto {name} no se puede reconstruir: su base no coincide.')
+        held.update({entry[key]: entry for entry in delta['changed']})
+        return [held[value] for value in delta['order']]
+
+    def delta_of(self, name, value, before):
+        """What changed in `value` against `before`, or None when this document is not stored that way.
+
+        Over 90 % of a journal's bytes were the same source entry copied into every transaction: 6,30 MB of
+        7,16 in an extraction run, 50,64 of 59,26 in a research one (measured 2026-12-24). Only documents
+        listed in DELTA_KEYS are stored this way, and only when every entry carries that key once.
+        """
+        key = DELTA_KEYS.get(name)
+        if key is None or not isinstance(value, list) or not isinstance(before, list) or not value:
+            return None
+        if not all(isinstance(entry, dict) and isinstance(entry.get(key), str) for entry in value + before):
+            return None
+        order = [entry[key] for entry in value]
+        if len(set(order)) != len(order):
+            return None
+        held = {entry[key]: entry for entry in before}
+        changed = [entry for entry in value if held.get(entry[key]) != entry]
+        if not changed and len(before) == len(value):
+            return None  # nothing changed: the document is written whole, as cheaply as a delta would be
+        return {'keyed_by': key, 'base_hash': digest(before), 'order': order, 'changed': changed}
+
     def recover(self, repair=False):
         """Replay committed projections only if their bytes still match the before-image.
 
         Call with repair=True only while holding the run lock. An unrelated edit is
         an integrity failure, never permission to overwrite the user's file.
         """
-        documents = {}
+        before = {}
         for event in self.events():
             if event['kind'] == 'transaction':
-                documents.update(event['payload']['documents'])
+                for name, document in event['payload']['documents'].items():
+                    before[name] = document['before_hash']
+        documents = self.projected()
         pending = []
-        for name, document in documents.items():
+        for name, value in documents.items():
             from .paths import contained
             path = contained(self.root, name)
             try:
                 actual = digest(read_json(path)) if path.exists() else None
             except (ValueError, UnicodeError) as exc:
                 raise ContractError(f'El artefacto {name} no es verificable.') from exc
-            expected = digest(document['value'])
-            if actual == expected:
+            if actual == digest(value):
                 continue
-            if actual != document['before_hash']:
+            if actual != before[name]:
                 raise ContractError(f'El artefacto {name} cambió fuera de la transacción.')
             pending.append(name)
             if repair:
-                atomic_json(path, document['value'])
+                atomic_json(path, value)
         return pending
 
     def commit(self, state, documents):
@@ -307,13 +402,17 @@ class Store:
         self.recover(repair=True)
         from .paths import contained
         entries = {}
+        held = self.projected()
         for name, value in documents.items():
             path = contained(self.root, name)
-            entries[name] = {'before_hash': digest(read_json(path)) if path.exists() else None, 'value': value}
+            before_hash = digest(read_json(path)) if path.exists() else None
+            entry = {'before_hash': before_hash}
+            delta = self.delta_of(name, value, held.get(name)) if digest(held.get(name)) == before_hash else None
+            entries[name] = dict(entry, delta=delta) if delta else dict(entry, value=value)
         state = dict(state, schema_version='2.0', updated_at=now())
         self.append('transaction', {'state': state, 'documents': entries})
-        for name, entry in entries.items():
-            atomic_json(self.root / name, entry['value'])
+        for name, value in documents.items():
+            atomic_json(self.root / name, value)
         atomic_json(self.root / 'run-state.json', state)
         self.save_snapshot(state)
         return state

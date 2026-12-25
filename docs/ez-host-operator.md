@@ -149,7 +149,13 @@ Nunca respondas con tu memoria como si fuera evidencia:
       sin consultar NotebookLM; si falta una respuesta explícita, pasa a `ez ask`.
    2. `corpus_fit` dice hasta dónde llega el corpus, no si la respuesta es correcta:
       `covered` (el corpus trata el tema), `thin` (lo roza) y `absent` (no lo menciona; las
-      palabras que faltan están en `off_corpus_words`). Con `absent`, dile a la persona que su
+      palabras que faltan están en `off_corpus_words`, que solo lista palabras de seis caracteres
+      o más, porque por debajo de eso el cotejo no puede comparar formas y en una base chica la
+      falta de una palabra común no dice nada del tema). Con `absent` o `thin` viene además
+      `suggested_search`, que es qué buscaría EZ: las palabras de la pregunta y cómo las escribe
+      el corpus del proyecto (los artículos suelen estar en inglés y la pregunta no). Decíselas a
+      la persona tal como vienen; son una propuesta de búsqueda, no evidencia, y no dicen que esos
+      artículos existan. Con `absent`, dile a la persona que su
       base no tiene el tema y ofrece sumar bibliografía con `ez research`: no pases a `ez ask`,
       que consultaría el mismo corpus, y no completes con memoria. Una pregunta en otro idioma
       que el de los artículos no se informa como `absent`, porque ahí EZ no distingue ausencia
@@ -181,7 +187,10 @@ Nunca respondas con tu memoria como si fuera evidencia:
       el hash del PDF; un PDF ausente o cambiado queda señalado en `integrity_issues`. En un recall esa lista
       dice qué falló entre lo que se sirvió: las afirmaciones se comprueban en orden de puntaje y la que falla
       se descarta y deja entrar a la siguiente, así que nada se sirve sin comprobar, pero la lista no recorre
-      toda la base; para eso está `ez knowledge`, que comprueba cada afirmación.
+      toda la base; para eso está `ez knowledge`, que comprueba cada afirmación. La lista también nombra la
+      corrida entera que quedó afuera porque su journal no verifica (`journal_unreadable`,
+      `journal_out_of_step`, con `run_path`): sus afirmaciones no están en lo recuperado, así que lo que falte
+      no es ausencia del corpus y no lo digas como tal.
    5. `named_works_absent` se limita a un DOI que no coincide exactamente con ninguna fuente del
       proyecto. Un nombre de autor y año que no se resuelve de forma inequívoca aparece en
       `named_works_unresolved` («en 2019» o «hasta 2018» no cuentan como trabajos): no lo presentes
@@ -199,6 +208,11 @@ Nunca respondas con tu memoria como si fuera evidencia:
    si el artículo está en otro idioma pasa `--terms "<los términos en el idioma del artículo, separados
    por comas>"`; la respuesta repite `terms_supplied`. Está medido que ahí duplican las páginas que se
    encuentran, aunque no mejoren el veredicto de `ez recall`.
+   El `must_do` de esa lectura te dice cuántas páginas de esa obra leíste y de cuántas, con sus números:
+   cuando hables de la obra, decí esas páginas, no digas ni des a entender que leíste más, y no digas que
+   la obra no trae algo mientras queden páginas sin leer. El `must_do` de `ez recall` trae además cuántas
+   obras tiene la base (`sources_in_project`): ese es el número que se le dice a la persona, nunca el que
+   sale de contar lo servido, que son los mejores resultados y no todos.
    Si esa lectura o `ez recall` no alcanzan, corre `ez ask "<pregunta>" --project <proyecto>`. Ese
    comando consulta primero la base del propio proyecto: si el corpus cubre la pregunta responde en
    segundos con `kind: ask_local`, sin gastar un minuto de NotebookLM, y su `must_do` pide nombrar el

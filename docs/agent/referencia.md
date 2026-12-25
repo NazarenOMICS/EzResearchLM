@@ -3,6 +3,22 @@
 Parte de la guía del agente (`docs/ez-host-operator.md`). Consúltala cuando una pausa la nombre
 o cuando algo no encaja.
 
+## Una entrega hecha no se cae por una pausa
+
+Si una corrida ya entregó y una llamada posterior se pausa, porque NotebookLM no respondió o pidió volver a
+entrar, la respuesta sigue disponible: `answer` conserva su estado y `answer.json` está intacto. Solo una falla
+de integridad la deja en `unavailable`. Si ves una corrida entregada con la respuesta no disponible y la
+integridad en orden, es un defecto, no una entrega perdida.
+
+## El chat del notebook (`notebook_chat_not_ours`)
+
+Cada pregunta de EZ arranca una conversación nueva, y eso **borra sin vuelta atrás** la conversación que el
+notebook tenga abierta; las fuentes no se tocan. En un notebook por proyecto ese chat también es de la persona.
+Antes de la primera pregunta de cada proceso, EZ lee los turnos del chat: reconoce los suyos por la frase que
+agrega a cada pregunta y por la marca de su prompt de verificación, y si encuentra cualquier otro se detiene con
+`notebook_chat_not_ours` sin preguntar nada. Dile a la persona cuántos turnos hay y qué se pierde, y continúa
+con `ez continue <corrida> --accept-chat-reset` solo si ella dice que sí; el permiso queda en el journal.
+
 ## Estados
 
 `answer.status` distingue `complete`, `partial` y `unavailable`; `execution.status` describe

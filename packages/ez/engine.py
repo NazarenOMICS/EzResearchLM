@@ -1,4 +1,5 @@
 """Checkpointed research execution. The host plans; NotebookLM answers."""
+from copy import deepcopy
 from hashlib import sha256
 import json
 import os
@@ -33,6 +34,12 @@ PARALLEL_WORKERS = 4
 READINESS_WAIT_SECONDS = 240
 # The first question after an upload took more than 3 minutes with 18 PDFs and timed out (2026-10-12).
 QUESTION_SECONDS = 300
+
+# The sentence EZ appends to every question it asks NotebookLM, and the word its verification prompt always
+# carries. They are how a turn in the notebook's chat is known to be EZ's own.
+CITATION_SENTENCE = ('\nCita las fuentes que respaldan cada afirmación y declara explícitamente lo que el '
+                     'corpus no permite responder.')
+VERIFICATION_MARK = 'EZ_VERDICT'
 READINESS_POLL_SECONDS = 10
 
 
@@ -50,6 +57,51 @@ def scoped_sources(question, remote_ids):
         raise ContractError(f'La pregunta {question.get("id")} se acota a fuentes que no están listas en el '
                             'notebook; no se pregunta sobre otras.')
     return wanted
+
+
+def call_action(argv):
+    """What a call did, as the journal records it: the two command words after the executable.
+
+    `source add`, `source list` and `source fulltext` were all written down as «source», and telling an upload
+    from a listing had to be guessed from the run's shape (2026-12-24). Only words that are not flags are kept,
+    and only two, so no identifier, path or question text reaches the journal through here.
+    """
+    words = [str(word) for word in argv[1:] if not str(word).startswith('-')]
+    return ' '.join(words[:2]) if len(words) > 1 and words[0] in GROUPED_COMMANDS else (words[0] if words else None)
+
+
+# Commands whose first word only names a group; the second says what was done.
+GROUPED_COMMANDS = ('source', 'notebook')
+
+
+def questions_at_once():
+    """How many questions go to NotebookLM at the same time.
+
+    Two is what was measured live (2026-12-24): −22 % of the waiting in a research and −38 % in an extraction,
+    with no mixing. It is kept low on purpose, because each question deletes the notebook's conversation to open
+    its own, and nobody has measured what a wider group does to NotebookLM.
+    """
+    try:
+        value = int(os.environ.get('EZ_QUESTIONS_AT_ONCE', '2'))
+    except ValueError:
+        return 2
+    return max(1, min(value, PARALLEL_WORKERS))
+
+
+def uploads_at_once():
+    """How many PDFs are sent to NotebookLM at the same time.
+
+    An upload takes about 10 s and a corpus of 30 articles spends five minutes on them alone (2026-12-24). An
+    upload is a file, not a question, so it neither opens nor deletes a conversation: what is shared is the
+    notebook's reconciliation, and each upload keeps its deterministic title, so one that lands while the group
+    fails is found again by that title. NOT measured live against NotebookLM yet; `EZ_UPLOADS_AT_ONCE=1` sends
+    them one by one as before.
+    """
+    try:
+        value = int(os.environ.get('EZ_UPLOADS_AT_ONCE', '2'))
+    except ValueError:
+        return 2
+    return max(1, min(value, PARALLEL_WORKERS))
 
 
 def notebook_reuse_enabled():
@@ -113,6 +165,7 @@ class Engine:
             raise ContractError('El contrato cambió fuera del registro. Importa una revisión explícita.')
         require_ready(self.contract)
         self.runner = runner
+        self.chat_checked = False  # the notebook's chat is looked at once per process, before the first question
         self.started = time.monotonic()
         self.used_before = self.state.get('elapsed_seconds', 0)
         self.sources = read_json(self.folder / 'sources.json') if (self.folder / 'sources.json').exists() else []
@@ -125,13 +178,30 @@ class Engine:
         self.state['elapsed_seconds'] = self.used_before + time.monotonic() - self.started
         self.state = self.store.update(self.state)
 
+    def progress(self, say, done=None, total=None):
+        """One line for the person, who sees nothing while EZ works.
+
+        A research takes five to ten minutes and the person watches a still conversation: `phase`, `signals` and
+        `next_action` are written for the agent, and nothing was written for them (2026-12-24). This is theirs:
+        plain words, the count when there is one, and no command or identifier in it.
+        """
+        self.checkpoint(progress={'say': say, **({'done': done} if done is not None else {}),
+                                  **({'total': total} if total is not None else {}), 'at': now()})
+
     def call(self, argv, seconds):
         remaining = self.contract['budgets']['run_seconds'] - self.used_before - (time.monotonic() - self.started)
         if remaining <= 0:
             raise Pause('budget_exhausted', 'Se agotó el presupuesto de tiempo de la corrida.', 3)
+        started, at = time.monotonic(), now()
         result = self.runner(argv, timeout=min(seconds, remaining), cwd=self.folder)
+        # How long the call took, so that the time spent waiting for NotebookLM can be told from the time spent
+        # in EZ without guessing it from the gap between two events (2026-12-24). `started_at` goes with it
+        # because two calls at once overlap, and adding their durations counted the same seconds twice: the
+        # profiler read 836 s of wall time as more than 836 s inside the calls (2026-12-25).
         self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
-                                              'exit_code': result.returncode, 'reason': result.reason})
+                                              'action': call_action(argv), 'started_at': at,
+                                              'exit_code': result.returncode, 'reason': result.reason,
+                                              'seconds': round(time.monotonic() - started, 3)})
         return result
 
     def call_many(self, commands, seconds):
@@ -140,20 +210,86 @@ class Engine:
         remaining = self.contract['budgets']['run_seconds'] - self.used_before - (time.monotonic() - self.started)
         if remaining <= 0:
             raise Pause('budget_exhausted', 'Se agotó el presupuesto de tiempo de la corrida.', 3)
+        def timed(argv):
+            started, at = time.monotonic(), now()
+            result = self.runner(argv, timeout=min(seconds, remaining), cwd=self.folder)
+            return result, round(time.monotonic() - started, 3), at
+
         with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as pool:
-            results = list(pool.map(lambda argv: self.runner(argv, timeout=min(seconds, remaining), cwd=self.folder), commands))
-        for argv, result in zip(commands, results):
+            timings = list(pool.map(timed, commands))
+        results = [result for result, _, _ in timings]
+        for argv, (result, elapsed, at) in zip(commands, timings):
+            # These calls ran at the same time and their events are written afterwards, so each one carries when
+            # it started: without that, the profiler adds overlapping seconds (2026-12-25).
             self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
-                                                  'exit_code': result.returncode, 'reason': result.reason})
+                                                  'action': call_action(argv), 'started_at': at,
+                                                  'exit_code': result.returncode, 'reason': result.reason,
+                                                  'seconds': elapsed})
         return results
+
+    def chat_turns_not_ours(self, notebook_id):
+        """The turns in the notebook's chat that EZ did not write.
+
+        `ask --new` deletes the notebook's current conversation before asking, and the turns are not
+        recoverable (notebooklm-py 0.8.0). In a project notebook that chat is the person's too: whatever they
+        typed there is lost at EZ's next question, and in a live extraction that happened before anyone knew
+        (2026-12-24). A turn is EZ's when its question carries the sentence EZ appends to every question or the
+        mark of its verification prompt; anything else is someone's own and is not deleted without permission.
+        """
+        listing = self.notebook(['history', '--notebook', notebook_id, '--limit', '100'], 60)
+        return [{'turn': pair.get('turn'), 'question': (pair.get('question') or '')[:200]}
+                for pair in listing.get('qa_pairs') or []
+                if CITATION_SENTENCE.strip() not in (pair.get('question') or '')
+                and VERIFICATION_MARK not in (pair.get('question') or '')]
+
+    def guard_chat(self, notebook_id):
+        """Refuse to delete a conversation EZ did not write, unless the person already allowed it."""
+        if self.chat_checked or self.state.get('chat_reset_allowed'):
+            return
+        self.chat_checked = True
+        foreign = self.chat_turns_not_ours(notebook_id)
+        if foreign:
+            raise Pause('notebook_chat_not_ours',
+                        f'El chat del notebook del proyecto tiene {len(foreign)} turnos que EZ no escribió, y cada '
+                        'pregunta de EZ borra esa conversación sin vuelta atrás. Pregúntale a la persona si puede '
+                        'borrarse: si dice que sí, continúa con ez continue <corrida> --accept-chat-reset. Las '
+                        'fuentes del notebook no se tocan; lo que se pierde es lo que esté escrito en el chat.', 2)
+
+    def notebook_argv(self, args):
+        command = executable('notebooklm')
+        if not command:
+            raise Pause('notebooklm_missing', 'Instala NotebookLM y ejecuta ez setup --check.')
+        return [command, *args, '--json']
+
+    def notebook_many(self, arg_lists, seconds):
+        """Ask NotebookLM several questions at once, in the order given.
+
+        Waiting for NotebookLM is a third of a research's clock and 85 % of an extraction's, and the wait is the
+        same whether one question is in flight or two: measured live on the 30-source corpus, two questions took
+        61,5 s against 120 one after the other, −22 % of the waiting and −6 % of the whole clock in a research,
+        −38 % and −29 % in an extraction, with no mixing between the answers (2026-12-24). Each question still
+        opens its own conversation with `--new`, so none of them depends on another's turn.
+        """
+        if len(arg_lists) == 1:
+            return [self.notebook(arg_lists[0], seconds)]
+        results = self.call_many([self.notebook_argv(args) for args in arg_lists], seconds)
+        values = []
+        for args, result in zip(arg_lists, results):
+            try:
+                values.append(self.notebook_result(args, result, seconds))
+            except Pause as exc:
+                if exc.reason != 'auth_required':
+                    raise
+                # The session expired mid-group: the rest of the group is asked again, one by one.
+                return values + [self.notebook(rest, seconds) for rest in arg_lists[len(values):]]
+        return values
 
     def notebook(self, args, seconds=60):
         # Every question starts a fresh conversation (--new): answers never depend on
         # earlier turns, including other runs' turns in a shared project notebook.
-        command = executable('notebooklm')
-        if not command:
-            raise Pause('notebooklm_missing', 'Instala NotebookLM y ejecuta ez setup --check.')
-        result = self.call([command, *args, '--json'], seconds)
+        return self.notebook_result(args, self.call(self.notebook_argv(args), seconds), seconds)
+
+    def notebook_result(self, args, result, seconds):
         if result.returncode:
             output = (result.stdout + result.stderr).lower()
             if not result.reason and re.search(r'too large|too long|over-long|size limit', output):
@@ -221,6 +357,7 @@ class Engine:
     def discover(self):
         if self.state.get('discovery_complete'):
             return
+        self.progress('Buscando artículos en los índices científicos.')
         if self.contract['plan'].get('discovery_mode') == 'reuse_only':
             if not self.sources:
                 # Answer from what the project already has: every verified PDF of its earlier researches.
@@ -233,6 +370,7 @@ class Engine:
                     self.save_sources()
             if not self.sources:
                 raise ContractError('El plan requiere evidencia reutilizada, pero el proyecto todavía no tiene PDFs verificados.')
+            self.narrow_to_the_question()
             self.checkpoint(discovery_complete=True)
             return
         self.checkpoint('discover')
@@ -329,6 +467,53 @@ class Engine:
             from .library import project_sources
             self._library = project_sources(self.folder.parent, self.project(), self.state['run_id'])
         return self._library
+
+    def narrow_to_the_question(self):
+        """Choose which of the project's articles this question goes to, when the base holds more than fit.
+
+        A consolidated base is meant to grow, but one research carries at most `max_sources` articles into
+        NotebookLM, so a project with 60 of them could not be asked anything new: `upload` paused with
+        `corpus_limit` and the message told the person to exclude sources by hand, which is not a thing to ask of
+        someone whose base is simply large (2026-12-25). When the question reuses the project's library, EZ
+        chooses itself: the articles are ranked against the question with the same lexical search that answers
+        locally, the ones that fit go to the notebook and the rest stay out as `beyond_notebook_capacity`, so the
+        delivery says which works were consulted and how many the base holds. The local search has no such
+        limit, and this ranking does not prove that a left-out article says nothing: it is a choice of what to
+        ask, never evidence of absence.
+        """
+        includable = [s for s in self.sources if s.get('screening', 'include') == 'include']
+        if len(includable) <= self.max_sources():
+            return
+        from .vault import bm25, page_cache, words
+        asked = ' '.join([scope['question'] for scope in self.contract['scope']]
+                         + [question['text'] for question in self.contract['plan']['notebook_questions']])
+        documents, unreadable = [], set()
+        for source in includable:
+            try:
+                documents.append(words(' '.join(page_cache(self.folder.parent, source))))
+            except ContractError:
+                # A PDF that cannot be read or does not match its hash is not chosen by this ranking, and it is
+                # not refused here either: `upload` verifies the bytes of what it sends and pauses with its own
+                # reason, which is the one the person can act on.
+                documents.append([])
+                unreadable.add(source['source_id'])
+        scores = bm25(set(words(asked)), documents)
+        ranked = sorted(zip(includable, scores),
+                        key=lambda row: (row[0]['source_id'] in unreadable, -row[1], row[0]['source_id']))
+        chosen = {source['source_id'] for source, _ in ranked[:self.max_sources()]}
+        for source, score in ranked:
+            if source['source_id'] in chosen:
+                continue
+            source['screening'] = 'exclude'
+            source['narrowed_for_question'] = True
+            source['screening_reason'] = (f'La base del proyecto tiene {len(includable)} artículos y una consulta a '
+                                          f'NotebookLM lleva {self.max_sources()}; este quedó fuera de esta pregunta por '
+                                          'la búsqueda local, no por su contenido. Sigue en la base y se consulta en local.')
+        self.save_sources()
+        self.store.append('decision', {'kind': 'library_narrowed', 'actor': 'ez', 'library': len(includable),
+                                       'asked_of': len(chosen), 'left_out': sorted(set(s['source_id'] for s in includable) - chosen)})
+        self.progress(f'Tu base tiene {len(includable)} artículos: esta pregunta va a los {len(chosen)} que la '
+                      'búsqueda local eligió como más cercanos.')
 
     def reuse_library(self):
         """Included works already verified in another research of the project are copied, not downloaded again."""
@@ -498,6 +683,7 @@ class Engine:
         budgets = self.contract['budgets']
         todo = [s for s in self.sources if not (s.get('validation_status') == 'valid' or s.get('acquisition_status') == 'manual_needed'
                                                 or s.get('screening', 'include') != 'include')]
+        self.progress(f'Descargando {len(todo)} PDFs de acceso abierto.', done=0, total=len(todo))
         commands = []
         for source in todo:
             dest = contained(self.folder, 'acquisition/' + source['source_id'])
@@ -699,6 +885,7 @@ class Engine:
             raise Pause('NEEDS_SOURCE_REVIEW' if any(s.get('validation_status') == 'valid' for s in self.sources) else 'NEEDS_CORPUS',
                         'Faltan PDFs validados y con identidad verificada. Usa ez rescue para revisar o importar fuentes.')
         self.checkpoint('upload')
+        self.progress(f'Cargando {len(verified)} artículos en tu NotebookLM.', done=0, total=len(verified))
         if not self.state.get('notebook_id'):
             shared = self.project_notebook(verified) if notebook_reuse_enabled() else None
             if shared:
@@ -714,6 +901,7 @@ class Engine:
         # A project notebook holds other runs' sources; queries pass --source, so they never mix.
         if not shared and any(s.get('id') not in known_ids and s.get('title') not in known_titles for s in remote):
             raise Pause('remote_corpus_drift', 'El notebook contiene fuentes sin reconciliar. Revisa el corpus antes de añadir documentos.', 4)
+        to_upload = []
         for source in verified:
             # Verify local bytes again before sending them outside the machine.
             path = Path(source['pdf_path'])
@@ -741,24 +929,14 @@ class Engine:
                     link_or_copy(path, staged)
                 if sha256(staged.read_bytes()).hexdigest() != source['content_sha256']:
                     raise Pause('NEEDS_TRACEABILITY_REPAIR', 'La copia preparada para subida cambió.', 4)
-                source['upload_pending'] = True
-                self.save_sources()
-                try:
-                    data = self.notebook(['source', 'add', '--notebook', notebook_id, '--type', 'file', '--mime-type', 'application/pdf', '--title', title, str(staged)], 180)
-                except Pause as exc:
-                    if exc.reason in ('auth_required', 'notebooklm_missing', 'quota_exhausted'):
-                        source['upload_pending'] = False
-                        self.save_sources()
-                    raise
-                source_id = data.get('id') or data.get('source', {}).get('id')
-                if not source_id:
-                    raise Pause('remote_reconciliation', 'NotebookLM no devolvió un ID de fuente verificable.')
-                source['notebook_source_id'] = source_id
+                to_upload.append((source, title, staged))
+                continue
             source['upload_pending'] = False
             # Each save writes the whole manifest into the journal: resuming re-saved 18 unchanged sources, 2 to 3 minutes
             # each time, and the journal reached 95 MB (2026-10-12).
             if (source.get('notebook_source_id'), source.get('upload_pending')) != before:
                 self.save_sources()
+        self.send_uploads(notebook_id, to_upload, len(verified) - len(to_upload), len(verified))
         self.register_notebook(verified)
         self.checkpoint('readiness')
         expected = {s['notebook_source_id'] for s in verified}
@@ -837,6 +1015,42 @@ class Engine:
         missing = [s for s in verified if not any(same_content(r, s) for r in remote)]
         return notebook_id if len(remote) + len(missing) <= NOTEBOOK_SOURCE_LIMIT else None
 
+    def send_uploads(self, notebook_id, to_upload, already, total):
+        """Send the staged PDFs, a few at a time, and record each id as its upload answers.
+
+        An upload takes about 10 s, so a corpus of 30 articles spent five minutes sending them one by one
+        (2026-12-24). The reconciliation does not change: every upload keeps its deterministic title, the
+        manifest marks the whole group as pending before any of it leaves, and one that lands while the group
+        fails is found by that title on the next run.
+        """
+        done = already
+        while to_upload:
+            group, to_upload = to_upload[:uploads_at_once()], to_upload[uploads_at_once():]
+            self.progress(f'Cargando los artículos en tu NotebookLM: van {done + len(group)} de {total}.',
+                          done=done, total=total)
+            for source, _, _ in group:
+                source['upload_pending'] = True
+            self.save_sources()
+            commands = [['source', 'add', '--notebook', notebook_id, '--type', 'file', '--mime-type', 'application/pdf',
+                         '--title', title, str(staged)] for _, title, staged in group]
+            try:
+                answers = self.notebook_many(commands, 180) if len(group) > 1 else [self.notebook(commands[0], 180)]
+            except Pause as exc:
+                if exc.reason in ('auth_required', 'notebooklm_missing', 'quota_exhausted'):
+                    for source, _, _ in group:
+                        if not source.get('notebook_source_id'):
+                            source['upload_pending'] = False
+                    self.save_sources()
+                raise
+            for (source, _, _), data in zip(group, answers):
+                source_id = data.get('id') or data.get('source', {}).get('id')
+                if not source_id:
+                    raise Pause('remote_reconciliation', 'NotebookLM no devolvió un ID de fuente verificable.')
+                source['notebook_source_id'] = source_id
+                source['upload_pending'] = False
+                self.save_sources()
+            done += len(group)
+
     def register_notebook(self, verified):
         if not self.state.get('notebook_shared'):
             return
@@ -862,7 +1076,8 @@ class Engine:
                     and source.get('notebook_status') != 'processing_stuck':
                 continue
             if screening != 'include':
-                reason = {'exclude': 'excluded_by_screening', 'uncertain': 'screening_uncertain'}.get(screening, 'not_screened')
+                reason = ('beyond_notebook_capacity' if source.get('narrowed_for_question') else
+                          {'exclude': 'excluded_by_screening', 'uncertain': 'screening_uncertain'}.get(screening, 'not_screened'))
             elif source.get('notebook_status') == 'processing_stuck':
                 reason = 'processing_stuck'
             elif source.get('duplicate_of'):
@@ -886,14 +1101,15 @@ class Engine:
                 not any(s['source_id'] == p['source_id'] and s.get('notebook_status') == 'ready' for s in self.sources)]
 
     def page_of(self, source, passage):
-        from .pages import find_page, page_texts
+        """(página del grueso del pasaje, página donde empieza), o (None, None) sin PDF o sin ubicarlo."""
+        from .pages import page_span, page_texts
         path = source.get('pdf_path')
         if not path or not Path(path).is_file():
-            return None
+            return None, None
         cache = self.__dict__.setdefault('_pages', {})
         if path not in cache:
             cache[path] = page_texts(path)
-        return find_page(passage, cache[path])
+        return page_span(passage, cache[path]) or (None, None)
 
     def bibliography(self, refs):
         by_remote = {s.get('notebook_source_id'): s for s in self.sources if s.get('notebook_source_id')}
@@ -910,8 +1126,13 @@ class Engine:
                       'pdf_path': source.get('pdf_path'), 'pdf_source': source.get('pdf_source'),
                       'origin_url': provenance.get('final_url') or provenance.get('origin'),
                       'source_version': provenance.get('source_version')}
-            page = self.page_of(source, ref.get('cited_text') or '')
-            result.append(dict(ref, source={k: v for k, v in fields.items() if v not in (None, '', [])}, **({'page': page} if page else {})))
+            page, starts_on = self.page_of(source, ref.get('cited_text') or '')
+            # `starts_on` solo cuando difiere: el pasaje que cruza el corte de página se cita por donde está
+            # el grueso del texto, y dónde empieza se dice aparte en vez de elegir entre las dos.
+            where = {'page': page} if page else {}
+            if page and starts_on and starts_on != page:
+                where['starts_on'] = starts_on
+            result.append(dict(ref, source={k: v for k, v in fields.items() if v not in (None, '', [])}, **where))
         return result
 
     def qa(self, review=None):
@@ -926,6 +1147,7 @@ class Engine:
                 atomic_json(qa_dir / ('manifest-' + manifest['corpus_hash'] + '.json'), manifest)
             manifest = {'corpus_hash': self.state['corpus_hash'], 'answers': []}
         remote_ids = [s['notebook_source_id'] for s in self.sources if s.get('notebook_status') == 'ready']
+        todo = []
         for question in self.contract['plan']['notebook_questions']:
             qhash = digest(question)
             existing = next((q for q in manifest['answers'] if q['question_hash'] == qhash), None)
@@ -945,21 +1167,32 @@ class Engine:
                 continue
             if self.blocking_policies(question):
                 continue
-            pending = sum(1 for q in self.contract['plan']['notebook_questions']
-                          if not any(a['question_hash'] == digest(q) for a in manifest['answers']))
-            self.checkpoint(next_action=f'Consultando NotebookLM: quedan {pending} preguntas. Cada una tarda alrededor de un '
-                                        'minuto, lo mismo que en la web de NotebookLM.')
-            args = ['ask', '--notebook', self.state['notebook_id'], '--new']
-            for source_id in scoped_sources(question, remote_ids):
-                args += ['--source', source_id]
-            args += [question['text'] + '\nCita las fuentes que respaldan cada afirmación y declara explícitamente lo que el corpus no permite responder.']
-            response = self.notebook(args, QUESTION_SECONDS)
-            path = qa_dir / (self.state['corpus_hash'][:12] + '-' + qhash[:12] + '.json')
-            atomic_json(path, response)
-            manifest['answers'].append({'question_id': question['id'], 'question_hash': qhash, 'scope_ids': question['scope_ids'],
-                                        'path': str(path.relative_to(self.folder)), 'sha256': sha256(path.read_bytes()).hexdigest()})
-            self.state['qa_manifest_hash'] = digest(manifest)
-            self.store.commit(self.state, {'qa/manifest.json': manifest})
+            todo.append(question)
+        total = len(self.contract['plan']['notebook_questions'])
+        asked = total - len(todo)
+        while todo:
+            group, todo = todo[:questions_at_once()], todo[questions_at_once():]
+            self.checkpoint(next_action=f'Consultando NotebookLM: quedan {len(group) + len(todo)} preguntas, de a '
+                                        f'{len(group)}. Cada tanda tarda alrededor de un minuto, lo mismo que una '
+                                        'pregunta en la web de NotebookLM.')
+            self.progress(f'Preguntándole a NotebookLM: van {asked + len(group)} de {total} preguntas. Cada tanda '
+                          'tarda alrededor de un minuto, igual que en su web.', done=asked, total=total)
+            self.guard_chat(self.state['notebook_id'])
+            arg_lists = []
+            for question in group:
+                args = ['ask', '--notebook', self.state['notebook_id'], '--new']
+                for source_id in scoped_sources(question, remote_ids):
+                    args += ['--source', source_id]
+                arg_lists.append(args + [question['text'] + CITATION_SENTENCE])
+            for question, response in zip(group, self.notebook_many(arg_lists, QUESTION_SECONDS)):
+                qhash = digest(question)
+                path = qa_dir / (self.state['corpus_hash'][:12] + '-' + qhash[:12] + '.json')
+                atomic_json(path, response)
+                manifest['answers'].append({'question_id': question['id'], 'question_hash': qhash, 'scope_ids': question['scope_ids'],
+                                            'path': str(path.relative_to(self.folder)), 'sha256': sha256(path.read_bytes()).hexdigest()})
+                self.state['qa_manifest_hash'] = digest(manifest)
+                self.store.commit(self.state, {'qa/manifest.json': manifest})
+            asked += len(group)
         if not manifest['answers']:
             # A valid empty manifest is a record of withheld work, never a PASS.
             self.state['qa_manifest_hash'] = digest(manifest)
@@ -1005,11 +1238,54 @@ class Engine:
             current = candidate
         return batches + ([current] if current else [])
 
+    def verification_key(self, batch):
+        from .audit import SUPPORT_PROTOCOL
+        return digest({'claims': batch, 'contract_hash': self.state['contract_hash'], 'corpus_hash': self.state['corpus_hash'],
+                       'support_protocol': SUPPORT_PROTOCOL})
+
+    def verification_args(self, batch):
+        from .audit import verification_prompt
+        args = ['ask', '--notebook', self.state['notebook_id'], '--new']
+        for source_id in sorted({r['source_id'] for c in batch for r in c['references']}):
+            args += ['--source', source_id]
+        return args + [verification_prompt(batch)]
+
+    def keep_verification(self, key, path, response):
+        atomic_json(path, response)
+        receipts = dict(self.state.get('verification_receipts', {}))
+        receipts[key] = sha256(path.read_bytes()).hexdigest()
+        self.checkpoint(verification_receipts=receipts)
+
+    def prefetch_verification(self, batches):
+        """Ask the batches that have no answer yet several at a time, so that `verify` finds them cached.
+
+        Verification is the longest stage of a research and every batch waits alone for about a minute; asking
+        two at a time took −30 % of that waiting in the live measurement (2026-12-24). Nothing else changes: the
+        answer is kept with the same receipt as a single question's, and a batch NotebookLM refuses for its size
+        is left to `verify`, which splits it.
+        """
+        if questions_at_once() < 2:
+            return
+        pending = [(self.verification_key(batch), batch) for batch in batches]
+        pending = [(key, batch) for key, batch in pending if not self.state.get('verification_receipts', {}).get(key)]
+        while pending:
+            group, pending = pending[:questions_at_once()], pending[questions_at_once():]
+            if len(group) < 2:
+                return
+            self.guard_chat(self.state['notebook_id'])
+            try:
+                responses = self.notebook_many([self.verification_args(batch) for _, batch in group], QUESTION_SECONDS)
+            except Pause as exc:
+                if exc.reason != 'question_too_long':
+                    raise
+                continue
+            for (key, _), response in zip(group, responses):
+                self.keep_verification(key, self.folder / 'verification' / (key + '.json'), response)
+
     def verify(self, batch):
         """One NotebookLM verdict question per batch, cached by receipt; oversized questions are split."""
-        from .audit import SUPPORT_PROTOCOL, batch_verdicts, verification_prompt
-        key = digest({'claims': batch, 'contract_hash': self.state['contract_hash'], 'corpus_hash': self.state['corpus_hash'],
-                      'support_protocol': SUPPORT_PROTOCOL})
+        from .audit import batch_verdicts, verification_prompt
+        key = self.verification_key(batch)
         path = self.folder / 'verification' / (key + '.json')
         cached = self.state.get('verification_receipts', {}).get(key)
         if cached:
@@ -1017,11 +1293,9 @@ class Engine:
                 raise ContractError('La QA de respaldo no coincide con su recibo.')
             response = read_json(path)
         else:
-            args = ['ask', '--notebook', self.state['notebook_id'], '--new']
-            for source_id in sorted({r['source_id'] for c in batch for r in c['references']}):
-                args += ['--source', source_id]
+            self.guard_chat(self.state['notebook_id'])
             try:
-                response = self.notebook([*args, verification_prompt(batch)], QUESTION_SECONDS)
+                response = self.notebook(self.verification_args(batch), QUESTION_SECONDS)
             except Pause as exc:
                 if exc.reason != 'question_too_long':
                     raise
@@ -1030,10 +1304,7 @@ class Engine:
                                              'reason': 'verification_question_too_long'}}
                 half = len(batch) // 2
                 return {**self.verify(batch[:half]), **self.verify(batch[half:])}
-            atomic_json(path, response)
-            receipts = dict(self.state.get('verification_receipts', {}))
-            receipts[key] = sha256(path.read_bytes()).hexdigest()
-            self.checkpoint(verification_receipts=receipts)
+            self.keep_verification(key, path, response)
         receipt = {'path': str(path.relative_to(self.folder)), 'sha256': self.state['verification_receipts'][key]}
         return {claim_id: dict(verdict, **receipt) for claim_id, verdict in batch_verdicts(response, self.sources, batch).items()}
 
@@ -1172,13 +1443,17 @@ class Engine:
         batches = self.verification_batches(claims)
         self.checkpoint(next_action=f'Verificando {len(claims)} afirmaciones en {len(batches)} consultas a NotebookLM, '
                                     'de alrededor de un minuto cada una.')
+        self.progress(f'Comprobando {len(claims)} afirmaciones contra las fuentes, en {len(batches)} consultas de '
+                      'alrededor de un minuto cada una.', done=0, total=len(batches))
+        self.prefetch_verification(batches)
         for batch in batches:
             verdicts.update(self.verify(batch))
-        for claim in claims:
-            verdict = verdicts[claim['id']]
-            if verdict.get('reason') in UNGROUNDED and verdict.get('batch_size', 1) > 1:
-                # Batch answers may lose native citations; ask about the claim alone.
-                verdicts.update(self.verify([claim]))
+        alone = [[claim] for claim in claims
+                 if verdicts[claim['id']].get('reason') in UNGROUNDED and verdicts[claim['id']].get('batch_size', 1) > 1]
+        self.prefetch_verification(alone)
+        for batch in alone:
+            # Batch answers may lose native citations; ask about the claim alone.
+            verdicts.update(self.verify(batch))
         for claim in claims:
             verdict = verdicts[claim['id']]
             if verdict.get('reason') in UNGROUNDED and verdict.get('stated_verdict') == 'supported':
@@ -1376,6 +1651,23 @@ class Engine:
                             '4) otra pregunta del mismo proyecto, que reutiliza los PDFs ya cargados.' if delivered else
                             'NotebookLM no respondió con citas verificables. Revisa las preguntas QA o el corpus.')
 
+    def answer_as_it_stands(self):
+        """The delivery already made, which a later pause must not take away.
+
+        Every pause wrote `answer: unavailable`, so one `ez continue` over a finished run, with NotebookLM
+        failing, left the run looking as if it had no answer while `answer.json` sat there intact and the report
+        kept its claims (seen on the real corpus, 2026-12-24). A delivery is undone by integrity, never by a
+        service that did not answer today.
+        """
+        saved = self.state.get('answer') or {}
+        if saved.get('status') not in ('complete', 'partial') or not (self.folder / 'answer.json').exists():
+            return {'status': 'unavailable'}
+        report = read_json(self.folder / 'answer.json')
+        if report.get('contract_hash') != self.state.get('contract_hash') \
+                or report.get('corpus_hash') != self.state.get('corpus_hash'):
+            return {'status': 'unavailable'}
+        return deepcopy(saved)
+
     def execute(self, review=None, screening=None):
         try:
             if self.state.get('sources_hash') and digest(self.sources) != self.state['sources_hash']:
@@ -1396,7 +1688,7 @@ class Engine:
         except ReviewError as exc:
             # The host's review is unusable as submitted; the run's evidence is intact.
             self.checkpoint(execution={'status': 'waiting_user'}, legacy_signals=[exc.reason],
-                            integrity={'status': 'pending'}, next_action=str(exc), answer={'status': 'unavailable'})
+                            integrity={'status': 'pending'}, next_action=str(exc), answer=self.answer_as_it_stands())
             return 2
         except ContractError as exc:
             self.checkpoint(execution={'status': 'blocked_integrity'}, legacy_signals=['NEEDS_TRACEABILITY_REPAIR'],
@@ -1410,7 +1702,8 @@ class Engine:
             self.checkpoint(choices=exc.choices,
                             execution={'status': 'blocked_integrity' if exc.code == 4 else 'waiting_service' if exc.code == 3 else 'waiting_user'},
                             integrity={'status': 'fail' if exc.code == 4 else 'pending'},
-                            legacy_signals=[exc.reason], next_action=exc.message, answer={'status': 'unavailable'})
+                            legacy_signals=[exc.reason], next_action=exc.message,
+                            answer={'status': 'unavailable'} if exc.code == 4 else self.answer_as_it_stands())
             return exc.code
         except KeyboardInterrupt:
             self.checkpoint(execution={'status': 'cancelled'}, next_action='La corrida quedó guardada; usa ez continue.')

@@ -19,7 +19,11 @@ pausa que la nombre.
 Arma el plan con
 `ez plan <corrida> --qa "<pregunta>" … --query proveedor:"<texto>" … --json`. Valida sin
 escribir en la corrida ni consultar servicios, guarda la propuesta en `proposals/` y devuelve
-la estimación. Con el visto bueno de la persona, impórtalo con el comando que indica
+la estimación. **Muéstrale a la persona la estimación entera antes de pedirle el sí, el dinero incluido**: el
+`text` ya dice los minutos y el rango en dólares, y `estimate.cost` trae `who_pays` (es su cuenta de IA, no EZ,
+y NotebookLM no gasta tokens de ella), el rango de la verificación y en `basis` de dónde salen esos números y
+que dependen de su modelo y su plan. No lo omitas ni lo redondees hacia abajo: el costo lo paga ella y hasta
+ahora se enteraba después. Con el visto bueno de la persona, impórtalo con el comando que indica
 (`ez continue <corrida> --contract <propuesta> --json`). Para cambiarlo, vuelve a usar
 `ez plan`.
 
@@ -73,6 +77,13 @@ ellos citan, y vuelve a pausar una sola vez («Segunda ronda»); esos candidatos
 `linked_to_included`. Solo se descargan los incluidos, hasta `budgets.max_sources` (40 por
 defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
 `corpus_exclusions`.
+
+Cuando la pregunta reutiliza la base del proyecto (`discovery_mode: reuse_only`) y la base tiene
+más artículos que `max_sources`, EZ ya no se detiene: elige con la búsqueda local los que van a
+NotebookLM y deja el resto fuera de ESA pregunta con la razón `beyond_notebook_capacity`. Esos
+artículos siguen en la base y se consultan en local sin límite. Decile a la persona a cuántos de
+sus artículos fue la pregunta y cuántos tiene la base, que es lo que dice `progress.say`, y no
+tomes lo que quedó fuera como ausencia: es una elección de a qué preguntar, no evidencia.
 
 ## PDFs y bandeja
 
@@ -138,15 +149,26 @@ NotebookLM, como un minuto cada una, y después coteja cada pasaje citado contra
 nombra. `passages_checked` son los pasajes que se encontraron en la página que citan, sea literalmente (`literal`) o
 con el formato nivelado (`format`: saltos de línea, palabras cortadas por un guion, comillas tipográficas y
 guiones largos), con los espacios ignorados (`spacing`, porque NotebookLM también pega palabras que la página
-separa: «resistance in Mtb.Association of»), o empezando ahí y siguiendo en la página de al lado
+separa: «resistance in Mtb.Association of»), partido en dos o tres tramos por algo que la página mete en el
+medio (`in_pieces`, con `pieces`: un número de página o un signo que la cita no conservó, caídos adentro del
+pasaje), o empezando ahí y siguiendo en la página de al lado
 (`spans_pages`, que dice en `continues_on` dónde termina). Un pasaje que está entero en la página siguiente no
 cuenta: ese es `another_page`. Los números, los signos, las mayúsculas y la puntuación **no** se nivelan: un
-`-2` que dice `2` no es el mismo pasaje. `passages_unchecked` son los que no están comprobados ahí, con su
+`-2` que dice `2` no es el mismo pasaje. Por eso en `in_pieces` los huecos son cortos y no pueden
+tener ninguna letra: una cita que dice «aumentó» donde la página dice «no aumentó» se leería como dos tramos con
+el «no» en el hueco. Un hueco con cifras solo pasa si cae en medio de la prosa, que es donde cae un número de
+página, y nunca al lado de un signo de número. `passages_unchecked` son los que no están comprobados ahí, con su
 nivel y su motivo: `another_page` dice en qué otra página del mismo PDF aparece, y `words_only` que en esa
 página están casi todas sus palabras pero no el pasaje tal cual, que es lo que pasa con columnas, tablas y
 leyendas de figura, donde NotebookLM lee en otro orden que la extracción local. Nada de eso los convierte en
 falsos, pero sí significa que no se cotejaron: si usas uno, dilo así y lee la página con `ez pdf --source`.
 Encontrar el pasaje tampoco dice que responda la pregunta: eso lo juzgas tú al leerlo.
+
+Cada pasaje que `ez recall` sirve trae, además de la página que su fuente citó (`page`), la página donde el
+texto está de verdad (`page_found`) y con qué nivel se encontró (`page_level`), y `continues_on` cuando empieza
+ahí y sigue en la siguiente. La página citada no se pisa, porque lo que dijo la fuente es parte del registro,
+pero **se cita `page_found`**: de 13 citas leídas a mano sobre los artículos reales, 5 estaban una página
+corrida, así que una tesis las citaría mal. Cuando alguna no coincide, el `next_action` de recall lo dice.
 
 Cada afirmación que dejó una extracción queda marcada con `from_extraction`, por el `plan.extraction` de su
 contrato o por la pregunta con que `ez curate --run` abre la corrida, para que las corridas hechas antes de

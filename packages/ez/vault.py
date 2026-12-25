@@ -104,7 +104,7 @@ def records(runs_root, project, integrity_issues=None, runs=None, verify=True):
     from .presenter import claim_citation
     from .contracts import ContractError
     found = []
-    for row in history(Path(runs_root), project, limit=500) if runs is None else runs:
+    for row in history(Path(runs_root), project, limit=500, issues=integrity_issues) if runs is None else runs:
         folder = Path(row['path'])
         answer, state = valid_answer(folder)
         if not answer:
@@ -134,6 +134,44 @@ def records(runs_root, project, integrity_issues=None, runs=None, verify=True):
                                         'source': ref.get('source') or {'source_id': ref.get('source_id')}}
                                        for ref in claim.get('references', []) if ref.get('cited_text')]})
     return found
+
+
+def locate_pages(runs_root, hits, sources, integrity_issues=None):
+    """Where each served passage really sits, beside the page its source cited.
+
+    The page a claim carries is the one NotebookLM gave, and the cotejo of 2026-12-25 showed what that costs the
+    person: of 13 citations read by hand on the real articles, 5 were one page off, so a thesis would cite the
+    wrong page. The cotejo knew it and the claim did not, because it is a report of its own run and nothing of it
+    reached what `recall` serves.
+
+    So each passage of what is actually served, at most a handful, is looked for in its own PDF, and the answer
+    carries `page_found` and `page_level` beside `page`. Nothing is rewritten: the page the source cited stays,
+    and the found one sits next to it, because what the source said is part of the record.
+    """
+    from . import local_pdf
+    from .contracts import ContractError
+    cached = {}
+    for hit in hits:
+        for passage in hit.get('passages', []):
+            source_id = (passage.get('source') or {}).get('source_id')
+            page, text = passage.get('page'), passage.get('text') or ''
+            if not source_id or not page or len(text.split()) < 6 or source_id not in sources:
+                continue
+            if source_id not in cached:
+                try:
+                    cached[source_id] = dict(enumerate(page_cache(runs_root, sources[source_id]), 1))
+                except (ContractError, OSError) as exc:
+                    cached[source_id] = None
+                    if integrity_issues is not None:
+                        integrity_issues.append({'source_id': source_id, 'problem': str(exc)})
+            pages = cached[source_id]
+            if not pages:
+                continue
+            where = local_pdf.locate(text, pages, page)
+            passage['page_level'] = where['level']
+            passage['page_found'] = where.get('page')
+            if where.get('continues_on'):
+                passage['continues_on'] = where['continues_on']
 
 
 def words(text):
@@ -310,6 +348,11 @@ def latinize(word):
     return word
 
 
+# Lo que `kin` necesita para poder comparar dos palabras: por debajo de esto solo sabe responder por pertenencia
+# exacta, porque ni el prefijo ni la cola se miran (ver la guarda de `kin`).
+KIN_SHORTEST = 6
+
+
 def kin(word, vocabulary):
     """Does the corpus hold this word, or a near form of it?
 
@@ -318,24 +361,83 @@ def kin(word, vocabulary):
     corpus held (2026-12-08). A shared prefix catches the language pairs (proteoma/proteome), a
     shared tail catches the compounds of a family (…transferasas), and comparing the two spellings
     catches the Greek and Latin ones (mycobacteria/micobacterias).
+
+    The tail has to be long, and this is why: with 8 characters it joined «germinación» to «eliminación»,
+    because Spanish derivation gives both the same «minación», and that one match made a question about seed
+    germination read as covered by a corpus that never mentions it (bank version 3 with the base full,
+    2026-12-25). A family's name is longer than a suffix: «siltransferasas» is 15 characters, so the tail that
+    catches a family still catches it, and «minación» no longer catches anything.
     """
     if word in vocabulary:
         return True
     asked = latinize(word)
     for other in vocabulary:
-        if len(word) < 6 or len(other) < 6:
+        if len(word) < KIN_SHORTEST or len(other) < KIN_SHORTEST:
             continue
         near = latinize(other)
         if word[:6] == other[:6] or asked[:6] == near[:6]:
             return True
-        if len(word) >= 10 and len(other) >= 10 and (word[-8:] == other[-8:] or asked[-8:] == near[-8:]):
+        if len(word) >= FAMILY_TAIL and len(other) >= FAMILY_TAIL and (
+                word[-FAMILY_TAIL:] == other[-FAMILY_TAIL:] or asked[-FAMILY_TAIL:] == near[-FAMILY_TAIL:]):
             return True
     return False
+
+
+def kin_word(word, vocabulary):
+    """The corpus's own spelling of a word of the question, when it holds one.
+
+    `kin` answers whether the corpus holds a near form; this answers which, because a suggested search has to be
+    written the way the articles write it («ethambutol», not «etambutol»). The shortest match wins, so a family's
+    compound does not displace the plain term.
+    """
+    if word in vocabulary:
+        return word
+    asked = latinize(word)
+    matches = []
+    for other in vocabulary:
+        if len(word) < KIN_SHORTEST or len(other) < KIN_SHORTEST:
+            continue
+        near = latinize(other)
+        if word[:6] == other[:6] or asked[:6] == near[:6] or (
+                len(word) >= FAMILY_TAIL and len(other) >= FAMILY_TAIL
+                and (word[-FAMILY_TAIL:] == other[-FAMILY_TAIL:] or asked[-FAMILY_TAIL:] == near[-FAMILY_TAIL:])):
+            matches.append(other)
+    return sorted(matches, key=lambda other: (len(other), other))[0] if matches else None
+
+
+def search_suggestion(asked, vocabulary, fit):
+    """What to search for when the person's own articles do not answer.
+
+    Telling someone that their corpus does not answer leaves them where they started; the next step is a search,
+    and the words it needs are not the ones they asked with: 35 of the 37 questions of the bank held words the
+    corpus never contains, almost all of it the question being in Spanish and the articles in English
+    (2026-12-24). So the suggestion carries both spellings, the question's and the corpus's own, taken from the
+    project's own text. It is a proposal of what to look for, never evidence: EZ does not know whether such
+    articles exist, and new papers still come only through `ez research`.
+    """
+    if fit not in ('absent', 'thin'):
+        return None
+    subject = sorted(distinctive(asked))
+    if not subject:
+        return None
+    corpus_words = {word: kin_word(word, vocabulary) for word in subject}
+    in_corpus = [corpus_words[word] or word for word in subject]
+    queries = [' AND '.join(subject)]
+    if in_corpus != subject:
+        queries.append(' AND '.join(in_corpus))
+    return {'why': fit, 'queries': queries,
+            'terms_in_corpus_language': {word: found for word, found in corpus_words.items() if found and found != word},
+            'note': 'Búsqueda sugerida a partir de las palabras de la pregunta y de cómo las escribe el corpus del '
+                    'proyecto. No es evidencia y no dice que esos artículos existan; los artículos nuevos entran '
+                    'solo con ez research.'}
 
 
 # Thresholds of corpus_fit, a first cut over the measurements of 2026-12-08, to calibrate with
 # gold_set_benchmark/puntuar_recall.py over a real corpus before anyone leans on the exact numbers.
 COVERED_COVERAGE, ABSENT_COVERAGE, VOCABULARY_FLOOR = 0.5, 0.35, 0.5
+# How much of a word's tail two words have to share to count as the same family. A derivation suffix of Spanish
+# is shorter than this; a family's own name («siltransferasas», 15) is longer.
+FAMILY_TAIL = 12
 DISTINCTIVE_WORDS, ABSENT_HITS = 2, 3
 
 
@@ -368,8 +470,19 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=T
         return 'absent', []
     if not asked:
         return 'thin', []
-    off = sorted(w for w in asked if not kin(w, vocabulary))
-    held = (len(asked) - len(off)) / len(asked)
+    # Una palabra de menos de KIN_SHORTEST caracteres no cuenta como ausente del corpus, y el motivo es de
+    # mecánica y no de vocabulario: `kin` ni siquiera compara palabras tan cortas, así que para ellas solo puede
+    # responder por pertenencia exacta, y en una base chica eso es ruido. Medido sobre los dos bancos y las dos
+    # bases: no rompe ninguna pregunta, arregla R14 de la v3 y N05, N11 y N14 de la v4, y R32 y R33 siguen sin
+    # salir cubiertas (2026-12-25). Lo que se pierde está dicho: si el tema de una pregunta es una palabra corta
+    # («sars»), deja de pesar; en R33 la sostiene «escapan», y ningún banco tiene todavía un caso que lo pruebe
+    # solo.
+    foreign = sorted(w for w in asked if not kin(w, vocabulary))
+    off = [w for w in foreign if len(w) >= KIN_SHORTEST]
+    # La guarda del idioma cuenta TODAS las palabras que el corpus no tiene, cortas incluidas: lo que mide no es
+    # el tema sino si la pregunta está escrita en otra lengua que los PDF, y ahí las palabras cortas son la
+    # señal más clara («qué», «dice», «el»).
+    held = (len(asked) - len(foreign)) / len(asked)
     # Delivered claims speak the person's language and the PDFs their own: whichever reached further decides.
     reach = max(coverage, pdf_coverage)
     if not claims and held < VOCABULARY_FLOOR:
@@ -379,6 +492,20 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=T
     if off and reach < ABSENT_COVERAGE:
         return 'absent', off
     if reach < COVERED_COVERAGE or (off and not pdf_coverage):
+        return 'thin', off
+    # A word the corpus does not hold, not even as a near form, is the question's own subject often enough that
+    # «covered» cannot be said over it: with the base full, «germinación de semillas» and «spike del SARS-CoV-2»
+    # both read as covered because the words that were present were the longest ones, and `distinctive` only
+    # refuses when ALL of them are missing (bank version 3, 2026-12-25). Capping at `thin` and not at `absent` is
+    # deliberate: a false `absent` costs the person a search.
+    #
+    # Only AT the floor of covered, and that is the whole lesson of measuring it twice. Over the full base no
+    # covered question of the bank has a word outside the corpus, so capping always looked free; scored again
+    # over the same bank with 177 claims instead of 3.079 it cost three right answers, because in a small base
+    # the words that fall outside are ordinary ones and not the subject («activo», «enlaces», «editar»), which
+    # is exactly what happens to someone starting their base. What tells the two apart is how far the corpus
+    # reached: the three it broke are at 0,60 and 0,67, and the two it fixes sit at the floor itself.
+    if off and reach <= COVERED_COVERAGE:
         return 'thin', off
     return 'covered', off
 
@@ -398,7 +525,9 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
     from .workspace import topic_words
     from .context import history
     integrity_issues = []
-    runs = history(Path(runs_root), project, limit=500)  # once: records and the PDF list read the same runs
+    # A run left out because its journal does not verify is reported here, not dropped in silence: without it
+    # a recall over an altered journal looked exactly like a project that never had that run (2026-12-24).
+    runs = history(Path(runs_root), project, limit=500, issues=integrity_issues)
     rows = records(runs_root, project, integrity_issues, runs, verify=False)
     documents = [words(' '.join([r['text'], r['context'] or ''] + [p['text'] + ' ' + (p['source'].get('title') or '') for p in r['passages']]))
                  for r in rows]
@@ -426,6 +555,8 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         touched |= topic_words(' '.join([hit['text'], hit['context'] or ''] + [p['text'] for p in hit['passages']]))
     coverage = round(len(asked & touched) / len(asked), 2) if asked else 0.0
     sources = project_sources(runs_root, project, runs=runs)
+    # The run tree is swept once, so the sources found here are the ones the located pages use too.
+    locate_pages(runs_root, hits, {s['source_id']: s for s in sources}, integrity_issues)
     # A named work counts as the other words did, so «Smith 2019» looked answered by claims from other works (2026-10-11).
     known = sources + [p['source'] for r in rows for p in r['passages']]
     absent_works = [label for label, is_work in named_works(question) if label.startswith('10.') and not any(is_work(s) for s in known)]
@@ -474,7 +605,12 @@ def recall(runs_root, project, question, limit=8, pdf_limit=6):
         # Filling the limit with the best of what there is reads as an answer by abundance: 8 claims came back
         # for a subject the corpus never mentions (2026-12-08).
         hits = hits[:ABSENT_HITS]
-    return {'claims_in_project': len(rows),
+    suggestion = search_suggestion(asked, vocabulary, fit)
+    # Cuántas obras tiene la base lo dice EZ y no el recuento de lo servido: en la corrida del arnés del
+    # 2026-12-25 el operador contó los artículos a partir de las afirmaciones que le llegaron y le dio a la
+    # persona un número incompleto como si fuera el total (`hits` son los mejores, no todos).
+    return {'claims_in_project': len(rows), 'sources_in_project': len(sources),
+            **({'suggested_search': suggestion} if suggestion else {}),
             'claims_from_extraction': sum(bool(r.get('from_extraction')) for r in rows),
             'hits': hits, 'coverage': coverage, 'evidence': evidence,
             'corpus_fit': fit, 'off_corpus_words': off_corpus,

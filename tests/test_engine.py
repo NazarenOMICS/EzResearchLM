@@ -33,6 +33,8 @@ class Service:
         self.discovery_records = []
         self.verification_passage = None
         self.fulltext = 'Introducción. Pasaje de prueba, sin contenido académico real. Otro párrafo correcto de la misma fuente.'
+        # The questions the notebook's chat holds before EZ asks: anything EZ did not write it must not delete.
+        self.chat_turns = []
 
     def __call__(self, args, **kwargs):
         self.calls.append(args)
@@ -53,6 +55,10 @@ class Service:
             value = {'notebook': {'id': 'nb1'}}
         elif args[1] == 'list':
             value = {'notebooks': self.notebooks}
+        elif args[1] == 'history':
+            value = {'notebook_id': 'nb1', 'conversation_id': 'chat1', 'count': len(self.chat_turns),
+                     'qa_pairs': [{'turn': number, 'question': question, 'answer': 'Respuesta.'}
+                                  for number, question in enumerate(self.chat_turns, 1)]}
         elif args[1:3] == ['source', 'add']:
             self.upload_count += 1
             # The real CLI's file upload uses the filename even with --title.
@@ -486,3 +492,334 @@ class TransactionTests(unittest.TestCase):
             with self.assertRaises(ContractError):
                 store.recover(repair=True)
             self.assertEqual(read_json(path), {'user_edit': True})
+
+
+class EZDoesNotDeleteAChatItDidNotWriteTests(EngineTests):
+    """`ask --new` deletes the notebook's current conversation, and the turns are not recoverable. In a project
+    notebook that chat is the person's too: what they typed there was lost at EZ's next question, and in a live
+    extraction that happened before anyone knew (2026-12-24)."""
+
+    def test_a_foreign_turn_stops_the_run_and_asks_the_person(self):
+        self.service.chat_turns = ['¿Qué dicen estos papers sobre mi tesis?']
+        code, state = self.run_engine()
+        self.assertEqual(code, 2)
+        self.assertIn('notebook_chat_not_ours', state.get('legacy_signals', []) + [state.get('pause_reason')])
+        self.assertIn('--accept-chat-reset', state['next_action'])
+        self.assertFalse(any(call[1] == 'ask' for call in self.service.calls))
+
+    def test_the_chat_of_ez_itself_is_deleted_without_asking(self):
+        from ez.engine import CITATION_SENTENCE
+        self.service.chat_turns = ['Pregunta anterior de EZ.' + CITATION_SENTENCE,
+                                   'EZ_VERDICT qa1-1: supported']
+        _, state = self.run_engine()
+        self.assertNotIn('notebook_chat_not_ours', state.get('legacy_signals', []) + [state.get('pause_reason')])
+        self.assertTrue(any(call[1] == 'ask' for call in self.service.calls))
+
+    def test_the_chat_is_read_once_per_process_and_not_before_every_question(self):
+        self.run_engine()
+        self.run_engine(self.review())  # the verification asks again, in the same process as nothing new was read
+        self.assertGreater(sum(1 for call in self.service.calls if call[1] == 'ask'), 1)
+        self.assertEqual(sum(1 for call in self.service.calls if call[1] == 'history'), 2)
+
+    def test_the_person_can_allow_the_delete_and_it_is_journalled(self):
+        self.service.chat_turns = ['Algo que escribió la persona.']
+        self.assertEqual(self.run_engine()[0], 2)
+        self.assertFalse(any(call[1] == 'ask' for call in self.service.calls))
+        with lock(self.folder):
+            store = Store(self.folder)
+            state = store.state()
+            store.append('decision', {'kind': 'chat_reset_allowed', 'actor': 'user'})
+            state['chat_reset_allowed'] = True
+            store.update(state)
+        self.run_engine()
+        self.assertTrue(any(call[1] == 'ask' for call in self.service.calls))
+
+
+class ADeliveryIsNotTakenAwayByAPauseTests(EngineTests):
+    """One `ez continue` over a finished run, with NotebookLM failing, left it looking as if it had no answer
+    while answer.json sat there intact (seen on the real corpus, 2026-12-24)."""
+
+    def deliver(self):
+        self.run_engine()
+        self.run_engine(self.review())
+        state = Store(self.folder).state()
+        self.assertIn(state['answer']['status'], ('complete', 'partial'))
+        return state['answer']['status']
+
+    def test_a_service_that_fails_today_does_not_undo_what_was_delivered(self):
+        from ez.process import Result
+        delivered = self.deliver()
+        service = self.service
+
+        def failing(args, **kwargs):
+            if args[1] in ('ask', 'list', 'history') or args[1:3] == ['source', 'list']:
+                return Result(1, '', 'not authenticated', None)
+            return service(args, **kwargs)
+
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            engine = Engine(self.folder, runner=failing)
+            code = engine.execute()
+        self.assertIn(code, (2, 3))
+        self.assertEqual(engine.state['answer']['status'], delivered)
+        self.assertTrue((self.folder / 'answer.json').exists())
+
+    def test_an_integrity_failure_does_take_it_away(self):
+        self.deliver()
+        with lock(self.folder):
+            store = Store(self.folder)
+            state = store.state()
+            state['sources_hash'] = '0' * 64
+            store.update(state)
+        code, state = self.run_engine()
+        self.assertEqual(code, 4)
+        self.assertEqual(state['answer']['status'], 'unavailable')
+
+    def test_a_run_with_nothing_delivered_still_says_unavailable(self):
+        code, state = self.run_engine()
+        self.assertEqual(code, 2)
+        self.assertEqual(state['answer']['status'], 'unavailable')
+
+
+class ThePersonSeesWhereTheRunIsTests(EngineTests):
+    """A research takes five to ten minutes and the person watches a still conversation: phase, signals and
+    next_action are written for the agent, and nothing was written for them (2026-12-24)."""
+
+    def test_each_stage_leaves_a_line_in_plain_words_with_its_count(self):
+        self.run_engine()
+        progress = Store(self.folder).state()['progress']
+        self.assertIn('NotebookLM', progress['say'])
+        self.assertEqual(progress['total'], 2)  # the plan's two questions
+        self.assertNotIn('ez ', progress['say'])
+        self.assertNotIn('--', progress['say'])
+
+    def test_the_wait_carries_that_line_so_the_agent_can_relay_it(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from ez.cli import main
+        self.run_engine()
+        output = StringIO()
+        with redirect_stdout(output), patch('ez.cli.load_environment'):
+            main(['--root', str(Path(self.temp.name).resolve()), 'wait', str(self.folder), '--seconds', '0', '--json'])
+        value = json.loads(output.getvalue())
+        self.assertIn('say', value['progress'])
+        self.assertEqual(value['progress'], Store(self.folder).state()['progress'])
+
+    def test_the_upload_counts_the_articles_as_they_go(self):
+        lines = []
+        original = Engine.progress
+
+        def noted(engine, say, done=None, total=None):
+            lines.append(say)
+            return original(engine, say, done, total)
+
+        with patch.object(Engine, 'progress', noted):
+            self.run_engine()
+        self.assertTrue(any('Cargando los artículos' in line and 'van 1 de 1' in line for line in lines), lines)
+
+
+class AskingNotebookLMTwoAtATimeTests(EngineTests):
+    """Waiting for NotebookLM is a third of a research's clock and 85 % of an extraction's, and the wait is the
+    same with one question in flight or two (measured live, 2026-12-24)."""
+
+    def unblocked_run(self):
+        """A run whose two questions are both askable: the shared fixture blocks the second one on purpose."""
+        contract = draft('Pregunta de prueba', {})
+        contract['plan'] = {'status': 'ready',
+                            'queries': [{'id': 'q1', 'text': 'query', 'provider': 'crossref', 'scope_ids': ['sq1']}],
+                            'notebook_questions': [{'id': 'qa1', 'text': 'Pregunta', 'scope_ids': ['sq1']},
+                                                   {'id': 'qa2', 'text': 'Otra', 'scope_ids': ['sq1']},
+                                                   {'id': 'qa3', 'text': 'Una tercera', 'scope_ids': ['sq1']}],
+                            'stop_rule': 'Una ronda'}
+        folder, state = create_run(Path(self.temp.name), 'Pregunta de prueba', {}, contract)
+        state.update(discovery_complete=True, sources_hash=digest(self.sources))
+        with lock(folder):
+            Store(folder).commit(state, {'sources.json': self.sources})
+        return folder
+
+    def groups_of(self, folder):
+        sizes = []
+        original = Engine.notebook_many
+
+        def noted(engine, arg_lists, seconds):
+            sizes.append(len(arg_lists))
+            return original(engine, arg_lists, seconds)
+
+        with lock(folder), patch('ez.engine.executable', return_value='notebooklm'), \
+             patch.object(Engine, 'notebook_many', noted):
+            engine = Engine(folder, runner=self.service)
+            engine.execute(None)
+        return sizes, Store(folder).state()
+
+    def test_three_questions_go_in_a_group_of_two_and_one(self):
+        folder = self.unblocked_run()
+        sizes, _ = self.groups_of(folder)
+        self.assertEqual(sizes, [2, 1])
+        manifest = read_json(folder / 'qa' / 'manifest.json')
+        self.assertEqual([a['question_id'] for a in manifest['answers']], ['qa1', 'qa2', 'qa3'])
+
+    def test_each_question_still_opens_its_own_conversation(self):
+        folder = self.unblocked_run()
+        self.groups_of(folder)
+        asks = [call for call in self.service.calls if call[1] == 'ask']
+        self.assertEqual(len(asks), 3)
+        for call in asks:
+            self.assertIn('--new', call)
+
+    def test_one_at_a_time_is_still_possible(self):
+        folder = self.unblocked_run()
+        with patch.dict('os.environ', {'EZ_QUESTIONS_AT_ONCE': '1'}):
+            sizes, _ = self.groups_of(folder)
+        self.assertEqual(sizes, [1, 1, 1])
+
+    def test_the_person_is_told_how_far_the_questions_got(self):
+        folder = self.unblocked_run()
+        _, state = self.groups_of(folder)
+        self.assertIn('preguntas', state['progress']['say'])
+        self.assertEqual(state['progress']['total'], 3)
+
+    def test_the_verification_batches_are_asked_in_a_group_too(self):
+        sizes = []
+        claims = [{'id': f'c{n}', 'text': f'Afirmación {n}', 'references': [{'source_id': 's1'}]} for n in range(4)]
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            engine = Engine(self.folder, runner=self.service)
+            engine.state.update(notebook_id='nb1', corpus_hash='a' * 64)
+            engine.chat_checked = True
+            with patch.object(Engine, 'notebook_many', lambda self, arg_lists, seconds: sizes.append(len(arg_lists)) or
+                             [{'answer': 'x', 'citations': []} for _ in arg_lists]):
+                engine.prefetch_verification([claims[:2], claims[2:]])
+        self.assertEqual(sizes, [2])
+        self.assertEqual(len(engine.state['verification_receipts']), 2)
+
+
+class SendingTwoPdfsAtOnceTests(EngineTests):
+    """An upload takes about 10 s and a corpus of 30 articles spent five minutes sending them one by one."""
+
+    def two_sources(self):
+        second = self.folder / 'otra.pdf'
+        writer = PdfWriter(); writer.add_blank_page(width=72, height=90)
+        with second.open('wb') as f:
+            writer.write(f)
+        sources = self.sources + [{'source_id': 's2', 'title': 'Otra fuente', 'pdf_path': str(second),
+                                   'content_sha256': sha256(second.read_bytes()).hexdigest(), 'validation_status': 'valid',
+                                   'identity_status': 'verified', 'notebook_status': 'pending',
+                                   'acquisition_status': 'downloaded'}]
+        state = Store(self.folder).state()
+        state.update(sources_hash=digest(sources))
+        with lock(self.folder):
+            Store(self.folder).commit(state, {'sources.json': sources})
+        return sources
+
+    def test_both_pdfs_go_in_one_group(self):
+        self.two_sources()
+        sizes = []
+        original = Engine.notebook_many
+        with patch.object(Engine, 'notebook_many',
+                          lambda engine, commands, seconds: sizes.append([c[1] for c in commands])
+                          or original(engine, commands, seconds)):
+            self.run_engine()
+        self.assertIn(['add', 'add'], sizes)
+        self.assertEqual(self.service.upload_count, 2)
+
+    def test_an_interrupted_group_is_reconciled_by_title_without_reuploading(self):
+        self.two_sources()
+        self.service.interrupt_upload = True
+        self.assertEqual(self.run_engine()[0], 3)
+        self.assertEqual(self.run_engine()[0], 2)
+        # Two titles went up; the interrupted answer is found again by its title, not sent twice.
+        self.assertEqual(self.service.upload_count, 2)
+        self.assertEqual(len({s['title'] for s in self.service.sources}), 2)
+
+    def test_one_at_a_time_is_still_possible(self):
+        self.two_sources()
+        grouped = []
+        original = Engine.notebook_many
+        with patch.dict('os.environ', {'EZ_UPLOADS_AT_ONCE': '1'}), \
+             patch.object(Engine, 'notebook_many',
+                          lambda engine, commands, seconds: grouped.append([c[1] for c in commands])
+                          or original(engine, commands, seconds)):
+            self.run_engine()
+        self.assertNotIn(['add', 'add'], grouped)
+        self.assertEqual(self.service.upload_count, 2)
+
+
+class ABaseBiggerThanOneNotebookQuestionTests(unittest.TestCase):
+    """A consolidated base is meant to grow, but one research carries at most max_sources articles into
+    NotebookLM, so a project with 60 of them could not be asked anything new (2026-12-25)."""
+
+    def setUp(self):
+        from local_pdf_fixture import make_pdf
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        from ez.contracts import draft
+        contract = draft('¿Qué dice el contador azul sintético?', {'project': 'prueba'})
+        contract['plan'] = {'status': 'ready', 'queries': [], 'stop_rule': 'Una ronda', 'discovery_mode': 'reuse_only',
+                            'notebook_questions': [{'id': 'qa1', 'text': 'Contador azul', 'scope_ids': ['sq1']}]}
+        contract['budgets'] = dict(contract['budgets'], max_sources=2)
+        self.folder, state = create_run(Path(self.temp.name), '¿Qué dice el contador azul sintético?',
+                                        {'project': 'prueba'}, contract)
+        # The fixture writes the page text as ASCII, so these synthetic pages carry no accents.
+        texts = {'s1': ['El contador azul sintetico paso de -2 a +3 unidades en esta prueba.'],
+                 's2': ['Este documento sintetico habla del contador verde y de nada mas.'],
+                 's3': ['Otro documento sintetico sobre el contador rojo, sin relacion.']}
+        self.sources = []
+        for source_id, pages in texts.items():
+            pdf = self.folder / (source_id + '.pdf')
+            make_pdf(pdf, pages)
+            self.sources.append({'source_id': source_id, 'title': 'Fuente ' + source_id, 'pdf_path': str(pdf),
+                                 'content_sha256': sha256(pdf.read_bytes()).hexdigest(), 'validation_status': 'valid',
+                                 'identity_status': 'verified', 'notebook_status': 'pending',
+                                 'acquisition_status': 'downloaded'})
+        state.update(sources_hash=digest(self.sources))
+        with lock(self.folder):
+            Store(self.folder).commit(state, {'sources.json': self.sources})
+        self.service = Service()
+
+    def run_engine(self):
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            engine = Engine(self.folder, runner=self.service)
+            code = engine.execute(None)
+        return code, engine
+
+    def test_the_question_goes_to_what_fits_instead_of_stopping_the_run(self):
+        code, engine = self.run_engine()
+        self.assertNotIn('corpus_limit', engine.state.get('legacy_signals', []))
+        self.assertEqual(self.service.upload_count, 2)
+        chosen = [s['source_id'] for s in read_json(self.folder / 'sources.json')
+                  if s.get('screening', 'include') == 'include']
+        self.assertEqual(len(chosen), 2)
+        # The question is about the blue counter, so that article is one of the two.
+        self.assertIn('s1', chosen)
+
+    def test_what_stayed_out_says_why_and_is_not_an_absence(self):
+        self.run_engine()
+        state = Store(self.folder).state()
+        left = [e for e in state.get('corpus_exclusions', []) if e.get('reason') == 'beyond_notebook_capacity']
+        self.assertEqual(len(left), 1)
+        source = next(s for s in read_json(self.folder / 'sources.json') if s['source_id'] == left[0]['source_id'])
+        self.assertIn('Sigue en la base', source['screening_reason'])
+
+    def test_a_base_that_fits_is_left_alone(self):
+        sources = self.sources[:2]
+        state = Store(self.folder).state()
+        state.update(sources_hash=digest(sources))
+        with lock(self.folder):
+            Store(self.folder).commit(state, {'sources.json': sources})
+        self.run_engine()
+        self.assertEqual([s.get('screening', 'include') for s in read_json(self.folder / 'sources.json')],
+                         ['include', 'include'])
+
+
+class ABaseWithAnUnreadablePdfTests(ABaseBiggerThanOneNotebookQuestionTests):
+    """The ranking reads every article's text, and a PDF that cannot be read must not stop the run there: the
+    upload verifies the bytes of what it sends and pauses with the reason the person can act on."""
+
+    def test_an_unreadable_pdf_goes_last_instead_of_raising(self):
+        sources = read_json(self.folder / 'sources.json')
+        broken = next(s for s in sources if s['source_id'] == 's1')
+        Path(broken['pdf_path']).write_bytes(b'no es un PDF')
+        code, engine = self.run_engine()
+        chosen = [s['source_id'] for s in read_json(self.folder / 'sources.json')
+                  if s.get('screening', 'include') == 'include']
+        # s1 was the closest to the question, but its bytes no longer match, so it is not one of the two sent.
+        self.assertNotIn('s1', chosen)
+        self.assertEqual(len(chosen), 2)

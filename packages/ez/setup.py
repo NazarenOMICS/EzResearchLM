@@ -33,8 +33,38 @@ INTRODUCTION = {
 }
 
 
-def onboarding(checks):
+def ez_command():
+    """The exact way to call this EZ in a terminal: «ez» only when that name resolves to this install.
+
+    The install is fine and `install.json` points at the right path, but the environment's folder is not on
+    Windows' PATH, so a new terminal answers that `ez` does not exist: the person who owns the machine could not
+    run it himself, and every message that says «corre ez setup --login» with the bare name sends the next one
+    into the same wall (2026-12-24).
+    """
+    import shutil
+    script = Path(sys.executable).parent / ('ez.exe' if os.name == 'nt' else 'ez')
+    found = shutil.which('ez')
+    if found and script.is_file() and Path(found).resolve() == script.resolve():
+        return 'ez'
+    if not script.is_file():
+        return found or 'ez'
+    # PowerShell needs the call operator for a quoted path; cmd and the shells take the quoted path alone.
+    return f'& "{script}"' if os.name == 'nt' else f'"{script}"'
+
+
+def spelled(command, prefix=None):
+    """A command as the person has to type it on this machine."""
+    prefix = ez_command() if prefix is None else prefix
+    return command if prefix == 'ez' or not command.startswith('ez ') else prefix + command[2:]
+
+
+def onboarding(checks, prefix=None):
     """First-use steps in order: who acts, whether it is done, and what the agent says to the user."""
+    prefix = ez_command() if prefix is None else prefix
+    return [dict(step, command=spelled(step['command'], prefix)) for step in onboarding_steps(checks)]
+
+
+def onboarding_steps(checks):
     return [
         {'id': 'notebooklm_installed', 'done': checks.get('notebooklm_installed', False) and not checks.get('login_browser_missing')
                                      and not checks.get('notebooklm_foreign'),
@@ -329,7 +359,13 @@ def prepare(root, check=False, install_notebooklm=False, unpaywall_email=None, p
     else:
         checks['next_action'] = 'Falta NotebookLM. EZ puede instalarlo en un entorno aislado con ez setup --install-notebooklm; después debes iniciar sesión.'
     checks['introduction'] = INTRODUCTION
+    # How this EZ is called here, so no message sends the person to a name their terminal does not know.
+    checks['ez_command'] = ez_command()
     checks['onboarding'] = onboarding(checks)
+    if checks['ez_command'] != 'ez':
+        checks['ez_command_note'] = ('La carpeta de EZ no está en el PATH, así que en una terminal nueva «ez» no '
+                                     'existe. Escríbele a la persona los comandos con esta forma exacta, '
+                                     f'empezando por {checks["ez_command"]}.')
     checks['next_step'] = next((step for step in checks['onboarding'] if not step['done']), None)
     if not checks['unpaywall_configured']:
         # Unpaywall is the widest open-access index; without a contact email EZ skips it and more PDFs fail.
