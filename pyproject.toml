@@ -7,7 +7,7 @@ name = "ezresearchlm"
 version = "0.2.0a3"
 description = "NotebookLM-centered evidence pipeline for traceable academic research."
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = [
   "requests>=2.31",
   "beautifulsoup4>=4.12",
@@ -28,7 +28,11 @@ ez-mcp = "ez.mcp_server:main"
 [tool.setuptools]
 package-dir = {"" = "packages/paper_search", "ez" = "packages/ez"}
 py-modules = ["search_topic"]
-packages = ["paper_search_mcp", "paper_search_mcp.academic_platforms", "ez"]
+# `ez.schemas` holds the JSON schemas, not code, but setuptools treats any directory as importable and warned
+# «Package 'ez.schemas' is absent from the `packages` configuration» on every install: half a screen of warnings
+# in front of someone installing EZ for the first time, who has no way to tell them from an error (2026-12-25).
+# Naming it as a package costs nothing and silences it; the schemas keep travelling as package data.
+packages = ["paper_search_mcp", "paper_search_mcp.academic_platforms", "ez", "ez.schemas"]
 
 [tool.setuptools.package-data]
 ez = ["schemas/*.json"]

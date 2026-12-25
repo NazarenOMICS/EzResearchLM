@@ -2078,3 +2078,17 @@ no. Sin las afirmaciones de ausencia, 18 de 24.
 Lo que se puede afirmar hoy, y nada más: EZ muestra el pasaje y la página. No que cada afirmación esté
 respaldada, porque aun con todos sus pasajes comprobados 3 de 13 lo estaban solo en parte.
 
+## 2026-12-25 — La instalación, corrida de verdad por primera vez
+
+`scripts/install.sh` se había escrito leyendo, no corriendo. Corrida de punta a punta en una carpeta vacía de
+Linux: clona, crea el entorno DENTRO del clon, instala con `requirements.lock`, deja `.venv/bin/ez`, corre
+`ez setup --check` y `ez setup`, y termina diciendo la ruta exacta. Funciona, y `ez setup --check` del EZ
+instalado responde con su `introduction` y su `onboarding`.
+
+Lo que sí encontró: la instalación escupía media pantalla de advertencias de setuptools antes del mensaje final
+(«Package 'ez.schemas' is absent from the `packages` configuration» y `project.license` como tabla TOML), que
+alguien que instala EZ por primera vez no puede distinguir de un error. Las dos son de empaquetado y están
+arregladas: `ez.schemas` se nombra como paquete, los esquemas siguen viajando como datos y `license` pasa a la
+forma de cadena. La instalación ahora no imprime ninguna advertencia. En Windows (`install.ps1`) sigue sin
+correrse: eso necesita la máquina de Naza.
+
