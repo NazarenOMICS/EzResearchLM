@@ -92,12 +92,38 @@ def body_pages(pages):
     return kept
 
 
+def asked_before(root, project, question):
+    """Saved questions that share most of their words with this one: maybe the same, asked in another way."""
+    from .words import plain_words
+    def content(text):
+        return {word for word in plain_words(text) if len(word) > 3}
+    asked, found = content(question), []
+    for path in folder(root, project).glob('*.json'):
+        try:
+            record = load(path)
+        except (ContractError, OSError, ValueError):
+            continue
+        other = content(record['question'])
+        if record.get('status') and record['question'] != question and len(asked & other) * 2 >= max(len(asked | other), 1):
+            found.append(record['question'])
+    return sorted(found)[:3]
+
+
 def find(root, project, question, formulations=()):
     """Candidate passages for a question, searched as asked and in each formulation given. Records what was searched."""
-    from .vault import bm25, pdf_chunks, records, verified, words
+    from .themes import abstract_end
+    from .vault import bm25, page_cache, pdf_chunks, records, verified, words
     path = record_path(root, project, question)
     formulations = [' '.join(f.split()) for f in formulations or () if f and f.strip()]
     sources = library(root, project)
+    earlier = load(path) if path.exists() else {}
+    if earlier.get('status') and not formulations:
+        previous = served(root, sources, earlier)
+        if previous['status'] != 'broken' and not previous['articles_added_since']:
+            return {'kind': 'find', 'project': project, 'question': question, 'already_answered': previous,
+                    'must_do': 'Ya la preguntó sobre estos mismos artículos y EZ volvió a comprobar cada frase en su página. Dale '
+                               'esa respuesta con sus frases, y dile que es la guardada.',
+                    'next_action': 'Si quiere buscarla de nuevo, repite ez find con --terms.'}
     chunks, issues = [], []
     for source in sources:
         try:
@@ -147,6 +173,13 @@ def find(root, project, question, formulations=()):
             claims.append({'marker': row['marker'], 'citation': row['citation'], 'text': row['text'],
                            'passages': [{'page': p['page'], 'text': p['text'],
                                          'source_id': (p['source'] or {}).get('source_id')} for p in row['passages'][:2]]})
+    # A passage of the introduction tells what others found, and may say the opposite of the article that carries it.
+    own, by_id = {}, {source['source_id']: source for source in sources}
+    for index in dict.fromkeys(i for rows_ in ranked for i, _ in rows_ if chunks[i]['marker'] in taken):
+        source = by_id[chunks[index]['source']['source_id']]
+        name = about(source)['citation']
+        if name not in own and (ending := abstract_end(page_cache(root, source))):
+            own[name] = ending
     with lock(folder(root, project)):
         record = load(path) if path.exists() else {'project': project, 'question': question, 'searched': []}
         record['searched'] = list(dict.fromkeys([*record['searched'], *formulations]))
@@ -154,11 +187,14 @@ def find(root, project, question, formulations=()):
         save(path, record)
     previous = served(root, sources, record) if record.get('status') else None
     return {'kind': 'find', 'project': project, 'question': question, 'articles_searched': len(sources) - len(issues),
-            'formulations': record['searched'], 'candidates': chosen, 'claims': claims,
-            **({'already_answered': previous} if previous else {}), **({'integrity_issues': issues} if issues else {}),
+            'formulations': record['searched'], 'candidates': chosen, 'abstract_ends': own, 'claims': claims,
+            **({'already_answered': previous} if previous else {}),
+            **({'asked_before': alike} if (alike := asked_before(root, project, question)) else {}), **({'integrity_issues': issues} if issues else {}),
             'must_do': ('Lee los pasajes: que coincidan palabras no quiere decir que respondan. Distingue lo que el '
                         'artículo halló de lo que cuenta de otros trabajos, y no pases por respuesta un pasaje vecino '
-                        '(otra población, otra medida, otro tema parecido). Para ver la página entera: ez pdf '
+                        '(otra población, otra medida, otro tema parecido). abstract_ends trae el final del resumen de cada '
+                        'uno, donde dice qué halló él mismo: si alguno halló lo contrario, va en la respuesta con su frase. '
+                        'Para ver la página entera: ez pdf '
                         '--source <id> --pages N. No le contestes a la persona todavía: registra el resultado con ez '
                         'answer, que comprueba las frases.'),
             'next_action': (('Busca otra vez con --terms "<la pregunta en el idioma de los artículos>", al menos dos '

@@ -7,7 +7,7 @@ import unittest
 from ez import answers
 from ez.adding import add
 from ez.contracts import ContractError
-from ez.themes import absent_works, printed_keywords, survey
+from ez.themes import absent_works, abstract_end, printed_keywords, survey
 from local_pdf_fixture import make_pdf
 
 RESULT = 'The blue counter rose from 12 to 30 units after the second week of trials.'
@@ -78,6 +78,13 @@ class OwnBibliographyTests(unittest.TestCase):
         self.assertIn('Example', saved['quotes'][0]['source']['citation'])
         later = answers.find(self.root, 'p', QUESTION)
         self.assertEqual(later['already_answered']['text'], 'Subió de 12 a 30.')
+        # Nothing changed, so it is served at once; searching again is asked for with --terms.
+        self.assertNotIn('candidates', later)
+        self.assertEqual(answers.find(self.root, 'p', '¿Cuánto subió ese contador azul?', TERMS)['asked_before'], [QUESTION])
+        make_pdf(self.folder / 'four.pdf', article('Fourth imaginary study', 'A blue counter that never moved at all.'))
+        self.load()
+        later = answers.find(self.root, 'p', QUESTION)
+        self.assertEqual((later['already_answered']['articles_added_since'], 'candidates' in later), (1, True))
         page = (self.root.parent / 'projects' / 'p' / 'bibliografia.html').read_text(encoding='utf-8')
         self.assertIn(RESULT, page)
         self.assertIn('#page=2', page)
@@ -129,6 +136,11 @@ class MapTests(unittest.TestCase):
         self.assertEqual(printed_keywords(['Title\nKeywords: the blue effect, green counter, Volume 9, A et al\nIntroduction\nText, more']),
                          ['blue effect', 'green counter'])
         self.assertEqual(printed_keywords(['No list here.']), [])
+
+    def test_the_end_of_the_abstract_says_what_the_work_itself_found(self):
+        page = 'Title\n' + 'Earlier reports saw a rise. ' * 15 + 'Contrary to them, we saw no rise.\nKeywords: blue counter, trials\nIntroduction\nMore'
+        self.assertTrue(abstract_end([page]).endswith('Contrary to them, we saw no rise.'))
+        self.assertIsNone(abstract_end(['A page without the list.']))
 
     def test_a_subject_of_almost_every_article_is_not_a_group(self):
         page = 'Keywords: blue counter, {}\nIntroduction\n' + 'blue counter {} ' * 4

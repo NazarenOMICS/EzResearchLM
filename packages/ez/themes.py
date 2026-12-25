@@ -39,6 +39,13 @@ def printed_keywords(pages):
     return found if len(found) > 1 else []
 
 
+def abstract_end(pages, limit=700):
+    """The last lines of the abstract, where a work says what it found itself: what comes before its keywords."""
+    text = '\n'.join(page or '' for page in pages[:2]).replace('\r', '')
+    match = KEYWORDS.search(text)
+    return ' '.join(text[:match.start()].split())[-limit:] if match and match.start() > 300 else None
+
+
 def key(text):
     """Plain words with the plural levelled, so «testing effects» and «testing effect» are one subject."""
     from .words import plain_words

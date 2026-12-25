@@ -64,7 +64,9 @@ Sirve para una persona que ya tiene sus PDFs y pregunta a todos a la vez. No usa
    artículos citan y no están en la carpeta. El mapa cuenta palabras: no es evidencia.
 2. `ez find "<pregunta>" --project <proyecto> --terms "<formulación>" --terms "<otra>"`, con las
    formulaciones en el idioma de los artículos. Devuelve pasajes candidatos, no una respuesta. Si trae
-   `already_answered`, esa pregunta ya se respondió en otra conversación.
+   `already_answered`, esa pregunta ya se respondió en otra conversación; `asked_before` nombra las
+   parecidas, por si es la misma con otras palabras. `abstract_ends` dice qué halló cada artículo: si uno
+   contradice a otro, van los dos en la respuesta.
 3. Lee los pasajes y registra **uno** de tres resultados con `ez answer "<la misma pregunta>"`:
    respondida (`--text` y un `--quote "[EZ:pdf-…-pN]: <frase exacta>"` por artículo, también los que
    no coinciden entre sí), respondida en parte (suma `--missing` y `--search`) o no está

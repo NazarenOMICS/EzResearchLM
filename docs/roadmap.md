@@ -1826,3 +1826,8 @@ el agente registra como respondida una pregunta que no lo está.
 
 El mapa no usa modelo: los temas son palabras clave impresas y las obras que faltan salen de comparar títulos en las
 listas de referencias. Queda previsto `source_kind` para separar un protocolo propio de un artículo; no está construido.
+
+La comparación chica contra un agente común está en `docs/evaluation/bibliografia-propia-2026-12-25.md`. Mostró un error
+serio, corregido el mismo día: EZ citó la introducción de un artículo que contaba resultados ajenos a favor y no dijo que
+ese mismo artículo halló lo contrario. Desde entonces `ez find` entrega el final del resumen de cada artículo candidato, y una
+pregunta ya respondida sobre los mismos artículos se sirve guardada, sin volver a buscar.
