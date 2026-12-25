@@ -2092,3 +2092,33 @@ arregladas: `ez.schemas` se nombra como paquete, los esquemas siguen viajando co
 forma de cadena. La instalación ahora no imprime ninguna advertencia. En Windows (`install.ps1`) sigue sin
 correrse: eso necesita la máquina de Naza.
 
+
+
+## 2026-12-25 — El pasaje partido por el encabezado de su propia página
+
+De las 1.380 citas que la extracción de 24 fuentes solo pudo ubicar por sus palabras, 829 (60 %) tenían casi
+todo el pasaje en la página que citan y fallaban por una sola razón: NotebookLM pega el encabezado, el número
+de página o una leyenda adentro del pasaje («Chapter 3observation that…»). Eso no es un pasaje distinto, es la
+página metiendo texto suyo en el medio.
+
+Nivel nuevo `in_pieces`, con su cuenta de tramos, que cuenta como comprobado: el pasaje aparece en la página en
+tres tramos o menos, en orden, con huecos de hasta 60 caracteres y ningún tramo de menos de 12. `literal` no se
+tocó, que sigue siendo la puerta de las afirmaciones, y nada se aflojó: los espacios se ignoran como ya
+permitía `spacing`, y los números, los signos, los acentos y la puntuación tienen que coincidir igual.
+
+El agujero que había que tapar, encontrado por los tests antes de medir nada: un número cambiado siempre se
+puede leer como dos tramos con el signo en el hueco, así que «from 2» contra una página que dice «from -2»
+pasaba como comprobado. Por eso el corte solo puede caer entre dos letras: un encabezado parte la prosa, un
+número equivocado parte al lado del número.
+
+## 2026-12-25 — Las formas de decir que un trabajo no trae algo
+
+El detector de ausencias se leyó a mano sobre las 25 fuentes que no se habían usado para escribir la regla: de
+50 afirmaciones marcadas, 3 estaban de más y 1 era dudosa; de 50 sin marcar, 9 traían una negación que la regla
+no veía y 4 eran dudosas. Las formas que se escapaban ya están: «no evalúa», «ni compara» (la regla solo miraba
+«no», nunca «ni»), «no formula», «no enuncia», «no forman parte del texto», «ausente en el corpus», y las que se
+escriben sin verbo negado, «sin precisar», «sin incluir», «sin identificación».
+
+Lo que NO se cambió, a propósito: el límite que el propio trabajo cuenta de sí mismo («no se incluyeron las
+interacciones… porque») se sigue marcando, porque es una ausencia igual y marcarla solo impide que cuente como
+comprobada. Dejar afuera esa forma pedía una regla que nadie midió.

@@ -473,6 +473,20 @@ class SayingThatAWorkLacksSomethingTests(unittest.TestCase):
                      'Tampoco se corrigieron los valores.'):
             self.assertTrue(asserts_absence(text), text)
 
+    def test_the_forms_that_escaped_the_first_rule_are_marked(self):
+        from ez.knowledge import asserts_absence
+        # Read by hand over the 25 sources that were not used to write the rule (2026-12-25): these nine forms
+        # carried a denial and went unmarked.
+        for text in ('El trabajo no evalúa el efecto del pH.',
+                     'No formula una hipótesis ni compara los grupos tratados.',
+                     'No enuncia el criterio de exclusión.',
+                     'Las secuencias no forman parte del texto publicado.',
+                     'El dato está ausente en el corpus consultado.',
+                     'Reporta 12 cepas sin precisar su origen.',
+                     'Da la media de las réplicas sin incluir la desviación.',
+                     'Informa el valor sin identificación de la fuente.'):
+            self.assertTrue(asserts_absence(text), text)
+
     def test_a_result_of_the_work_is_not_an_absence(self):
         from ez.knowledge import asserts_absence
         # «No se observaron diferencias» is something the work found and its page can hold; «no reporta» is not.

@@ -254,6 +254,54 @@ def as_spacing(text):
     return re.sub(r'\s+', '', as_format(text))
 
 
+# How far apart two pieces of the same quote may sit, and how short a piece may be. What splits a quote on its
+# own page is a running head, a page number or a figure label glued into the text («Chapter 3observation that…»),
+# which is tens of characters, not hundreds: of the 1.380 citations that only matched by their words in the
+# extraction of 2026-12-25, 829 held almost the whole passage on the page they cite, broken like that.
+PIECE_GAP, LEAST_PIECE, MOST_PIECES = 60, 12, 3
+
+
+def in_pieces(quote, page, most=MOST_PIECES, gap=PIECE_GAP, least=LEAST_PIECE):
+    """How many ordered pieces of the page the quote takes, when something is glued into the middle of it.
+
+    Nothing is loosened: the pieces are compared with every space ignored, as `as_spacing` already allows, and a
+    digit, a sign, an accent and a point still have to match. What this adds is that the page may carry
+    something of its own INSIDE the passage, which is why each gap is bounded and a piece cannot be a scrap:
+    three distant fragments stitched into a sentence are not a passage, and must not pass as one.
+
+    The cut itself is bounded too, and that is what keeps a changed digit out: a quote that says «from 2» where
+    the page says «from -2» can always be read as two pieces with the sign left in the gap, so a cut is only
+    allowed between two letters. A running head breaks prose; a wrong number breaks beside the number.
+    """
+    asked, held = as_spacing(quote), as_spacing(page)
+    if not asked or not held:
+        return None
+    at, cursor, pieces = 0, 0, 0
+    while at < len(asked):
+        pieces += 1
+        if pieces > most:
+            return None
+        low, high, found = 1, len(asked) - at, None
+        while low <= high:  # the longest prefix of what is left that the page still holds, after the last piece
+            middle = (low + high) // 2
+            position = held.find(asked[at:at + middle], cursor)
+            if position >= 0:
+                found, low = (position, middle), middle + 1
+            else:
+                high = middle - 1
+        if not found:
+            return None
+        position, length = found
+        if length < least and at + length < len(asked):
+            return None
+        if pieces > 1 and position - cursor > gap:
+            return None
+        if at and not (asked[at - 1].isalpha() and asked[at].isalpha()):
+            return None
+        at, cursor = at + length, position + length
+    return pieces
+
+
 def locate(quote, pages, cited_page, offset=0):
     """Where a quote sits, and how surely, without loosening what `literal` means.
 
@@ -261,6 +309,10 @@ def locate(quote, pages, cited_page, offset=0):
     This says something else, for the cross-check of an extraction: whether the quote is on the page it names,
     on another page of the same PDF, or only as the same words in another order. Every level but `literal` and
     `format` says that the passage was NOT checked where it was cited.
+
+    `in_pieces` is the page's own text cutting the passage in two or three: a running head, a page number or a
+    figure label glued in the middle. It counts as found on its page, with the same characters as every other
+    level, because what sits between the pieces belongs to the page and not to the quote.
     """
     page = pages.get(cited_page + offset) or ''
     if literal(quote, page):
@@ -271,6 +323,9 @@ def locate(quote, pages, cited_page, offset=0):
     tight = as_spacing(quote)
     if tight and as_spacing(page).find(tight) >= 0:
         return {'level': 'spacing', 'page': cited_page + offset}
+    taken = in_pieces(quote, page)
+    if taken and taken > 1:
+        return {'level': 'in_pieces', 'page': cited_page + offset, 'pieces': taken}
     # A passage that begins on the page it cites and runs into the next one is cited right: 29 of the pilot's
     # 340 unmatched citations were that. It only counts when the match starts before the page ends.
     following = pages.get(cited_page + offset + 1)

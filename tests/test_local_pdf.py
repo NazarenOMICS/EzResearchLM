@@ -391,6 +391,40 @@ class LocateGradesWithoutLooseningTheGateTests(unittest.TestCase):
             self.assertIn(local_pdf.locate(changed, pages, 1)['level'], ('words_only', None), changed)
 
 
+class APassageCutByTheHeadOfItsPageTests(unittest.TestCase):
+    """Of the 1.380 citations that only matched by their words in the extraction of 2026-12-25, 829 held almost
+    the whole passage on the page they cite, broken by a running head or a page number glued into the text."""
+
+    def test_a_running_head_glued_into_the_passage_still_counts_as_found_on_its_page(self):
+        pages = {1: 'Chapter 3The synthetic blue counter changed from -2 to +3 units in this fixture.'}
+        quote = 'The synthetic blue counter changed from -2 to +3 units in this fixture.'
+        # A head at the very start is already a substring once the format is levelled.
+        self.assertEqual(local_pdf.locate(quote, pages, 1)['level'], 'format')
+        pages = {1: 'The synthetic blue counter chan- Chapter 3 ged from -2 to +3 units in this fixture.'}
+        found = local_pdf.locate(quote, pages, 1)
+        self.assertEqual((found['level'], found['page'], found['pieces']), ('in_pieces', 1, 2))
+
+    def test_three_fragments_stitched_from_across_the_page_are_not_a_passage(self):
+        page = ('The synthetic blue counter changed in this fixture. ' + 'Filler of the same page. ' * 6
+                + 'from -2 to +3 units of the green counter.')
+        quote = 'The synthetic blue counter changed from -2 to +3 units'
+        self.assertIsNone(local_pdf.in_pieces(quote, page))
+        self.assertIn(local_pdf.locate(quote, {1: page}, 1)['level'], ('words_only', None))
+
+    def test_a_digit_a_sign_or_a_scrap_is_not_levelled_by_the_pieces_either(self):
+        page = 'The synthetic blue counter chan- Chapter 3 ged from -2 to +3 units in this fixture.'
+        for changed in ('The synthetic blue counter changed from 2 to +3 units in this fixture.',
+                        'The synthetic blue counter changed from -2 to +4 units in this fixture.',
+                        'the synthetic blue counter changed from -2 to +3 units in this fixture.'):
+            self.assertIsNone(local_pdf.in_pieces(changed, page), changed)
+        # A cut never sits beside a digit or a sign, which is what would let a changed number pass as an
+        # insert of the page: «from 2» against a page that says «from -2».
+        self.assertIsNone(local_pdf.in_pieces('counter changed from 2 to +3 units of the fixture',
+                                              'counter changed from -2 to +3 units of the fixture'))
+        # A piece of a handful of characters is a coincidence, not a piece of the passage.
+        self.assertIsNone(local_pdf.in_pieces('counter chan- ged from', 'counter chan' + 'x' * 30 + 'ged from'))
+
+
 class FindingThePdfCostsOneStatAndNotTwoTests(unittest.TestCase):
     """Reading the 707 claims of the real corpus made 1.777 identity checks over 30 files, about 0,48 ms each
     on Windows, and half of that was a stat that `digest` makes again. The check itself is not cached away."""

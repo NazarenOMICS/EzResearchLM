@@ -186,7 +186,8 @@ def extraction_plan(runs_root, project, selector=None, thin=None):
 # note; a claim says it in other words, and the pilot's sample had about 9 of 40 such claims where these phrases
 # caught 2 (2026-12-24). The list still only catches what it catches: it is a floor, not a filter.
 ABSENCE_PHRASES = ('solo se indican', 'el texto disponible', 'no es posible', 'al contar únicamente',
-                   'tampoco', 'sin correcciones', 'no hay correcciones')
+                   'tampoco', 'sin correcciones', 'no hay correcciones', 'no forman parte', 'no forma parte',
+                   'ausente en el corpus', 'ausentes en el corpus', 'no está disponible', 'no se dispone')
 
 # The verbs of REPORTING, which is what an absence claim denies: «el artículo no reporta la desviación». The
 # fixed phrases above only had the «no se …» forms, so the plain ones («no reporta», «no presenta», «no detalla»,
@@ -196,11 +197,24 @@ ABSENCE_PHRASES = ('solo se indican', 'el texto disponible', 'no es posible', 'a
 # The verbs of OBSERVING are deliberately left out — observar, detectar, encontrar, hallar, diferir — because
 # «no se observaron diferencias» is a RESULT of the work, which its page can hold and support, while «no reporta
 # la desviación» is about what the work does not say, and no page proves that.
+#
+# Read by hand over the 25 sources that were NOT used to write this rule, of the extraction of 2026-12-25: of 50
+# claims marked, 3 were over and 1 doubtful (a limit the work tells of itself, «no se incluyeron las
+# interacciones… porque»), and of 50 not marked, 9 carried a negation that this rule missed and 4 were doubtful.
+# The forms that escaped were «no evalúa», «ni compara», «no formula», «no enuncia», «no forman parte del
+# texto», «ausente en el corpus», «sin precisar», «sin incluir», «sin identificación»; they are here now. The
+# limit a work tells of itself is still marked: it is an absence all the same, and marking it only keeps it from
+# counting as checked, which is the safe side and the only one that can be defended without a rule nobody
+# measured.
 ABSENCE_VERBS = ('analiz', 'estudi', 'indic', 'detall', 'report', 'especific', 'present', 'inclu', 'mencion',
                  'describ', 'declar', 'document', 'cuantific', 'precis', 'aclar', 'defin', 'discut', 'inform',
-                 'consign', 'desglos', 'muestra', 'muestran', 'provee', 'proporcion', 'ofrec', 'brind')
-ABSENCE_PATTERN = re.compile(r'\bno\s+(?:se\s+|lo\s+|los\s+|las\s+|le\s+|les\s+|nos\s+)*(?:' +
+                 'consign', 'desglos', 'muestra', 'muestran', 'provee', 'proporcion', 'ofrec', 'brind',
+                 'evalú', 'evalu', 'compar', 'formul', 'enunci', 'identific', 'explicit', 'detalla')
+ABSENCE_PATTERN = re.compile(r'\b(?:no|ni)\s+(?:se\s+|lo\s+|los\s+|las\s+|le\s+|les\s+|nos\s+)*(?:' +
                              '|'.join(ABSENCE_VERBS) + r')', re.IGNORECASE)
+# «sin precisar la cepa», «sin incluir el control», «sin identificación de la fuente»: the same denial written
+# without a “no”, which the pattern above cannot see because it has no verb to deny.
+WITHOUT_PATTERN = re.compile(r'\bsin\s+(?:' + '|'.join(ABSENCE_VERBS) + r')', re.IGNORECASE)
 
 
 def asserts_absence(text, extra=()):
@@ -211,7 +225,8 @@ def asserts_absence(text, extra=()):
     2026-12-25 the only claim no reader supported was an absence that the cited page refuted.
     """
     lowered = (text or '').casefold()
-    return any(phrase in lowered for phrase in tuple(extra) + ABSENCE_PHRASES) or bool(ABSENCE_PATTERN.search(lowered))
+    return (any(phrase in lowered for phrase in tuple(extra) + ABSENCE_PHRASES)
+            or bool(ABSENCE_PATTERN.search(lowered)) or bool(WITHOUT_PATTERN.search(lowered)))
 
 
 def numbers(text):
@@ -317,7 +332,7 @@ def extract(runs_root, project, selector, limit=None):
             found.append(dict(row, quote=quote, **local_pdf.locate(quote, pages, page)))
     for row in found:
         row = {key: value for key, value in row.items() if key != 'quote'}
-        if row['level'] in ('literal', 'format', 'spacing', 'spans_pages'):
+        if row['level'] in ('literal', 'format', 'spacing', 'in_pieces', 'spans_pages'):
             checked.append(row)
         else:
             why = {'another_page': 'El pasaje está en otra página del mismo PDF, no en la citada.',
@@ -330,11 +345,13 @@ def extract(runs_root, project, selector, limit=None):
             'semantic_assessment': False, 'claims_asserting_absence': denials,
             'claims_with_numbers_off_the_page': off_page,
             'levels': {level: sum(row.get('level') == level for row in found)
-                       for level in ('literal', 'format', 'spacing', 'spans_pages', 'another_page', 'words_only',
-                                     None)},
+                       for level in ('literal', 'format', 'spacing', 'in_pieces', 'spans_pages', 'another_page',
+                                     'words_only', None)},
             'must_do': ('Di lo que esta fuente aportó solo con sus marcadores y su cita. Un pasaje en '
                         'passages_checked se encontró en la página que cita: literal, con el formato nivelado, '
-                        'con los espacios ignorados o empezando ahí y siguiendo en la página de al lado '
+                        'con los espacios ignorados, partido en dos o tres tramos por algo que la página mete '
+                        'en el medio (un encabezado, un número de página) o empezando ahí y siguiendo en la '
+                        'página de al lado '
                         '(espacios, cortes de palabra y comillas; los números y los signos no se tocan). Uno en '
                         'passages_unchecked no está comprobado ahí, aunque diga en qué otra página aparecen sus '
                         'palabras: si lo usas, dilo así y lee esa página con ez pdf --source. Encontrar el pasaje '
