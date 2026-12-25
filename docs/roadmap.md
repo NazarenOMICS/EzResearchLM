@@ -1792,23 +1792,6 @@ una sola corrida no ahorra nada**, porque lo fijo por corrida es 1 ms y suma 12 
 estaría en los megabytes, no en la cantidad. Y lo que pesa hoy no es la extracción sino los journals de
 investigación, que son cuatro quintos del costo y existían antes de todo esto.
 
-## 2026-12-24 — De qué están hechos los megabytes del journal
-
-Leídos los journals línea por línea, sin `Store`: en los dos tipos de corrida, el 91 a 99 % de los bytes está
-en los eventos `transaction`, y dentro de ellos en `payload.documents`, y ahí casi todo es `sources.json`
-guardado entero. En la corrida de extracción son 6,30 MB de 7,16, en 32 versiones de las mismas 30 fuentes; en
-la de investigación, 50,64 MB de 59,26, en 71 versiones de unas 279 fuentes. **Más del 90 % de esos megabytes
-es la misma entrada de fuente copiada otra vez**: 5,71 de 6,30 MB en la extracción y 48,40 de 50,64 en la
-investigación son entradas idénticas a una guardada antes. Lo que cambia de verdad es el 4 al 9 %, más
-`answer.json` y los eventos de estado. Los campos que más pesan sumando versiones son `abstract` (20,41 MB en
-la de investigación), `attempts`, `authors`, `title` y `screening_reason`.
-
-Un journal que guardara solo las entradas que cambian, o una referencia a la versión anterior, llevaría esa
-corrida de investigación de 59 a unos 10 MB y la de extracción de 7 a menos de 2, y con eso el estado de una
-consulta de 0,436 s a algo cerca de 0,08. Es una estimación, no una medición. Y **es un cambio del formato del
-journal, que es la cadena de integridad y además alcanza a las corridas que ya existen**, así que no se hace
-sin decisión de la persona: queda escrito acá con sus números, no construido.
-
 ## 2026-12-25 — Preguntarle a la bibliografía propia: carpeta, mapa, frase con página y hueco con búsqueda
 
 `ez add`, `ez find` y `ez answer` atienden a quien ya tiene sus PDFs y no quiere una investigación nueva. El
@@ -1839,3 +1822,27 @@ cita (`not_cited`, con aviso si es una revisión) y las preguntas buscadas sin r
 guardada aunque vengan formulaciones; `--again` la busca de nuevo. `ez check` entrega cada afirmación con su frase y el
 comienzo del artículo a un segundo lector. En Windows con Crossref real, 8 de 30 PDFs entraban sin autor: se corrigieron
 tres causas y falta repetirlo ahí.
+
+Tercera tanda, sobre las obras que muchos citan y no están en la carpeta. La lista salía vacía con referencias numeradas,
+las de medicina y biología: buscaba solo «(año). Título.». Ahora reconoce el título en cualquier estilo, cuenta una obra
+solo donde su título está entero, une la que va con y sin subtítulo y no da por faltante lo que aparece en el comienzo de
+un artículo de la carpeta. Contra las referencias estructuradas de tres carpetas (306, 54 y 36 artículos) no puso ninguna
+que ya estuviera ni repitió ninguna. Un agente común hace la misma lista igual de bien; EZ la hace en segundos y sin
+gastar tokens. Se probó reconocer también títulos de menos de 25 letras y se descartó: sumó una obra en tres carpetas.
+
+## 2026-12-24 — De qué están hechos los megabytes del journal
+
+Leídos los journals línea por línea, sin `Store`: en los dos tipos de corrida, el 91 a 99 % de los bytes está
+en los eventos `transaction`, y dentro de ellos en `payload.documents`, y ahí casi todo es `sources.json`
+guardado entero. En la corrida de extracción son 6,30 MB de 7,16, en 32 versiones de las mismas 30 fuentes; en
+la de investigación, 50,64 MB de 59,26, en 71 versiones de unas 279 fuentes. **Más del 90 % de esos megabytes
+es la misma entrada de fuente copiada otra vez**: 5,71 de 6,30 MB en la extracción y 48,40 de 50,64 en la
+investigación son entradas idénticas a una guardada antes. Lo que cambia de verdad es el 4 al 9 %, más
+`answer.json` y los eventos de estado. Los campos que más pesan sumando versiones son `abstract` (20,41 MB en
+la de investigación), `attempts`, `authors`, `title` y `screening_reason`.
+
+Un journal que guardara solo las entradas que cambian, o una referencia a la versión anterior, llevaría esa
+corrida de investigación de 59 a unos 10 MB y la de extracción de 7 a menos de 2, y con eso el estado de una
+consulta de 0,436 s a algo cerca de 0,08. Es una estimación, no una medición. Y **es un cambio del formato del
+journal, que es la cadena de integridad y además alcanza a las corridas que ya existen**, así que no se hace
+sin decisión de la persona: queda escrito acá con sus números, no construido.

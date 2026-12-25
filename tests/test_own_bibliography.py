@@ -262,6 +262,31 @@ class MapTests(unittest.TestCase):
         self.assertEqual(absent_works(lists, ['A fictional classic about counters of every colour']), [])
         self.assertEqual(absent_works(dict(list(lists.items())[:2]), []), [])
 
+    def test_the_work_is_found_in_any_reference_style(self):
+        title = 'A fictional classic about counters of every colour'
+        lists = {'apa': f'Example, A. (2011). {title}. Imaginary Journal, 1, 1-9.',
+                 'vancouver': f'1. Example A, Other B. {title.replace("counters of", "counters\r\nof")}. Imag J. 2011;1:1-9.',
+                 'ieee': f'[1] A. Example and B. Other, “{title},” Imag. J., vol. 1, 2011.',
+                 'colon': f'1) Example A, Other B: {title}. Imag J, 2011, 1: 1-9.'}
+        self.assertEqual(absent_works(lists, []), [{'title': title, 'year': 2011, 'cited_by': sorted(lists)}])
+        self.assertEqual(absent_works({k: v for k, v in lists.items() if k != 'apa'}, [])[0]['title'], title)
+
+    def test_the_same_work_with_and_without_its_subtitle_is_one(self):
+        short, long = 'Example A. Fictional counters of every colour', ': a review of imaginary trials'
+        lists = {str(n): f'1. {short}{long if n < 3 else ""}. Imag J. 2011;1:1-9.' for n in range(6)}
+        found = absent_works(lists, [])
+        self.assertEqual([len(w['cited_by']) for w in found], [6])
+
+    def test_a_title_inside_a_longer_one_is_another_work(self):
+        lists = {str(n): '1. Example A. Fictional counters for the blue effect. Imag J. 2011;1:1-9.' for n in range(3)}
+        lists['9'] = '1. Other B. Supervised fictional counters for the blue effect in adults. Imag J. 2015;1:1-9.'
+        self.assertEqual(absent_works(lists, [])[0]['cited_by'], ['0', '1', '2'])
+
+    def test_an_article_without_a_record_is_still_in_the_folder(self):
+        lists = {str(n): CITED for n in range(3)}
+        front = 'Imaginary Journal\r\nA Fictional Classic About\r\nCounters of Every Colour\r\nA. Example'
+        self.assertEqual(absent_works(lists, ['archivo-3.pdf'], fronts=[front]), [])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -110,42 +110,116 @@ def survey(pages_of):
 
 # «(2006). Title of the work.», the form most reference lists print. Its title is then looked for in every list,
 # so the ones written in another form count too.
-LISTED = re.compile(r'\((?P<year>(?:19|20)\d{2})[a-z]?(?:,[^()]{3,20})?\)[.:,]?\s+(?P<title>[^()\[\]]{25,260}?)[.?!](?=\s)')
+# Where a title may start and end in a reference, whatever the style: after «(2011). », after the authors' last initial or
+# inside quotation marks, and up to a full stop, a question or the closing quote.
+PIECE = re.compile(r'(?:^|(?<=[.!]\s)|(?<=[A-Z]:\s)|(?<=["“”«]))(?![A-Z]{1,3}[.,] )(?=(?P<title>[^\W\d_][^"“”«»]{23,260}?)(?:[.?!](?:\s|["”]|$)|,?["”»]))', re.S)
+YEAR = re.compile(r'(?:19|20)\d{2}')
+NOT_A_TITLE = re.compile(r'^[Ii]n: |^[^\W\d_][\w\u2019\'-]+ [A-Z]{1,3}[.,:] |[Cc]onflicts? of [Ii]nterest|[Cc]opyright|[Cc]reative [Cc]ommons|\. J |\b[Ee]ditors?\b|\b[Ee]ds?\b|\d+ ?\(\d|, \d+, |\d[-\u2013]\d+$|, \d+$')
+# «for 354 diseases», «the 2007 manual», «1990-2017: a»: a number inside a title, not the pages of a journal.
+COUNT = re.compile(r'(?<![\d(,\u2013-])(?:\d{3}|(?:19|20)\d{2}(?:[-\u2013](?:19|20)\d{2})?)(?=[:,]? [^\W\d]|$)')
+CHAPTER = re.compile(r'^Chapter \w+\s*[-\u2010-\u2015.:]\s*', re.I)
+JOINING = set('a an the of in on for to with from by as is are do does how what when why de del la el los las en para con que un una'.split())
 MAX_ABSENT = 12
 
 
-def absent_works(references, own_titles, least=3):
+def letters(text):
+    """(text without spaces, marks or accents; position of each of its characters in the original)."""
+    import unicodedata
+    held, places = [], []
+    for place, character in enumerate(text):
+        for plain in unicodedata.normalize('NFKD', character).casefold():
+            if plain.isalnum() and plain.isascii():
+                held.append(plain)
+                places.append(place)
+    return ''.join(held), places
+
+
+def is_title(text):
+    """Not a list of authors, a journal, a publisher or a web address."""
+    words = text.split()
+    initials = sum(bool(re.fullmatch(r'(?:[A-Z]\.?-?){1,3},?;?', word)) for word in words)
+    if len(words) < 4 or initials > 1 or JUNK.search(COUNT.sub('', text)) or NOT_A_TITLE.search(text) or sum(len(w) >= 4 for w in words) < 3:
+        return False
+    # «Policy Insights Behav Brain Sci», «Nathan, and Daniel T. Willingham»: only names, with nothing that joins them.
+    return any(w in JOINING for w in text.casefold().split()) or sum(w[0].isupper() for w in words) < 0.6 * len(words)
+
+
+def year_near(text, start, end):
+    """The year of the reference whose title is there: just before it, as in «(2011). », or the first one after it."""
+    before = YEAR.findall(text[max(0, start - 14):start])
+    if before:
+        return int(before[-1])
+    after = YEAR.search(text[end:end + 170])
+    return int(after[0]) if after else None
+
+
+def absent_works(references, own_titles, least=3, fronts=()):
     """The works several of these articles cite and none of them is: [{title, year, cited_by}], most cited first.
 
-    references: {source_id: text of its reference list}. The title is copied as printed and nothing else is
-    claimed about the work: who wrote it is not guessed.
+    references: {source_id: text of its reference list}, in any style. fronts: the start of each article's first page,
+    because one without a confirmed record is in the folder under the name of its file. The title is copied as
+    printed and nothing else is claimed about the work: who wrote it is not guessed.
     """
-    from collections import Counter
-    from .words import plain_words
-    joined = {source_id: ''.join(plain_words(text)) for source_id, text in references.items()}
-    own = [key for key in (''.join(plain_words(title)) for title in own_titles) if len(key) >= 25]
-    written = {}
+    from collections import Counter, defaultdict
+    from difflib import SequenceMatcher
+    size = 18
+    read = {source_id: (text, *letters(text)) for source_id, text in references.items()}
+    # Only what starts like something in several lists can be a work several of them cite.
+    starts = defaultdict(set)
+    for source_id, (text, held, places) in read.items():
+        for n in range(len(places)):
+            if n == 0 or places[n] - places[n - 1] > 1:
+                starts[held[n:n + size]].add(source_id)
+    own = [key for key in (letters(title or '')[0] for title in own_titles) if len(key) >= 25]
+    fronts = [letters(front)[0] for front in fronts]
+    written = defaultdict(Counter)
     for text in references.values():
-        for match in LISTED.finditer(text.replace('\r', '')):
-            title = ' '.join(re.sub(r'(?<=\w)[-\u2010]\s*\n\s*(?=[a-z])', '-', match['title']).split())
-            held = ''.join(plain_words(title))
-            if len(held) >= 25 and len(title.split()) >= 4 and not JUNK.search(title):
-                written.setdefault(held, []).append((title, int(match['year'])))
+        for match in PIECE.finditer(text):
+            title = ' '.join(CHAPTER.sub('', re.sub(r'(?<=\w)[-\u2010]\s*\n\s*(?=[a-z])', '-', match['title'])).split())
+            held = letters(title)[0]
+            if len(held) >= 25 and len(starts[held[:size]]) >= least and is_title(title):
+                written[held][title] += 1
     works = []
     for held, forms in written.items():
-        # A title printed only once is in only one list unless another form of reference carries it: look anyway.
-        times = {source_id: count for source_id, text in joined.items() if (count := text.count(held))}
-        cited_by = sorted(times)
-        if len(cited_by) < least or any(held.startswith(title) or title.startswith(held) for title in own):
+        years, times, second = {}, 0, 0
+        for source_id in starts[held[:size]]:
+            text, joined, places = read[source_id]
+            for at in (m.start() for m in re.finditer(held, joined)):
+                start, end = places[at], places[at + len(held) - 1] + 1
+                before = text[max(0, start - 250):start].strip()
+                # Followed or preceded by more words, it is a piece of the title of another work.
+                if before[-1:].islower() or text[end:end + 9].strip()[:1].isalpha():
+                    continue
+                times += 1
+                if source_id not in years:
+                    years[source_id] = year_near(text, start, end)
+                    second += is_title(re.split(r'[.?!]\s', before.rstrip('.?!'))[-1])
+        # A list names a work once and a journal many times, and a journal comes with a different year each time.
+        # A piece that follows half a title in most lists is its other half, and the first one already names the work.
+        if len(years) < least or times > 1.5 * len(years) or second > len(years) / 2:
             continue
-        # A list names a work once and a journal many times.
-        if sum(times.values()) > 1.5 * len(times):
+        year, same = Counter(years.values()).most_common(1)[0]
+        if year is None or same < 0.6 * len(years):
             continue
-        title, year = Counter(forms).most_common(1)[0][0]
-        works.append({'title': title, 'year': year, 'cited_by': cited_by, 'key': held})
+        # Rather leave out a work than call missing one that is there, so a front that only mentions it is enough.
+        if any(held.startswith(title) or title.startswith(held) for title in own) or any(held in front for front in fronts):
+            continue
+        works.append({'title': forms.most_common(1)[0][0], 'year': year, 'cited_by': set(years), 'key': held})
     works.sort(key=lambda w: (-len(w['cited_by']), len(w['key']), w['key']))
     kept = []
     for work in works:
-        if not any(work['key'].startswith(k['key']) or k['key'].startswith(work['key']) for k in kept):
+        # The same work with and without its subtitle, or with «practise» for «practice».
+        headed = re.match(r'[^.,;:]{3,60}: ', work['title'])
+        same = next((k for k in kept if work['key'].startswith(k['key']) or k['key'].startswith(work['key'])
+                     or k['year'] == work['year'] and (work['key'] in k['key'] or k['key'] in work['key'])
+                     or work['key'][:8] == k['key'][:8]
+                     and SequenceMatcher(None, work['key'], k['key'], autojunk=False).ratio() > 0.9), None)
+        if same:
+            same['cited_by'] |= work['cited_by']
+            if headed and work['key'] != same['key'] and work['key'].endswith(same['key']):
+                # What was found first is only its subtitle.
+                same['title'], same['key'] = work['title'], work['key']
+        elif len(kept) < 3 * MAX_ABSENT:
             kept.append(work)
-    return [{k: v for k, v in work.items() if k != 'key'} for work in kept[:MAX_ABSENT]]
+    kept.sort(key=lambda w: (-len(w['cited_by']), w['key']))
+    return [{'title': w['title'], 'year': w['year'], 'cited_by': sorted(w['cited_by'])} for w in kept[:MAX_ABSENT]]

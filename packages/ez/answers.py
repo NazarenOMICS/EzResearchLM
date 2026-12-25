@@ -509,7 +509,7 @@ def reference_list(pages):
     return '\n'.join(page or '' for number, page in enumerate(pages, 1) if body[number] != page)
 
 
-MAP_VERSION = 1
+MAP_VERSION = 2
 
 
 def chart_of(root, project, sources):
@@ -546,7 +546,8 @@ def survey(root, sources):
         inside[source['source_id']] = sum(title in text for other, text in joined.items()
                                           if other != source['source_id']) if len(title) >= 25 else 0
     return dict(themes_of(pages_of), cited_inside=inside,
-                absent=absent_works(references, [s.get('title') for s in sources]))
+                absent=absent_works(references, [s.get('title') for s in sources],
+                                    fronts=[pages[0][:1500] for pages in pages_of.values() if pages]))
 
 
 STYLE = '''
@@ -673,7 +674,7 @@ def write_page(root, project):
             + ('<h2>Lo que falta en tu bibliografía</h2>' + ''.join(gaps) if gaps else '')
             + (f'<p class="soft">{damaged} registros dañados no se muestran.</p>' if damaged else '')
             + overview + ('<h2>Lo que tus artículos citan y no tienes</h2><p class="soft">Buscado por su título en las listas de referencias. Que '
-               f'muchos lo citen no dice que te haga falta.</p><ul>{absent}</ul>' if absent else '')
+               f'muchos lo citen no dice que te haga falta, y puede faltar alguna de título muy corto.</p><ul>{absent}</ul>' if absent else '')
             + f'<h2 id="articulos">Tus artículos</h2><p class="soft">Primero los que más citan los demás.</p><ul>{items}</ul>'
             f'</main><script>{FILTER}</script></body></html>')
     target = project_dir(root, project) / 'bibliografia.html'

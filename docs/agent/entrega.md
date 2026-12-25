@@ -61,7 +61,8 @@ Sirve para una persona que ya tiene sus PDFs y pregunta a todos a la vez. No usa
    con el título y el DOI que imprime el PDF; si no, entra con su propio nombre y sale en
    `without_record`: no le pongas autor ni año de memoria. `map` trae los temas (palabras clave que
    imprimieron los autores), cómo trabajaron y `cited_but_not_here`, las obras que tres o más de sus
-   artículos citan y no están en la carpeta. El mapa cuenta palabras: no es evidencia.
+   artículos citan y no están en la carpeta. El mapa cuenta palabras: no es evidencia. La búsqueda que se
+   ofrece es la de `suggested` en `ez answer`, escrita después de leer; `suggested_search` es de `ez recall`.
 2. `ez find "<pregunta>" --project <proyecto> --terms "<formulación>" --terms "<otra>"`, con las
    formulaciones en el idioma de los artículos. Devuelve pasajes candidatos, no una respuesta. Si trae
    `already_answered`, esa pregunta ya se respondió en otra conversación y EZ volvió a comprobar sus frases:
