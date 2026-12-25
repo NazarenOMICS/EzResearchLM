@@ -2007,3 +2007,8 @@ conversación con `--new`, así que ninguna depende del turno de otra, y nada se
 La tanda se mantiene chica a propósito: borrar la conversación del notebook en paralelo es lo único que no está
 medido más allá de dos. Si la sesión vence en mitad de una tanda, el resto se pregunta de a una, que es donde la
 renovación del acceso ya funciona. Un lote que NotebookLM rechaza por tamaño queda para `verify`, que lo parte.
+
+También quedó al día la estimación del plan: cuenta tandas y no preguntas (cinco preguntas son tres tandas), y
+lo dice con esas palabras antes de pedir el sí. Con cuatro preguntas desde cero el rango pasó de 11-27 a 9-25
+minutos.
+

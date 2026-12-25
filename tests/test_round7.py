@@ -369,8 +369,9 @@ class EstimateTests(unittest.TestCase):
         contract = {'plan': {'notebook_questions': [{}] * 4}}
         fresh, reused = estimate(contract), estimate(contract, reused=True)
         self.assertEqual(fresh['notebooklm_questions'], 4)
-        # Downloads and upload count since the live run of 2026-10-12 (they took 12 of its 30 minutes of work).
-        self.assertEqual(fresh['minutes'], [11, 27])
+        # Downloads and upload count since the live run of 2026-10-12 (they took 12 of its 30 minutes of work),
+        # and since 2026-12-25 the four questions are two groups of two, not four waits.
+        self.assertEqual(fresh['minutes'], [9, 25])
         self.assertLess(reused['minutes'][1], fresh['minutes'][1])
         self.assertIn('alrededor de un minuto', fresh['text'])
 

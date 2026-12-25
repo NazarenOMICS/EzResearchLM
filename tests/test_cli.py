@@ -361,3 +361,31 @@ class ThePlanSaysWhatTheRunWillCostTests(unittest.TestCase):
         basis = self.plan_for()['cost']['basis']
         self.assertIn('tu plan', basis)
         self.assertIn('diciembre de 2026', basis)
+
+
+class TheEstimateCountsGroupsNotQuestionsTests(unittest.TestCase):
+    """The questions go to NotebookLM in groups, and a group waits about as long as its slowest question."""
+
+    def contract(self, questions):
+        from ez.contracts import draft
+        value = draft('Pregunta de prueba', {})
+        value['plan'] = {'status': 'ready', 'queries': [], 'stop_rule': 'Una ronda',
+                         'discovery_mode': 'reuse_only',
+                         'notebook_questions': [{'id': f'qa{n}', 'text': f'Pregunta {n}', 'scope_ids': ['sq1']}
+                                                for n in range(questions)]}
+        return value
+
+    def test_five_questions_are_three_rounds_not_five_waits(self):
+        from ez.contracts import estimate
+        value = estimate(self.contract(5))
+        self.assertIn('3 tandas', value['text'])
+        self.assertEqual(value['notebooklm_questions'], 5)
+        self.assertLess(value['minutes'][1], estimate(self.contract(10))['minutes'][1])
+
+    def test_one_at_a_time_keeps_the_old_wording_and_a_longer_estimate(self):
+        from ez.contracts import estimate
+        with patch.dict('os.environ', {'EZ_QUESTIONS_AT_ONCE': '1'}):
+            alone = estimate(self.contract(6))
+        paired = estimate(self.contract(6))
+        self.assertIn('Cada pregunta tarda', alone['text'])
+        self.assertGreater(alone['minutes'][1], paired['minutes'][1])
