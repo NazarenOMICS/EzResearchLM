@@ -443,10 +443,15 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=T
     # «covered» cannot be said over it: with the base full, «germinación de semillas» and «spike del SARS-CoV-2»
     # both read as covered because the words that were present were the longest ones, and `distinctive` only
     # refuses when ALL of them are missing (bank version 3, 2026-12-25). Capping at `thin` and not at `absent` is
-    # deliberate: a false `absent` costs the person a search, and the bank cannot measure that cost, because not
-    # one of its 22 covered questions has a word outside the corpus. So this moves two wrong `covered` to `thin`
-    # and touches nothing else there.
-    if off:
+    # deliberate: a false `absent` costs the person a search.
+    #
+    # Only AT the floor of covered, and that is the whole lesson of measuring it twice. Over the full base no
+    # covered question of the bank has a word outside the corpus, so capping always looked free; scored again
+    # over the same bank with 177 claims instead of 3.079 it cost three right answers, because in a small base
+    # the words that fall outside are ordinary ones and not the subject («activo», «enlaces», «editar»), which
+    # is exactly what happens to someone starting their base. What tells the two apart is how far the corpus
+    # reached: the three it broke are at 0,60 and 0,67, and the two it fixes sit at the floor itself.
+    if off and reach <= COVERED_COVERAGE:
         return 'thin', off
     return 'covered', off
 

@@ -2176,9 +2176,16 @@ de las 22 cubiertas del banco, porque ninguna de ellas tiene palabras fuera. Los
 por cubiertas, bajan de cinco a tres.
 
 Queda en `thin` y no en `absent` a propósito, aunque mandarlas a `absent` daría 0,812 de acierto en vez de
-0,750: **un `absent` falso le cuesta a la persona una búsqueda**, y el banco no puede medir ese costo, porque
-ninguna de sus cubiertas tiene palabras fuera del corpus. Con el número más alto no se compra información, se
-compra un riesgo que la medición no ve.
+0,750: **un `absent` falso le cuesta a la persona una búsqueda**.
+
+Y el tope vale **solo en el piso de «cubierto»**, que es lo que enseñó medirlo dos veces. Con la base llena
+ninguna de las 22 cubiertas del banco tiene una palabra fuera del corpus, así que toparlas siempre parecía
+gratis; puntuado otra vez sobre el mismo banco con 177 afirmaciones en vez de 3.079, costó **tres respuestas
+buenas**, porque en una base chica lo que queda afuera son palabras comunes y no el tema de la pregunta
+(«activo», «enlaces», «editar»). Eso es exactamente lo que le pasa a quien recién empieza su base, que es el
+usuario del que hablamos. Lo que distingue un caso del otro es hasta dónde llegó el corpus: las tres que rompía
+están en 0,60 y 0,67, y las dos que arregla están justo en el piso. Con el tope atado al piso: 0,750 con la base
+llena y 27 de 32 sin lo extraído, con los mismos tres graves.
 
 Lo que NO se arregló, y se dice en vez de taparlo: R23, R24 y R28 ya fallaban con la base vacía y tienen cero
 palabras fuera del corpus. Con un umbral sobre una sola de estas señales, atrapar R24 se lleva puestas al menos

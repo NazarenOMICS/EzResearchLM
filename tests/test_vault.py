@@ -135,6 +135,15 @@ class AWordTheCorpusDoesNotHoldKeepsItFromSayingCoveredTests(unittest.TestCase):
         held = ['anticuerpos', 'mutaciones', 'cultivo']
         self.assertEqual(vault.corpus_fit(held, vocabulary, 1.0, 0.6, [])[0], 'covered')
 
+    def test_an_ordinary_word_missing_from_a_small_base_does_not_cost_a_covered(self):
+        # Scored over the bank with 177 claims: «activo», «enlaces» and «editar» fall outside a base that small,
+        # and they are not the subject of anything. What tells them from a subject is how far the corpus reached.
+        vocabulary = {'proteoma', 'cultivo', 'temperatura', 'crecimiento', 'micobacterias'}
+        asked = ['proteoma', 'micobacterias', 'cultivo', 'activo']
+        self.assertEqual(vault.corpus_fit(asked, vocabulary, 0.67, 0.5, [])[0], 'covered')
+        # At the floor of covered, the same missing word is enough to hold the verdict back.
+        self.assertEqual(vault.corpus_fit(asked, vocabulary, 0.5, 0.25, [])[0], 'thin')
+
     def test_an_absent_verdict_is_not_softened_into_thin(self):
         vocabulary = {'cultivo', 'temperatura'}
         # The corpus holds the context and not the subject: that is `absent`, and it stays `absent`.
