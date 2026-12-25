@@ -88,6 +88,22 @@ def questions_at_once():
     return max(1, min(value, PARALLEL_WORKERS))
 
 
+def uploads_at_once():
+    """How many PDFs are sent to NotebookLM at the same time.
+
+    An upload takes about 10 s and a corpus of 30 articles spends five minutes on them alone (2026-12-24). An
+    upload is a file, not a question, so it neither opens nor deletes a conversation: what is shared is the
+    notebook's reconciliation, and each upload keeps its deterministic title, so one that lands while the group
+    fails is found again by that title. NOT measured live against NotebookLM yet; `EZ_UPLOADS_AT_ONCE=1` sends
+    them one by one as before.
+    """
+    try:
+        value = int(os.environ.get('EZ_UPLOADS_AT_ONCE', '2'))
+    except ValueError:
+        return 2
+    return max(1, min(value, PARALLEL_WORKERS))
+
+
 def notebook_reuse_enabled():
     return os.environ.get('EZ_NOTEBOOK_REUSE', '1').strip().lower() not in ('0', 'false', 'no')
 
@@ -833,9 +849,8 @@ class Engine:
         # A project notebook holds other runs' sources; queries pass --source, so they never mix.
         if not shared and any(s.get('id') not in known_ids and s.get('title') not in known_titles for s in remote):
             raise Pause('remote_corpus_drift', 'El notebook contiene fuentes sin reconciliar. Revisa el corpus antes de añadir documentos.', 4)
-        for number, source in enumerate(verified, 1):
-            self.progress(f'Cargando los artículos en tu NotebookLM: va {number} de {len(verified)}.',
-                          done=number - 1, total=len(verified))
+        to_upload = []
+        for source in verified:
             # Verify local bytes again before sending them outside the machine.
             path = Path(source['pdf_path'])
             if not path.is_file() or sha256(path.read_bytes()).hexdigest() != source['content_sha256']:
@@ -862,24 +877,14 @@ class Engine:
                     link_or_copy(path, staged)
                 if sha256(staged.read_bytes()).hexdigest() != source['content_sha256']:
                     raise Pause('NEEDS_TRACEABILITY_REPAIR', 'La copia preparada para subida cambió.', 4)
-                source['upload_pending'] = True
-                self.save_sources()
-                try:
-                    data = self.notebook(['source', 'add', '--notebook', notebook_id, '--type', 'file', '--mime-type', 'application/pdf', '--title', title, str(staged)], 180)
-                except Pause as exc:
-                    if exc.reason in ('auth_required', 'notebooklm_missing', 'quota_exhausted'):
-                        source['upload_pending'] = False
-                        self.save_sources()
-                    raise
-                source_id = data.get('id') or data.get('source', {}).get('id')
-                if not source_id:
-                    raise Pause('remote_reconciliation', 'NotebookLM no devolvió un ID de fuente verificable.')
-                source['notebook_source_id'] = source_id
+                to_upload.append((source, title, staged))
+                continue
             source['upload_pending'] = False
             # Each save writes the whole manifest into the journal: resuming re-saved 18 unchanged sources, 2 to 3 minutes
             # each time, and the journal reached 95 MB (2026-10-12).
             if (source.get('notebook_source_id'), source.get('upload_pending')) != before:
                 self.save_sources()
+        self.send_uploads(notebook_id, to_upload, len(verified) - len(to_upload), len(verified))
         self.register_notebook(verified)
         self.checkpoint('readiness')
         expected = {s['notebook_source_id'] for s in verified}
@@ -957,6 +962,42 @@ class Engine:
             return None  # The notebook was deleted or is unreadable: start a new one.
         missing = [s for s in verified if not any(same_content(r, s) for r in remote)]
         return notebook_id if len(remote) + len(missing) <= NOTEBOOK_SOURCE_LIMIT else None
+
+    def send_uploads(self, notebook_id, to_upload, already, total):
+        """Send the staged PDFs, a few at a time, and record each id as its upload answers.
+
+        An upload takes about 10 s, so a corpus of 30 articles spent five minutes sending them one by one
+        (2026-12-24). The reconciliation does not change: every upload keeps its deterministic title, the
+        manifest marks the whole group as pending before any of it leaves, and one that lands while the group
+        fails is found by that title on the next run.
+        """
+        done = already
+        while to_upload:
+            group, to_upload = to_upload[:uploads_at_once()], to_upload[uploads_at_once():]
+            self.progress(f'Cargando los artículos en tu NotebookLM: van {done + len(group)} de {total}.',
+                          done=done, total=total)
+            for source, _, _ in group:
+                source['upload_pending'] = True
+            self.save_sources()
+            commands = [['source', 'add', '--notebook', notebook_id, '--type', 'file', '--mime-type', 'application/pdf',
+                         '--title', title, str(staged)] for _, title, staged in group]
+            try:
+                answers = self.notebook_many(commands, 180) if len(group) > 1 else [self.notebook(commands[0], 180)]
+            except Pause as exc:
+                if exc.reason in ('auth_required', 'notebooklm_missing', 'quota_exhausted'):
+                    for source, _, _ in group:
+                        if not source.get('notebook_source_id'):
+                            source['upload_pending'] = False
+                    self.save_sources()
+                raise
+            for (source, _, _), data in zip(group, answers):
+                source_id = data.get('id') or data.get('source', {}).get('id')
+                if not source_id:
+                    raise Pause('remote_reconciliation', 'NotebookLM no devolvió un ID de fuente verificable.')
+                source['notebook_source_id'] = source_id
+                source['upload_pending'] = False
+                self.save_sources()
+            done += len(group)
 
     def register_notebook(self, verified):
         if not self.state.get('notebook_shared'):

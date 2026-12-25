@@ -604,7 +604,7 @@ class ThePersonSeesWhereTheRunIsTests(EngineTests):
         self.assertIn('say', value['progress'])
         self.assertEqual(value['progress'], Store(self.folder).state()['progress'])
 
-    def test_the_upload_counts_the_articles_one_by_one(self):
+    def test_the_upload_counts_the_articles_as_they_go(self):
         lines = []
         original = Engine.progress
 
@@ -614,7 +614,7 @@ class ThePersonSeesWhereTheRunIsTests(EngineTests):
 
         with patch.object(Engine, 'progress', noted):
             self.run_engine()
-        self.assertTrue(any('Cargando los artículos' in line and 'va 1 de 1' in line for line in lines), lines)
+        self.assertTrue(any('Cargando los artículos' in line and 'van 1 de 1' in line for line in lines), lines)
 
 
 class AskingNotebookLMTwoAtATimeTests(EngineTests):
@@ -689,3 +689,54 @@ class AskingNotebookLMTwoAtATimeTests(EngineTests):
                 engine.prefetch_verification([claims[:2], claims[2:]])
         self.assertEqual(sizes, [2])
         self.assertEqual(len(engine.state['verification_receipts']), 2)
+
+
+class SendingTwoPdfsAtOnceTests(EngineTests):
+    """An upload takes about 10 s and a corpus of 30 articles spent five minutes sending them one by one."""
+
+    def two_sources(self):
+        second = self.folder / 'otra.pdf'
+        writer = PdfWriter(); writer.add_blank_page(width=72, height=90)
+        with second.open('wb') as f:
+            writer.write(f)
+        sources = self.sources + [{'source_id': 's2', 'title': 'Otra fuente', 'pdf_path': str(second),
+                                   'content_sha256': sha256(second.read_bytes()).hexdigest(), 'validation_status': 'valid',
+                                   'identity_status': 'verified', 'notebook_status': 'pending',
+                                   'acquisition_status': 'downloaded'}]
+        state = Store(self.folder).state()
+        state.update(sources_hash=digest(sources))
+        with lock(self.folder):
+            Store(self.folder).commit(state, {'sources.json': sources})
+        return sources
+
+    def test_both_pdfs_go_in_one_group(self):
+        self.two_sources()
+        sizes = []
+        original = Engine.notebook_many
+        with patch.object(Engine, 'notebook_many',
+                          lambda engine, commands, seconds: sizes.append([c[1] for c in commands])
+                          or original(engine, commands, seconds)):
+            self.run_engine()
+        self.assertIn(['add', 'add'], sizes)
+        self.assertEqual(self.service.upload_count, 2)
+
+    def test_an_interrupted_group_is_reconciled_by_title_without_reuploading(self):
+        self.two_sources()
+        self.service.interrupt_upload = True
+        self.assertEqual(self.run_engine()[0], 3)
+        self.assertEqual(self.run_engine()[0], 2)
+        # Two titles went up; the interrupted answer is found again by its title, not sent twice.
+        self.assertEqual(self.service.upload_count, 2)
+        self.assertEqual(len({s['title'] for s in self.service.sources}), 2)
+
+    def test_one_at_a_time_is_still_possible(self):
+        self.two_sources()
+        grouped = []
+        original = Engine.notebook_many
+        with patch.dict('os.environ', {'EZ_UPLOADS_AT_ONCE': '1'}), \
+             patch.object(Engine, 'notebook_many',
+                          lambda engine, commands, seconds: grouped.append([c[1] for c in commands])
+                          or original(engine, commands, seconds)):
+            self.run_engine()
+        self.assertNotIn(['add', 'add'], grouped)
+        self.assertEqual(self.service.upload_count, 2)

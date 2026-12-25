@@ -128,3 +128,9 @@ mismo recibo que escribe `verify`; después `verify` los encuentra guardados y n
 sesión vence en mitad de una tanda, el resto se pregunta de a una, porque la renovación del acceso vive en el
 camino de una pregunta sola. Medición y motivo: la entrada «Preguntar de a dos» de `docs/roadmap.md`.
 
+`Engine.send_uploads(notebook_id, to_upload, already, total)` manda los PDF preparados en tandas de
+`uploads_at_once()` (`EZ_UPLOADS_AT_ONCE`, 2 por omisión). `upload()` hace primero la reconciliación de todas las
+fuentes y recién entonces entrega la lista de lo que falta subir, así que el emparejamiento con lo remoto sigue
+siendo una sola pasada. Cada tanda queda marcada como pendiente en el manifiesto antes de salir, y las pausas de
+acceso, instalación o cuota limpian esa marca solo en las fuentes que todavía no tienen id.
+

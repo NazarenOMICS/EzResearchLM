@@ -2012,3 +2012,14 @@ También quedó al día la estimación del plan: cuenta tandas y no preguntas (c
 lo dice con esas palabras antes de pedir el sí. Con cuatro preguntas desde cero el rango pasó de 11-27 a 9-25
 minutos.
 
+## 2026-12-25 — Cargar los PDFs de a dos
+
+Una subida tarda alrededor de 10 s, así que un corpus de 30 artículos se iba cinco minutos solo en mandarlos de
+a uno (medido el 2026-12-24). `Engine.send_uploads` los manda en tandas de `EZ_UPLOADS_AT_ONCE` (2 por omisión,
+tope en los procesos paralelos de EZ) y asienta cada id a medida que contesta. La reconciliación no cambia: cada
+subida conserva su título determinista, el manifiesto marca la tanda entera como pendiente antes de que salga
+nada, y una que llegó mientras la tanda fallaba se encuentra por ese título en la corrida siguiente, sin
+mandarse dos veces, que es lo que comprueba la prueba nueva. Una subida no es una pregunta: no abre ni borra
+conversación, así que el único recurso compartido es la reconciliación del notebook. ESTO NO ESTÁ MEDIDO EN VIVO
+todavía, a diferencia de las preguntas de a dos; `EZ_UPLOADS_AT_ONCE=1` vuelve al camino anterior.
+
