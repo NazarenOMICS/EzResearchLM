@@ -2108,8 +2108,12 @@ permitía `spacing`, y los números, los signos, los acentos y la puntuación ti
 
 El agujero que había que tapar, encontrado por los tests antes de medir nada: un número cambiado siempre se
 puede leer como dos tramos con el signo en el hueco, así que «from 2» contra una página que dice «from -2»
-pasaba como comprobado. Por eso el corte solo puede caer entre dos letras: un encabezado parte la prosa, un
-número equivocado parte al lado del número.
+pasaba como comprobado. El corte, entonces, se juzga por lo que quedó en el hueco: si no tiene ninguna letra,
+no puede tocar un dígito del pasaje. Un encabezado o una leyenda traen letras; un número de página no trae
+ninguna pero cae en medio de la prosa, y un guion que el pasaje se comió es un solo signo entre dos letras, así
+que esos tres siguen pasando. Un barrido sobre cientos de pasajes armados pegando dos tramos lejanos de la
+misma página no deja pasar ninguno, y el mismo barrido confirma que el pasaje entero, con o sin encabezado
+metido en el medio, se sigue encontrando.
 
 ## 2026-12-25 — Las formas de decir que un trabajo no trae algo
 

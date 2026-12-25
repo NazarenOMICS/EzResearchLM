@@ -261,6 +261,20 @@ def as_spacing(text):
 PIECE_GAP, LEAST_PIECE, MOST_PIECES = 60, 12, 3
 
 
+def cut_is_an_insert(quote, at, gap):
+    """Is what sits in this cut text of the page, and not a number of the quote that the page does not hold?
+
+    The quote is consumed whole, so what a cut skips is always the page's. The one thing position cannot tell
+    apart is a NUMBER: a quote that says «from 2» where the page says «from -2» reads as two pieces with the
+    sign left in the gap, which is why a gap with no letter in it may not touch a digit of the quote. A running
+    head or a caption carries letters; a page number carries none but sits in prose, and a hyphen the quote drops
+    is a single sign between two letters, so both of those still pass.
+    """
+    if any(character.isalpha() for character in gap):
+        return True
+    return not (quote[at - 1].isdigit() or quote[at].isdigit())
+
+
 def in_pieces(quote, page, most=MOST_PIECES, gap=PIECE_GAP, least=LEAST_PIECE):
     """How many ordered pieces of the page the quote takes, when something is glued into the middle of it.
 
@@ -270,8 +284,8 @@ def in_pieces(quote, page, most=MOST_PIECES, gap=PIECE_GAP, least=LEAST_PIECE):
     three distant fragments stitched into a sentence are not a passage, and must not pass as one.
 
     The cut itself is bounded too, and that is what keeps a changed digit out: a quote that says «from 2» where
-    the page says «from -2» can always be read as two pieces with the sign left in the gap, so a cut is only
-    allowed between two letters. A running head breaks prose; a wrong number breaks beside the number.
+    the page says «from -2» can always be read as two pieces with the sign left in the gap, so `cut_is_an_insert`
+    weighs what the gap holds. A running head breaks prose with letters; a wrong number breaks beside a digit.
     """
     asked, held = as_spacing(quote), as_spacing(page)
     if not asked or not held:
@@ -296,7 +310,7 @@ def in_pieces(quote, page, most=MOST_PIECES, gap=PIECE_GAP, least=LEAST_PIECE):
             return None
         if pieces > 1 and position - cursor > gap:
             return None
-        if at and not (asked[at - 1].isalpha() and asked[at].isalpha()):
+        if at and not cut_is_an_insert(asked, at, held[cursor:position]):
             return None
         at, cursor = at + length, position + length
     return pieces

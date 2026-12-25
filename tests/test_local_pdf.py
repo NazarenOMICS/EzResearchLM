@@ -425,6 +425,38 @@ class APassageCutByTheHeadOfItsPageTests(unittest.TestCase):
         self.assertIsNone(local_pdf.in_pieces('counter chan- ged from', 'counter chan' + 'x' * 30 + 'ged from'))
 
 
+class NothingStitchedFromOnePagePassesAsItsPassageTests(unittest.TestCase):
+    """`in_pieces` is the only rule that lets a passage be found with something between its parts, so it is the
+    only door that could let a sentence assembled from a page pass as a quote of it. Swept here over hundreds of
+    stitched quotes, because one example proves nothing about a rule meant to hold over thousands of citations."""
+
+    def page(self, seed):
+        import random
+        maker = random.Random(seed)
+        words = ['synthetic', 'counter', 'fixture', 'medium', 'replicate', 'culture', 'value', 'sample',
+                 'control', 'treated', 'growth', 'assay', 'buffer', 'strain', 'reading', 'plate']
+        return ' '.join(maker.choice(words) + maker.choice(['', '', '', ',', '.']) for _ in range(400))
+
+    def test_two_fragments_from_far_apart_never_pass_however_the_page_reads(self):
+        for seed in range(60):
+            page = self.page(seed)
+            words = page.split()
+            for start in (0, 40, 120):
+                head = ' '.join(words[start:start + 8])
+                tail = ' '.join(words[start + 60:start + 68])  # far beyond any head or page number
+                self.assertIsNone(local_pdf.in_pieces(head + ' ' + tail, page), (seed, start))
+
+    def test_what_the_page_itself_holds_whole_is_found_whatever_the_rule_allows(self):
+        for seed in range(60):
+            page = self.page(seed)
+            words = page.split()
+            whole = ' '.join(words[30:46])
+            self.assertEqual(local_pdf.in_pieces(whole, page), 1, seed)
+            # The same passage with a running head dropped in the middle is the case this rule is for.
+            cut = ' '.join(words[30:38]) + ' Chapter 3 ' + ' '.join(words[38:46])
+            self.assertEqual(local_pdf.in_pieces(whole, cut), 2, seed)
+
+
 class FindingThePdfCostsOneStatAndNotTwoTests(unittest.TestCase):
     """Reading the 707 claims of the real corpus made 1.777 identity checks over 30 files, about 0,48 ms each
     on Windows, and half of that was a stat that `digest` makes again. The check itself is not cached away."""
