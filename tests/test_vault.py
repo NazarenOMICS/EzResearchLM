@@ -152,11 +152,31 @@ class AWordTheCorpusDoesNotHoldKeepsItFromSayingCoveredTests(unittest.TestCase):
     """With the base full, «germinación de semillas» and «spike del SARS-CoV-2» both read as covered, because the
     words that were present happened to be the longest ones (bank version 3, 2026-12-25)."""
 
+    def test_a_word_too_short_for_kin_to_compare_is_not_called_absent(self):
+        # `kin` no compara palabras de menos de seis caracteres, así que para ellas solo sabe responder por
+        # pertenencia exacta: en una base chica eso mandó a `absent` preguntas que el corpus sí respondía, por
+        # palabras como «arma», «estos», «debe» o «crio» (bancos v3 y v4, 2026-12-25).
+        vocabulary = {'proteoma', 'cultivo', 'temperatura', 'crecimiento'}
+        self.assertEqual(vault.corpus_fit(['proteoma', 'cultivo', 'debe'], vocabulary, 0.33, 0.0, [])[0], 'thin')
+        # Una palabra larga que el corpus no tiene sigue pesando igual que antes.
+        self.assertEqual(vault.corpus_fit(['proteoma', 'cultivo', 'germinacion'], vocabulary, 0.33, 0.0, [])[0],
+                         'absent')
+
+    def test_the_language_guard_still_counts_the_short_words(self):
+        # Que una palabra corta no cuente como ausente del corpus es una regla del VEREDICTO. La guarda del
+        # idioma mide otra cosa, si la pregunta está escrita en otra lengua que los PDF, y ahí las cortas son la
+        # señal más clara: al sacarlas de las dos cuentas, «¿Qué dice el artículo con DOI …?» sobre un corpus en
+        # inglés y sin afirmaciones entregadas pasó a salir `absent` (2026-12-25).
+        vocabulary = {'growth', 'ethambutol', 'medium', 'results'}
+        asked = ['que', 'dice', 'el', 'articulo', 'con', 'doi']
+        self.assertEqual(vault.corpus_fit(asked, vocabulary, 0.0, 0.0, [], claims=False)[0], 'thin')
+
     def test_a_question_with_a_word_outside_the_corpus_is_at_most_thin(self):
         vocabulary = {'anticuerpos', 'mutaciones', 'cultivo', 'temperatura', 'crecimiento'}
         asked = ['anticuerpos', 'mutaciones', 'spike', 'sars', 'escapan']
         fit, off = vault.corpus_fit(asked, vocabulary, 0.5, 0.17, [])
-        self.assertEqual((fit, off), ('thin', ['escapan', 'sars', 'spike']))
+        # «sars» y «spike» no cuentan por cortas, así que lo que sostiene el veredicto es «escapan».
+        self.assertEqual((fit, off), ('thin', ['escapan']))
         # With every word of the question in the corpus, the verdict is the one it always was.
         held = ['anticuerpos', 'mutaciones', 'cultivo']
         self.assertEqual(vault.corpus_fit(held, vocabulary, 1.0, 0.6, [])[0], 'covered')

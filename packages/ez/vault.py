@@ -348,6 +348,11 @@ def latinize(word):
     return word
 
 
+# Lo que `kin` necesita para poder comparar dos palabras: por debajo de esto solo sabe responder por pertenencia
+# exacta, porque ni el prefijo ni la cola se miran (ver la guarda de `kin`).
+KIN_SHORTEST = 6
+
+
 def kin(word, vocabulary):
     """Does the corpus hold this word, or a near form of it?
 
@@ -367,7 +372,7 @@ def kin(word, vocabulary):
         return True
     asked = latinize(word)
     for other in vocabulary:
-        if len(word) < 6 or len(other) < 6:
+        if len(word) < KIN_SHORTEST or len(other) < KIN_SHORTEST:
             continue
         near = latinize(other)
         if word[:6] == other[:6] or asked[:6] == near[:6]:
@@ -390,7 +395,7 @@ def kin_word(word, vocabulary):
     asked = latinize(word)
     matches = []
     for other in vocabulary:
-        if len(word) < 6 or len(other) < 6:
+        if len(word) < KIN_SHORTEST or len(other) < KIN_SHORTEST:
             continue
         near = latinize(other)
         if word[:6] == other[:6] or asked[:6] == near[:6] or (
@@ -465,8 +470,19 @@ def corpus_fit(asked, vocabulary, coverage, pdf_coverage, absent_works, claims=T
         return 'absent', []
     if not asked:
         return 'thin', []
-    off = sorted(w for w in asked if not kin(w, vocabulary))
-    held = (len(asked) - len(off)) / len(asked)
+    # Una palabra de menos de KIN_SHORTEST caracteres no cuenta como ausente del corpus, y el motivo es de
+    # mecánica y no de vocabulario: `kin` ni siquiera compara palabras tan cortas, así que para ellas solo puede
+    # responder por pertenencia exacta, y en una base chica eso es ruido. Medido sobre los dos bancos y las dos
+    # bases: no rompe ninguna pregunta, arregla R14 de la v3 y N05, N11 y N14 de la v4, y R32 y R33 siguen sin
+    # salir cubiertas (2026-12-25). Lo que se pierde está dicho: si el tema de una pregunta es una palabra corta
+    # («sars»), deja de pesar; en R33 la sostiene «escapan», y ningún banco tiene todavía un caso que lo pruebe
+    # solo.
+    foreign = sorted(w for w in asked if not kin(w, vocabulary))
+    off = [w for w in foreign if len(w) >= KIN_SHORTEST]
+    # La guarda del idioma cuenta TODAS las palabras que el corpus no tiene, cortas incluidas: lo que mide no es
+    # el tema sino si la pregunta está escrita en otra lengua que los PDF, y ahí las palabras cortas son la
+    # señal más clara («qué», «dice», «el»).
+    held = (len(asked) - len(foreign)) / len(asked)
     # Delivered claims speak the person's language and the PDFs their own: whichever reached further decides.
     reach = max(coverage, pdf_coverage)
     if not claims and held < VOCABULARY_FLOOR:

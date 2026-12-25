@@ -2274,7 +2274,7 @@ probarlo en una carpeta nueva, no sobre la instalación de Naza.
 ## 2026-12-25 — La página que se cita tiene que ser la página donde está el texto
 
 Leídas a mano sobre los artículos reales, 13 citas servidas por EZ: las 13 son texto real de su artículo, y
-**5 están una página corrida**. La página que lleva una afirmación es la que dio NotebookLM, el cotejo ya sabía
+**4 están una página corrida**, las cuatro del mismo artículo. La página que lleva una afirmación es la que dio NotebookLM, el cotejo ya sabía
 dónde está el texto, y esa diferencia no llegaba nunca a lo que `ez recall` sirve, porque el cotejo es un
 informe de su propia corrida. Una tesista citaría la página equivocada.
 
@@ -2283,3 +2283,29 @@ Ahora cada pasaje de lo que se sirve, que son un puñado, se busca en su propio 
 sigue en la siguiente. Nada se reescribe, porque lo que dijo la fuente es parte del registro, y el `next_action`
 avisa cuántos pasajes no coinciden y manda citar `page_found`. El barrido del árbol de corridas sigue siendo uno
 solo: las fuentes que ya buscaba `recall` son las que se usan acá.
+
+
+## 2026-12-25 — Una palabra que el cotejo ni siquiera puede comparar no vale como ausente del corpus
+
+El veredicto de `corpus_fit` baja a `thin` o a `absent` cuando la pregunta trae una palabra que el corpus no
+tiene. `kin`, que es quien lo decide, **no compara palabras de menos de seis caracteres**: ni el prefijo ni la
+cola se miran, así que para ellas solo sabe responder por pertenencia exacta. En una base chica, que es la del
+tesista que recién arranca, eso es ruido puro: «arma», «estos», «debe» y «crio» mandaron a `absent` o a `thin`
+preguntas que el corpus sí respondía.
+
+Desde ahora una palabra más corta que ese límite no cuenta como ausente del corpus. Puntuado sobre los **dos**
+bancos y las **dos** bases, como manda la lección de ayer: v3 con la base llena 24 de 32 (igual), v3 sin lo
+extraído 27 → **28**, v4 con la base llena 12 de 14 (igual), v4 sin lo extraído 10 → **13**. No rompe ninguna
+pregunta y las graves siguen siendo R23, R24 y R28. Lo que se pierde está dicho y no se tapa: si el tema de una
+pregunta es una palabra corta, como «sars», deja de pesar; en R33 la sostiene «escapan», y ningún banco tiene
+todavía un caso que lo ponga a prueba solo.
+
+Dos cosas que la medición dejó en claro y conviene no volver a mezclar. La primera: la guarda del idioma sigue
+contando todas las palabras que el corpus no tiene, cortas incluidas, porque mide si la pregunta está escrita en
+otra lengua que los PDF y ahí las cortas son la señal más clara; sacarlas de las dos cuentas hacía que «¿Qué
+dice el artículo con DOI …?» saliera `absent` sobre un corpus en inglés sin afirmaciones entregadas. La segunda:
+**N01 sigue mal** y la regla no lo arregla. Sale `absent` con la base chica por «enlaces», de siete letras, con
+0,33 de cobertura contra el piso de 0,35, y no hay umbral que lo salve, porque N02, que es ausente de verdad,
+tiene exactamente la misma cobertura. Es el mismo límite que R23, R24 y R28: el veredicto léxico no distingue
+una pregunta vecina de una respondida, y lo que queda es el procedimiento, o sea lo que `must_do` le obliga a
+hacer al operador antes de hablar.
