@@ -19,7 +19,11 @@ pausa que la nombre.
 Arma el plan con
 `ez plan <corrida> --qa "<pregunta>" … --query proveedor:"<texto>" … --json`. Valida sin
 escribir en la corrida ni consultar servicios, guarda la propuesta en `proposals/` y devuelve
-la estimación. Con el visto bueno de la persona, impórtalo con el comando que indica
+la estimación. **Muéstrale a la persona la estimación entera antes de pedirle el sí, el dinero incluido**: el
+`text` ya dice los minutos y el rango en dólares, y `estimate.cost` trae `who_pays` (es su cuenta de IA, no EZ,
+y NotebookLM no gasta tokens de ella), el rango de la verificación y en `basis` de dónde salen esos números y
+que dependen de su modelo y su plan. No lo omitas ni lo redondees hacia abajo: el costo lo paga ella y hasta
+ahora se enteraba después. Con el visto bueno de la persona, impórtalo con el comando que indica
 (`ez continue <corrida> --contract <propuesta> --json`). Para cambiarlo, vuelve a usar
 `ez plan`.
 

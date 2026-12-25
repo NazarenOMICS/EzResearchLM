@@ -330,3 +330,34 @@ class TheDeliveryAnswersWhatTheReportWasRereadForTests(unittest.TestCase):
         shown = answer_view(dict(deepcopy(self.report), claims=[]))
         self.assertEqual([row['claims'] for row in shown['by_question']], [0, 0])
         self.assertEqual(shown['sources_answering'], [])
+
+
+class ThePlanSaysWhatTheRunWillCostTests(unittest.TestCase):
+    """The plan showed how long a run would take and asked for a yes, and said nothing about money, while a full
+    run billed 56,68 USD to the person's own account (2026-12-24)."""
+
+    def plan_for(self, reuse_only=False):
+        from ez.contracts import draft, estimate
+        contract = draft('Pregunta de prueba', {})
+        contract['plan'] = {'status': 'ready', 'stop_rule': 'una ronda',
+                            'queries': [{'id': 'q1', 'text': 'x', 'provider': 'crossref', 'scope_ids': ['sq1']}],
+                            'notebook_questions': [{'id': 'qa1', 'text': 'p', 'scope_ids': ['sq1']}]}
+        if reuse_only:
+            contract['plan']['discovery_mode'] = 'reuse_only'
+        return estimate(contract)
+
+    def test_the_text_the_person_approves_names_the_money_and_who_pays_it(self):
+        guess = self.plan_for()
+        self.assertIn('dólares de tu cuenta de IA', guess['text'])
+        self.assertIn('EZ no cobra', guess['cost']['who_pays'])
+        self.assertIn('NotebookLM no gasta tokens', guess['cost']['who_pays'])
+        self.assertIn('56,68', guess['cost']['basis'])
+
+    def test_a_run_over_a_corpus_already_loaded_costs_less_than_one_from_scratch(self):
+        self.assertLess(self.plan_for(reuse_only=True)['cost']['usd'][1],
+                        self.plan_for()['cost']['usd'][0] + 1)
+
+    def test_the_estimate_says_the_price_depends_on_the_person_plan(self):
+        basis = self.plan_for()['cost']['basis']
+        self.assertIn('tu plan', basis)
+        self.assertIn('diciembre de 2026', basis)

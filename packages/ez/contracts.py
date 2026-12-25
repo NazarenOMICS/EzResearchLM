@@ -84,6 +84,36 @@ def require_ready(contract):
         raise ContractError('Todas las subpreguntas deben tener QA planificada.')
 
 
+# What a run cost the host agent's own AI account, measured with Claude Code on Sonnet in December 2026. EZ
+# charges nothing and NotebookLM consumes no tokens of that account: what is paid is the context the host agent
+# resends on every call, a median of 689.000 tokens. Two runs were measured whole: one over a corpus already
+# loaded (7 turns, 16 calls, 3,02 USD) and one that searched and loaded three researches from scratch (12 turns,
+# 182 calls, 56,68 USD), whose per-research figures below are that run divided by three, not a run of its own.
+# The verification turn of the baseline was 6,52 USD for 10 claims.
+MEASURED_COST = {'loaded': {'usd': [1, 4], 'calls': [10, 20]},
+                 'from_scratch': {'usd': [15, 25], 'calls': [40, 80]},
+                 'verification_usd': [4, 8]}
+
+
+def cost_estimate(loaded):
+    """What the run is expected to cost the person's AI account, from the runs measured whole.
+
+    The plan showed how long a run would take and asked for a yes, and said nothing about money, while a full
+    run billed 56,68 USD to the person's own account (2026-12-24). A doctoral student paying their own
+    subscription should not find that out afterwards.
+    """
+    measured = MEASURED_COST['loaded' if loaded else 'from_scratch']
+    return {'usd': measured['usd'], 'host_calls': measured['calls'],
+            'verification_usd': MEASURED_COST['verification_usd'],
+            'who_pays': 'La cuenta de IA de tu agente anfitrión. EZ no cobra y NotebookLM no gasta tokens de esa '
+                        'cuenta: lo que se paga es el contexto que el agente reenvía en cada llamada.',
+            'basis': 'Medido con Claude Code sobre Sonnet en diciembre de 2026: una corrida sobre el corpus ya '
+                     'cargado costó 3,02 USD en 16 llamadas, y una que buscó y cargó tres investigaciones desde '
+                     'cero, 56,68 USD en 182 llamadas; el rango por investigación sale de dividir esa corrida '
+                     'entre tres. Tu costo depende de tu modelo y de tu plan, y puede ser cero si tu plan lo '
+                     'incluye.'}
+
+
 def estimate(contract, reused=False):
     """Expected NotebookLM questions and wall-clock minutes, from the live runs of October 2026.
 
@@ -98,9 +128,13 @@ def estimate(contract, reused=False):
     pdfs = (0, 0) if loaded else (10, min(30, contract.get('budgets', {}).get('max_sources', DEFAULT_MAX_SOURCES)))
     low = preparation[0] + pdfs[0] * 0.5 + questions * 0.9
     high = preparation[1] + pdfs[1] * 0.55 + questions * 1.4
-    return {'notebooklm_questions': questions, 'minutes': [round(low), round(high) + 1],
+    cost = cost_estimate(loaded)
+    return {'notebooklm_questions': questions, 'minutes': [round(low), round(high) + 1], 'cost': cost,
             'verification': 'Verificar afirmaciones para redactar suma 1 consulta cada 6 y unos 3 minutos cada 10.',
-            'text': f'Unas {questions} consultas a NotebookLM y entre {round(low)} y {round(high) + 1} minutos. '
+            'text': f'Unas {questions} consultas a NotebookLM y entre {round(low)} y {round(high) + 1} minutos, '
+                    f'y entre {cost["usd"][0]} y {cost["usd"][1]} dólares de tu cuenta de IA (no de EZ; '
+                    f'verificar para redactar suma entre {cost["verification_usd"][0]} y '
+                    f'{cost["verification_usd"][1]}). '
                     + ('' if loaded else 'Descargar los PDFs y cargarlos en NotebookLM lleva la mayor parte: alrededor de '
                                          'medio minuto por PDF. ')
                     + 'Cada pregunta tarda alrededor de un minuto, igual que en la web de NotebookLM.'

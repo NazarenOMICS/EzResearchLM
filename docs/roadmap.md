@@ -1954,3 +1954,13 @@ Defecto anterior a todo esto, encontrado en esas pruebas y arreglado: un `ez con
 entregada, con NotebookLM fallando, dejaba la corrida como si no tuviera respuesta, porque toda pausa escribía
 `answer: unavailable`, mientras `answer.json` seguía intacto. Ahora una entrega hecha solo la deshace una falla
 de integridad, nunca un servicio que hoy no contestó.
+
+## 2026-12-25 — El plan dice lo que va a costar, no solo lo que va a tardar
+
+Primer punto del análisis del recorrido del tesista. La estimación ya mostraba las consultas y los minutos y
+pedía un sí, y no nombraba el dinero, mientras una corrida completa le facturó 56,68 USD a la cuenta del propio
+usuario. Ahora `estimate` trae `cost`: el rango en dólares, el de la verificación, quién paga (la cuenta de IA
+del anfitrión, no EZ, y NotebookLM no gasta tokens de ella) y en `basis` de dónde sale cada número, con lo
+medido separado de lo dividido: 3,02 USD en 16 llamadas sobre el corpus ya cargado, 56,68 en 182 llamadas para
+tres investigaciones desde cero, y el rango por investigación es esa corrida dividida entre tres. El `text` que
+el agente le lee a la persona lo nombra, y `docs/agent/corpus.md` le prohíbe omitirlo.
