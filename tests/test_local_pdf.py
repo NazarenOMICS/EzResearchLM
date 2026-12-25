@@ -529,3 +529,24 @@ class TheObligationNamesThePagesThatWereReadTests(unittest.TestCase):
     def test_reading_no_whole_page_forbids_talking_about_the_work(self):
         from ez.local_pdf import pages_read
         self.assertIn('no digas nada sobre lo que dice o deja de decir', pages_read([], 83))
+
+
+class APassageThatEndsOnThePageItCitesTests(unittest.TestCase):
+    """Desde que la página citada es la del grueso del pasaje, el que cruza el corte llega con la página de
+    llegada, no con la de salida: sin mirar atrás, 8 citas de Birch 2011 y Trötschel 2013 se quedaban sin
+    comprobar aunque su texto esté entero entre las dos páginas (2026-12-25)."""
+
+    PAGES = {1: 'Results. The culture was followed for twelve hours and each point is the mean of three',
+             2: 'biological replicates measured by mass spectrometry in this fixture, as described above.',
+             3: 'Discussion. Another sentence entirely of its own about the fixture.'}
+
+    def test_it_is_checked_and_says_where_it_starts(self):
+        quote = ('The culture was followed for twelve hours and each point is the mean of three biological '
+                 'replicates measured by mass spectrometry')
+        found = local_pdf.locate(quote, self.PAGES, 2)
+        self.assertEqual((found['level'], found['page'], found['continues_on']), ('spans_pages', 1, 2))
+
+    def test_a_passage_whole_on_the_page_before_is_not_a_crossing_one(self):
+        # Entero en la página de antes es `another_page`: decir que cruza sería inventar un corte.
+        found = local_pdf.locate('Results. The culture was followed for twelve hours', self.PAGES, 2)
+        self.assertEqual(found['level'], 'another_page')

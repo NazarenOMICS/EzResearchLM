@@ -483,3 +483,24 @@ class ThePageIsTheOneThatSharesTheMostOfThePassageTests(unittest.TestCase):
         self.assertEqual(page_span(real, pages), (2, 2))
         from ez.pages import find_page
         self.assertEqual(find_page(real, pages), 2)
+
+
+class WhereThePassageStartsIsTheNearestPageBeforeTests(unittest.TestCase):
+    """`starts[0]` repetía el problema del sumario en el otro extremo: de las 434 citas con `starts_on`,
+    35 apuntaban cinco o más páginas antes (la 9 en vez de la 138) y 4 apuntaban DESPUÉS de la citada."""
+
+    def test_the_nearest_page_before_wins_over_the_first_of_the_document(self):
+        from ez.pages import page_span, page_text
+        head = 'Gas chromatography of the alditol acetates prepared from the purified arabinan fraction'
+        tail = 'fraction was carried out on a capillary column under the conditions described above'
+        pages = [page_text('Contents. ' + head + '. 154'), page_text('Something else entirely.'),
+                 page_text(head), page_text(tail)]
+        self.assertEqual(page_span(head + ' ' + tail, pages), (4, 3))
+
+    def test_a_start_that_only_appears_after_the_cited_page_is_not_reported(self):
+        from ez.pages import page_span, page_text
+        head = 'For nonessential genes the deletion mutants were grown in minimal medium with glucose'
+        pages = [page_text(head + ' and harvested at mid exponential phase for proteomic analysis here'),
+                 page_text('Unrelated material of its own.'), page_text(head)]
+        page, starts = page_span(head + ' and harvested at mid exponential phase for proteomic analysis', pages)
+        self.assertEqual((page, starts), (1, 1))

@@ -414,6 +414,18 @@ def locate(quote, pages, cited_page, offset=0):
         position = as_spacing(page + ' ' + following).find(tight)
         if 0 <= position < len(held):
             return {'level': 'spans_pages', 'page': cited_page + offset, 'continues_on': cited_page + offset + 1}
+    # Y el que EMPIEZA en la página de antes y termina en la citada: desde que la página citada es la del
+    # grueso del pasaje (`page_span`), ese caso es el de las citas que cruzan el corte, y sin mirar atrás se
+    # quedaban sin comprobar aunque su texto esté entero entre las dos páginas (8 citas de Birch 2011 y
+    # Trötschel 2013, 2026-12-25). Se informa con la página donde empieza, que es la que el pasaje cruza.
+    previous = pages.get(cited_page + offset - 1)
+    if tight and previous:
+        held = as_spacing(previous)
+        position = as_spacing(previous + ' ' + page).find(tight)
+        # Tiene que CRUZAR de verdad: si el pasaje entero está en la página de antes, eso es `another_page` y
+        # no un pasaje partido, así que se pide que empiece antes del final de esa página y termine después.
+        if 0 <= position < len(held) < position + len(tight):
+            return {'level': 'spans_pages', 'page': cited_page + offset - 1, 'continues_on': cited_page + offset}
     from .vault import words as tokens
     asked = set(tokens(quote))
     if not asked:

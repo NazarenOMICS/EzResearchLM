@@ -2383,3 +2383,27 @@ numeración impresa de esa tesis difiere del archivo en uno en las 100 páginas 
 por el número impreso va a caer una página después, lo que no es el error de acá pero es la misma molestia para
 la persona.
 
+
+## 2026-12-25 — Dónde empieza el pasaje era el mismo error del sumario, al revés
+
+Medida la regla nueva sobre las 6.365 citas: **ninguna queda en otra página**, Batt 2020 ya cita la 6 y dice que
+empieza en la 5, y las tres que empezaban dos páginas antes (Birch 2008, Hart 2024, Zhang 2020) quedan bien. Pero
+`starts_on` salió con un error propio y de la misma familia: tomaba la **primera** página del documento con esas
+seis palabras, así que de las 434 citas que lo llevan, 35 apuntaban cinco o más páginas antes (la 9 en vez de la
+138, que es otra vez el sumario) y 4 apuntaban **después** de la página citada. Ahora es la página más cercana
+**antes** de la citada, y si no hay ninguna antes no se informa nada, porque un comienzo que aparece después no
+es dónde empieza el pasaje. Eso deja las 35 en su página inmediata anterior, saca `starts_on` de las 4 y no
+mueve las otras 395.
+
+Lo segundo que salió de esa medición es del cotejo y no de la página: las 8 citas de Birch 2011 y Trötschel 2013
+que ahora citan la página de llegada dejaban de contar como comprobadas, porque `spans_pages` solo miraba hacia
+adelante y su texto está repartido entre la página anterior y la citada. Ahora `locate` también prueba la página
+de antes pegada a la citada, con la condición de que el pasaje CRUCE de verdad, es decir que empiece antes del
+final de esa página y termine después: un pasaje entero en la página anterior sigue siendo `another_page`, porque
+decir que cruza sería inventar un corte.
+
+Quedan dos casos sueltos que no se tocaron, para no inventarles regla sin medirla. Uno: en Zhang 2020 las páginas
+2 y 34 empatan con 53 tramos y gana la 2 por ser la más temprana, cuando el comienzo está en la 33, así que el
+desempate debería mirar dónde empieza el pasaje. Otro: en Jankute 2015 una cita de 16 tramos de 48 sigue cayendo
+en el sumario. Son 3 citas de 6.365 y la regla para arreglarlas hay que puntuarla antes de escribirla.
+

@@ -75,5 +75,9 @@ def page_span(passage, pages, width=6):
         # El pasaje empieza en la misma página donde está su grueso: no cruza nada, y una frase suya repetida
         # antes (una entrada de tabla, una remisión) no es dónde empieza.
         return page, page
-    starts = [number for number in sorted(shared) if opening in ' ' + pages[number - 1] + ' ']
-    return page, (starts[0] if starts else page)
+    # La MÁS CERCANA ANTES de la citada, no la primera del documento: `starts[0]` repetía el problema del
+    # sumario en el otro extremo, y de las 434 citas con `starts_on` señalaba mal 39 (35 apuntaban cinco o más
+    # páginas antes, como la 9 en vez de la 138, y 4 apuntaban DESPUÉS de la página citada). Si no hay ninguna
+    # antes, no se informa nada: un comienzo que aparece después no es dónde empieza el pasaje.
+    before = [number for number in sorted(shared) if number < page and opening in ' ' + pages[number - 1] + ' ']
+    return page, (before[-1] if before else page)
