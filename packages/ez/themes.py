@@ -49,6 +49,15 @@ def abstract_end(pages, limit=700):
     return ' '.join(text[:match.start()].split())[-limit:] if match and 300 < match.start() < 6000 else None
 
 
+def front(pages, limit=2600):
+    """Title and abstract as printed, or the start of the first page when nothing says where they end."""
+    text = '\n'.join(page or '' for page in pages[:2]).replace('\r', '')
+    match = KEYWORDS.search(text) or INTRODUCTION.search(text)
+    text = ' '.join(text[:match.start() if match and 300 < match.start() < 6000 else limit].split())
+    # Title at one end and findings at the other: a long list of affiliations is what can go.
+    return text if len(text) <= limit else text[:600] + ' […] ' + text[600 - limit:]
+
+
 def key(text):
     """Plain words with the plural levelled, so «testing effects» and «testing effect» are one subject."""
     from .words import plain_words

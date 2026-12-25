@@ -184,7 +184,9 @@ lo dicen, te avisa y te sugiere una búsqueda para conseguirlo.
 
 Lo que preguntaste queda en una página de tu computadora, `bibliografia.html`, en la carpeta del
 proyecto, y sigue ahí en la próxima conversación. EZ comprueba que cada frase esté en su página; que
-responda tu pregunta lo juzga el agente al leerla, así que ábrela antes de usarla. Un PDF escaneado, sin
+responda tu pregunta lo juzga el agente al leerla, así que ábrela antes de usarla. La página
+también marca qué afirmaciones no tuvieron una segunda lectura y qué artículos tuyos, cercanos al tema, la
+respuesta no usó. Un PDF escaneado, sin
 texto, entra pero no se puede buscar adentro.
 
 Los PDFs no salen de tu computadora hacia EZ ni NotebookLM. El agente que usas sí lee los pasajes que EZ

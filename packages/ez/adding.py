@@ -40,7 +40,9 @@ def crossref(doi):
         item = response.json()['message']
         authors = [{'family': a['family'], 'given': a.get('given') or ''} if a.get('family') else {'literal': a['name']}
                    for a in item.get('author') or [] if a.get('family') or a.get('name')]
-        dates = ((item.get('issued') or {}).get('date-parts') or [[None]])[0]
+        # «issued» is the first date, often the online one; the volume and the citation carry the year in print.
+        dates = next((held[0] for name in ('published-print', 'issued')
+                      if (held := (item.get(name) or {}).get('date-parts')) and held[0] and held[0][0]), [None])
         title = ' '.join(re.sub(r'<[^>]+>', '', (item.get('title') or [''])[0]).split())
         subtitle = ' '.join(re.sub(r'<[^>]+>', '', (item.get('subtitle') or [''])[0]).split())
         if not title:

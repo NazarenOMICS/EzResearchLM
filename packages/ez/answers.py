@@ -100,7 +100,8 @@ def body_pages(pages):
 
 def asked_before(root, project, question, about_it):
     """Saved questions that may be this one in other words, with what was answered: they share half of their words, or half
-    of the articles on their subject. «Adultos mayores» and «viejos» have no word in common (2026-12-25)."""
+    of the articles on their subject. «Adultos mayores» and «viejos» have no word in common (2026-12-25). In a small
+    folder every question has the same articles near, so there only the words count."""
     from .words import plain_words
     def content(text):
         return {word for word in plain_words(text) if len(word) > 3}
@@ -113,7 +114,8 @@ def asked_before(root, project, question, about_it):
         except (ContractError, OSError, ValueError):
             continue
         if record.get('status') and record['question'] != question and (
-                alike(content(question), content(record['question'])) or alike(set(about_it), set(record.get('about_it', [])))):
+                alike(content(question), content(record['question'])) or
+                len(record.get('corpus', [])) >= 2 * ABOUT_IT and alike(set(about_it), set(record.get('about_it', [])))):
             found.append({'question': record['question'], 'status': record['status'],
                           **({'text': record['text']} if record.get('text') else {})})
     return found[:3]
@@ -416,7 +418,8 @@ def unrecorded(root, project):
             record = load(path)
         except (ContractError, OSError, ValueError):
             continue
-        if record.get('project') == project and record.get('question') and not record.get('status'):
+        if record.get('project') == project and record.get('question') and not record.get('status') and not asked_before(
+                root, project, record['question'], record.get('about_it', [])):
             left.append(record['question'])
     return left
 
@@ -442,10 +445,11 @@ def check(root, project, verdicts=()):
     """What the answers say beside the sentences they quote, for a second reader, and what that reader found.
 
     The question is left out on purpose: the reader judges whether one says what the other does, and knowing what the
-    person wanted to hear only gets in the way. The end of the abstract goes in because a word on its own can be read
-    in two ways («terms» are not the school's when the article is about definitions).
+    person wanted to hear only gets in the way. The start of the article goes in because a word on its own can be read in two
+    ways («terms» are not the school's when the article is about definitions), and because who took part and how is
+    usually there and not in the sentence: without it a reader objected 16 of 39 true statements (2026-12-25).
     """
-    from .themes import abstract_end
+    from .themes import front
     from .vault import page_cache
     sources = library(root, project)
     by_hash = {s['content_sha256']: s for s in sources}
@@ -456,7 +460,7 @@ def check(root, project, verdicts=()):
             raise ContractError('Cada --verdict es "<id>: fiel" o "<id>: no: <qué dice de más, de menos o distinto>".')
         given[match[1]] = {'state': 'faithful', 'read_at': now()} if match[2] else {
             'state': 'differs', 'reason': ' '.join(match[3].split()), 'read_at': now()}
-    pending, objected, known = [], [], set()
+    pending, objected, known, starts = [], [], set(), {}
     with lock(folder(root, project)):
         for path in sorted(folder(root, project).glob('*.json')):
             record = load(path)
@@ -474,20 +478,24 @@ def check(root, project, verdicts=()):
                 if reading['state'] == 'differs':
                     objected.append({'question': record['question'], 'text': part['text'], 'reason': reading['reason']})
                 elif reading['state'] == 'pending':
+                    for q in quotes:
+                        sha = q['source']['content_sha256']
+                        starts.setdefault(sha[:12], front(page_cache(root, by_hash[sha])))
                     pending.append({'id': pair, 'text': part['text'], 'quotes': [
-                        {'quote': q['quote'], 'abstract_end': abstract_end(page_cache(root, by_hash[q['source']['content_sha256']]))}
-                        for q in quotes]})
+                        {'quote': q['quote'], 'article': q['source']['content_sha256'][:12]} for q in quotes]})
             if changed:
                 save(path, record)
     unknown = sorted(set(given) - known)
     if unknown:
         raise ContractError('Estos pares ya no existen, quizá la respuesta cambió: ' + ', '.join(unknown) + '. Pide la lista otra vez.')
     page, _ = write_page(root, project)
-    return {'kind': 'check', 'project': project, 'pending': pending, 'objected': objected, 'page_link': page,
+    return {'kind': 'check', 'project': project, 'pending': pending, 'article_starts': starts, 'objected': objected, 'page_link': page,
             'must_do': ('Que los lea otro lector si puedes iniciar uno (un subagente, sin la pregunta ni tu conversación); si no, '
-                        'léelos tú. Para cada par: ¿text dice solo lo que dicen sus quotes? Misma relación y sentido, población, '
-                        'medida, excepciones y cautela, y cada palabra traducida según el tema del artículo (abstract_end). '
-                        'Resumir está bien; agregar, invertir, generalizar o afirmar con más seguridad, no.' if pending else
+                        'léelos tú. Para cada par, lo que text dice que se halló tiene que estar en sus quotes: misma relación y '
+                        'sentido, medida, excepciones y cautela. El contexto (quiénes, material, diseño, autores) puede venir de '
+                        'article_starts, el comienzo de ese artículo, que también dice en qué sentido usa cada palabra. Resumir está '
+                        'bien. Es «no» si agrega un hallazgo, lo invierte, lo generaliza, lo afirma con más seguridad, traduce mal o '
+                        'da un contexto que el comienzo contradice; si el contexto solo no aparece ahí, es fiel.' if pending else
                         'Todo lo escrito tiene segunda lectura.')
             + (' Lo de objected no se lo cuentes a la persona como hallazgo: corrígelo con ez answer.' if objected else ''),
             'next_action': (f'ez check --project {project} --verdict "<id>: fiel" --verdict "<id>: no: <motivo>"' if pending else

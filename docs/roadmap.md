@@ -1831,3 +1831,11 @@ La comparación chica contra un agente común está en `docs/evaluation/bibliogr
 serio, corregido el mismo día: EZ citó la introducción de un artículo que contaba resultados ajenos a favor y no dijo que
 ese mismo artículo halló lo contrario. Desde entonces `ez find` entrega el final del resumen de cada artículo candidato, y una
 pregunta ya respondida sobre los mismos artículos se sirve guardada, sin volver a buscar.
+
+Segunda tanda, el mismo día, con 306 artículos, 18 preguntas y tres corridas por caso, corregidas a ciegas. EZ no contestó
+mejor que un agente común y callaba resultados contrarios en 4 de 35 respuestas, porque la búsqueda por pasajes no llegaba a
+esos artículos. `ez find` suma ahora los 15 más cercanos por título y resumen (`about_it`), la respuesta nombra los que no
+cita (`not_cited`, con aviso si es una revisión) y las preguntas buscadas sin registrar. Una pregunta ya respondida se sirve
+guardada aunque vengan formulaciones; `--again` la busca de nuevo. `ez check` entrega cada afirmación con su frase y el
+comienzo del artículo a un segundo lector. En Windows con Crossref real, 8 de 30 PDFs entraban sin autor: se corrigieron
+tres causas y falta repetirlo ahí.

@@ -80,8 +80,8 @@ Sirve para una persona que ya tiene sus PDFs y pregunta a todos a la vez. No usa
 4. EZ rechaza la frase que no está en esa página, la que sale de la lista de referencias y el número que
    ninguna frase citada trae, y no acepta un «no está» sin dos formulaciones buscadas. **No comprueba que
    la frase responda la pregunta**: eso lo juzgas tú al leerla, y se lo dices a la persona.
-5. Con lo ya registrado, corre `ez check --project <proyecto>`. Devuelve cada afirmación junto a su frase, sin la
-   pregunta. Si puedes iniciar un subagente, que los lea uno económico, sin contarle la conversación, y
+5. Con lo ya registrado, corre `ez check --project <proyecto>`. Devuelve cada afirmación junto a su frase y el
+   comienzo del artículo, sin la pregunta. Si puedes iniciar un subagente, que los lea uno económico, sin contarle la conversación, y
    registra lo que diga con `--verdict "<id>: fiel"` o `--verdict "<id>: no: <motivo>"`; si no puedes, léelos
    tú. Corrige lo objetado con `ez answer` antes de entregarlo. La página dice qué no tiene segunda lectura.
    Hazlo una vez para varias respuestas, no en cada una.

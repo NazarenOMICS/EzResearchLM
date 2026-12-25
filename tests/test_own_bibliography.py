@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from ez import answers
 from ez.adding import add
@@ -39,7 +40,7 @@ class OwnBibliographyTests(unittest.TestCase):
         return add(self.root, 'p', self.folder, lookup=lookup or self.lookup)
 
     def marker(self, page=2):
-        found = answers.find(self.root, 'p', QUESTION, TERMS)
+        found = answers.find(self.root, 'p', QUESTION, TERMS, again=True)
         first = next(c for c in found['candidates'] if RESULT in ' '.join(c['text'].split()))
         return first['marker'].rsplit('-p', 1)[0] + f'-p{page}]: '
 
@@ -83,6 +84,15 @@ class OwnBibliographyTests(unittest.TestCase):
         self.assertEqual(header_identity(title + ' 10.0000/other\n' + foot, {}, record), 'needs_review')
         beside = 'Supplemental Material: https://doi.org/10.0000/extra\n' + title + '\ndoi: 10.0000/mep-2374.10635'
         self.assertEqual(printed_dois(SUPPLEMENT.sub('', beside), {}), ['10.0000/mep-2374.10635'])
+
+    def test_the_year_is_the_one_in_print(self):
+        from ez.adding import crossref
+        item = {'title': ['A title'], 'issued': {'date-parts': [[2016, 11]]}, 'published-print': {'date-parts': [[2017, 3]]}}
+        with patch('requests.get') as get:
+            get.return_value.json.return_value = {'message': item}
+            self.assertEqual(crossref('10.0000/one')['year'], 2017)
+            del item['published-print']
+            self.assertEqual(crossref('10.0000/one')['year'], 2016)
 
     def test_an_article_on_the_subject_is_shown_even_if_no_passage_of_it_was(self):
         for n in range(12):
@@ -134,8 +144,15 @@ class OwnBibliographyTests(unittest.TestCase):
         self.assertNotIn('candidates', later)
         self.assertIn('candidates', answers.find(self.root, 'p', QUESTION, TERMS, again=True))
         # The same question with no word in common is recognised by the articles on its subject.
-        other = answers.find(self.root, 'p', '¿Creció aquel medidor celeste?', TERMS)
-        self.assertEqual([row['text'] for row in other['asked_before']], ['Subió de 12 a 30.'])
+        self.assertNotIn('asked_before', answers.find(self.root, 'p', '¿Creció aquel medidor celeste?', TERMS))
+        with patch.object(answers, 'ABOUT_IT', 1):
+            other = answers.find(self.root, 'p', '¿Creció aquel medidor celeste?', TERMS)
+            self.assertNotIn('asked_before', other)
+            answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [self.marker() + RESULT])
+            other = answers.find(self.root, 'p', '¿Creció aquel medidor celeste?', TERMS)
+            self.assertEqual([row['text'] for row in other['asked_before']], ['Subió de 12 a 30.'])
+            # What was asked in other words and answered is not left over.
+            self.assertEqual(answers.unrecorded(self.root, 'p'), [])
         # Nothing changed, so it is served at once; searching again is asked for with --terms.
         self.assertNotIn('candidates', later)
         self.assertEqual(answers.find(self.root, 'p', '¿Cuánto subió ese contador azul?', TERMS)['asked_before'][0]['question'], QUESTION)
@@ -172,7 +189,9 @@ class OwnBibliographyTests(unittest.TestCase):
         # The 7 is quoted, but not in the sentence this statement names.
         self.refuses('cita su afirmación: 7', 'Subió 7 [1]. Hay otra frase [2].', [one, two])
         answers.answer(self.root, 'p', QUESTION, 'Bajó de 30 a 12 [1]. Hay un 7 [2].', [one, two])
-        pending = answers.check(self.root, 'p')['pending']
+        given = answers.check(self.root, 'p')
+        pending = given['pending']
+        self.assertIn('Fifth imaginary study', given['article_starts'][pending[1]['quotes'][0]['article']])
         self.assertEqual([p['quotes'][0]['quote'] for p in pending], [RESULT, other])
         self.assertNotIn(QUESTION, json.dumps(pending, ensure_ascii=False))
         page = self.root.parent / 'projects' / 'p' / 'bibliografia.html'
