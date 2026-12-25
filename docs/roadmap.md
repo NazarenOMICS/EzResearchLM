@@ -2407,3 +2407,13 @@ Quedan dos casos sueltos que no se tocaron, para no inventarles regla sin medirl
 desempate debería mirar dónde empieza el pasaje. Otro: en Jankute 2015 una cita de 16 tramos de 48 sigue cayendo
 en el sumario. Son 3 citas de 6.365 y la regla para arreglarlas hay que puntuarla antes de escribirla.
 
+Medido ya con esa regla, sobre las mismas 6.365 citas: `starts_on` lo llevan 430 (414 en la página anterior y 16
+dos páginas antes), **ninguno** a más de dos páginas ni después de la citada, **ninguna cita queda en otra
+página**, y las 8 de Birch 2011 y Trötschel 2013 vuelven a contar como comprobadas. El pasaje queda ubicado en
+la página que cita en **4.258 de 6.365 (66,9 %)** contra 3.983 (62,6 %) con las páginas guardadas, sin perder
+ninguna de las que ya estaban bien: las 275 que se suman son las 264 que caían en otra página y 11 que antes solo
+coincidían por palabras. De las 2.107 restantes, 1.950 solo coinciden por palabras y 157 no llegan ni a eso.
+Cuidado al leer estos números junto a los de más arriba: el 66,9 % mide si el pasaje está en la página citada,
+mientras que el 47,9 % de hoy a la mañana era más exigente, porque además descartaba las afirmaciones de ausencia
+y las que traen números sin respaldo.
+
