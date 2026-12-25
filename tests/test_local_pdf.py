@@ -395,14 +395,22 @@ class APassageCutByTheHeadOfItsPageTests(unittest.TestCase):
     """Of the 1.380 citations that only matched by their words in the extraction of 2026-12-25, 829 held almost
     the whole passage on the page they cite, broken by a running head or a page number glued into the text."""
 
-    def test_a_running_head_glued_into_the_passage_still_counts_as_found_on_its_page(self):
+    def test_a_page_number_dropped_into_the_prose_still_counts_as_found_on_its_page(self):
         pages = {1: 'Chapter 3The synthetic blue counter changed from -2 to +3 units in this fixture.'}
         quote = 'The synthetic blue counter changed from -2 to +3 units in this fixture.'
         # A head at the very start is already a substring once the format is levelled.
         self.assertEqual(local_pdf.locate(quote, pages, 1)['level'], 'format')
-        pages = {1: 'The synthetic blue counter chan- Chapter 3 ged from -2 to +3 units in this fixture.'}
+        pages = {1: 'The synthetic blue counter changed 14 from -2 to +3 units in this fixture.'}
         found = local_pdf.locate(quote, pages, 1)
         self.assertEqual((found['level'], found['page'], found['pieces']), ('in_pieces', 1, 2))
+
+    def test_a_word_the_quote_dropped_is_never_an_insert_of_the_page(self):
+        # Measured on the stored answers of 2026-12-25: «did not increase» read as «did increase» passed as
+        # checked, with «not» in the gap. A letter in the gap can reverse a finding, so no letter is allowed.
+        page = 'The synthetic blue counter did not increase in the treated plates of this fixture.'
+        self.assertIsNone(local_pdf.in_pieces('The synthetic blue counter did increase in the treated plates',
+                                              page))
+        self.assertIsNone(local_pdf.in_pieces('counter chan- Chapter 3 ged from', 'counter changed from'))
 
     def test_three_fragments_stitched_from_across_the_page_are_not_a_passage(self):
         page = ('The synthetic blue counter changed in this fixture. ' + 'Filler of the same page. ' * 6
@@ -412,7 +420,7 @@ class APassageCutByTheHeadOfItsPageTests(unittest.TestCase):
         self.assertIn(local_pdf.locate(quote, {1: page}, 1)['level'], ('words_only', None))
 
     def test_a_digit_a_sign_or_a_scrap_is_not_levelled_by_the_pieces_either(self):
-        page = 'The synthetic blue counter chan- Chapter 3 ged from -2 to +3 units in this fixture.'
+        page = 'The synthetic blue counter changed 14 from -2 to +3 units in this fixture.'
         for changed in ('The synthetic blue counter changed from 2 to +3 units in this fixture.',
                         'The synthetic blue counter changed from -2 to +4 units in this fixture.',
                         'the synthetic blue counter changed from -2 to +3 units in this fixture.'):
@@ -453,8 +461,11 @@ class NothingStitchedFromOnePagePassesAsItsPassageTests(unittest.TestCase):
             whole = ' '.join(words[30:46])
             self.assertEqual(local_pdf.in_pieces(whole, page), 1, seed)
             # The same passage with a running head dropped in the middle is the case this rule is for.
-            cut = ' '.join(words[30:38]) + ' Chapter 3 ' + ' '.join(words[38:46])
+            cut = ' '.join(words[30:38]) + ' 14 ' + ' '.join(words[38:46])
             self.assertEqual(local_pdf.in_pieces(whole, cut), 2, seed)
+            # A head that carries letters is refused, because a dropped word reads exactly the same way.
+            self.assertIsNone(local_pdf.in_pieces(whole, ' '.join(words[30:38]) + ' Chapter 3 '
+                                                  + ' '.join(words[38:46])), seed)
 
 
 class FindingThePdfCostsOneStatAndNotTwoTests(unittest.TestCase):

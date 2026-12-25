@@ -6,6 +6,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
+from ez import vault
 from ez.cli import main
 from ez.deliver import check_draft
 from ez.state import Store
@@ -99,6 +100,26 @@ class ARunLeftOutByIntegrityIsReportedTests(VaultTests):
         code, value = self.cli('recall', '¿Qué resultado experimental describe la fuente?', '--project', 'general')
         self.assertEqual(code, 0)
         self.assertIn('journal_unreadable', value['integrity_issues'][0]['problem'])
+
+
+class TheSameFamilyAndNotTheSameSuffixTests(unittest.TestCase):
+    """A shared tail joins the compounds of a family; with 8 characters it also joined «germinación» to
+    «eliminación», and that one match made a question the corpus never answers read as covered."""
+
+    VOCABULARY = {'eliminacion', 'cultivo', 'semilla', 'arabinofuranosiltransferasas', 'mycobacteria',
+                  'aislamiento', 'purificacion'}
+
+    def test_a_derivation_suffix_of_spanish_joins_nothing(self):
+        for word in ('germinacion', 'maduracion', 'obtencion'):
+            self.assertFalse(vault.kin(word, self.VOCABULARY), word)
+            self.assertIsNone(vault.kin_word(word, self.VOCABULARY), word)
+
+    def test_a_family_of_compounds_is_still_joined(self):
+        self.assertTrue(vault.kin('arabinosiltransferasas', self.VOCABULARY))
+        self.assertEqual(vault.kin_word('arabinosiltransferasas', self.VOCABULARY),
+                         'arabinofuranosiltransferasas')
+        # And the two spellings of one genus, which is the prefix rule and not the tail.
+        self.assertTrue(vault.kin('micobacterias', self.VOCABULARY))
 
 
 class WhatToSearchWhenTheBaseDoesNotAnswerTests(unittest.TestCase):

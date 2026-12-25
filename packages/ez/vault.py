@@ -318,6 +318,12 @@ def kin(word, vocabulary):
     corpus held (2026-12-08). A shared prefix catches the language pairs (proteoma/proteome), a
     shared tail catches the compounds of a family (…transferasas), and comparing the two spellings
     catches the Greek and Latin ones (mycobacteria/micobacterias).
+
+    The tail has to be long, and this is why: with 8 characters it joined «germinación» to «eliminación»,
+    because Spanish derivation gives both the same «minación», and that one match made a question about seed
+    germination read as covered by a corpus that never mentions it (bank version 3 with the base full,
+    2026-12-25). A family's name is longer than a suffix: «siltransferasas» is 15 characters, so the tail that
+    catches a family still catches it, and «minación» no longer catches anything.
     """
     if word in vocabulary:
         return True
@@ -328,7 +334,8 @@ def kin(word, vocabulary):
         near = latinize(other)
         if word[:6] == other[:6] or asked[:6] == near[:6]:
             return True
-        if len(word) >= 10 and len(other) >= 10 and (word[-8:] == other[-8:] or asked[-8:] == near[-8:]):
+        if len(word) >= FAMILY_TAIL and len(other) >= FAMILY_TAIL and (
+                word[-FAMILY_TAIL:] == other[-FAMILY_TAIL:] or asked[-FAMILY_TAIL:] == near[-FAMILY_TAIL:]):
             return True
     return False
 
@@ -349,7 +356,8 @@ def kin_word(word, vocabulary):
             continue
         near = latinize(other)
         if word[:6] == other[:6] or asked[:6] == near[:6] or (
-                len(word) >= 10 and len(other) >= 10 and (word[-8:] == other[-8:] or asked[-8:] == near[-8:])):
+                len(word) >= FAMILY_TAIL and len(other) >= FAMILY_TAIL
+                and (word[-FAMILY_TAIL:] == other[-FAMILY_TAIL:] or asked[-FAMILY_TAIL:] == near[-FAMILY_TAIL:])):
             matches.append(other)
     return sorted(matches, key=lambda other: (len(other), other))[0] if matches else None
 
@@ -384,6 +392,9 @@ def search_suggestion(asked, vocabulary, fit):
 # Thresholds of corpus_fit, a first cut over the measurements of 2026-12-08, to calibrate with
 # gold_set_benchmark/puntuar_recall.py over a real corpus before anyone leans on the exact numbers.
 COVERED_COVERAGE, ABSENT_COVERAGE, VOCABULARY_FLOOR = 0.5, 0.35, 0.5
+# How much of a word's tail two words have to share to count as the same family. A derivation suffix of Spanish
+# is shorter than this; a family's own name («siltransferasas», 15) is longer.
+FAMILY_TAIL = 12
 DISTINCTIVE_WORDS, ABSENT_HITS = 2, 3
 
 

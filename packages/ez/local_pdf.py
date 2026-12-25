@@ -256,22 +256,29 @@ def as_spacing(text):
 
 # How far apart two pieces of the same quote may sit, and how short a piece may be. What splits a quote on its
 # own page is a running head, a page number or a figure label glued into the text («Chapter 3observation that…»),
-# which is tens of characters, not hundreds: of the 1.380 citations that only matched by their words in the
-# extraction of 2026-12-25, 829 held almost the whole passage on the page they cite, broken like that.
+# which is tens of characters, not hundreds. Of the 1.380 citations that only matched by their words in the
+# extraction of 2026-12-25, 829 held almost the whole passage on the page they cite; once the pieces have to be
+# in order, close together and parted by nothing that carries a letter, 37 of them are found. The rest are in
+# another order on the page, or dropped a sign between figures («10-20» read as «1020»), and are rightly refused.
 PIECE_GAP, LEAST_PIECE, MOST_PIECES = 60, 12, 3
 
 
 def cut_is_an_insert(quote, at, gap):
-    """Is what sits in this cut text of the page, and not a number of the quote that the page does not hold?
+    """Is what sits in this cut something the page itself puts in, and not a word or a number the quote dropped?
 
-    The quote is consumed whole, so what a cut skips is always the page's. The one thing position cannot tell
-    apart is a NUMBER: a quote that says «from 2» where the page says «from -2» reads as two pieces with the
-    sign left in the gap, which is why a gap with no letter in it may not touch a digit of the quote. A running
-    head or a caption carries letters; a page number carries none but sits in prose, and a hyphen the quote drops
-    is a single sign between two letters, so both of those still pass.
+    A gap may hold NO LETTER, and that is the whole rule. What a cut skips is always text of the page, because
+    the quote is consumed whole, but «text of the page» covers two things that no position can tell apart: a
+    running head the page glues in, and a word of the page that the quote left out. Measured on the stored
+    answers of 2026-12-25: a page that says «did not increase» and a quote that says «did increase» read as two
+    pieces with «not» in the gap, so a letter in the gap can reverse a finding and still count as checked. That
+    costs 7 of the 76 real gaps, and it is not a price worth paying for them.
+
+    What is left is the page's own furniture with no letters in it: a page number dropped into the prose, a
+    hyphen or a bracket the quote did not keep. A number stays out of it too, because «from 2» against a page
+    that says «from -2» also reads as two pieces, with the sign in the gap, so no gap may touch a digit.
     """
     if any(character.isalpha() for character in gap):
-        return True
+        return False
     return not (quote[at - 1].isdigit() or quote[at].isdigit())
 
 
@@ -284,8 +291,10 @@ def in_pieces(quote, page, most=MOST_PIECES, gap=PIECE_GAP, least=LEAST_PIECE):
     three distant fragments stitched into a sentence are not a passage, and must not pass as one.
 
     The cut itself is bounded too, and that is what keeps a changed digit out: a quote that says «from 2» where
-    the page says «from -2» can always be read as two pieces with the sign left in the gap, so `cut_is_an_insert`
-    weighs what the gap holds. A running head breaks prose with letters; a wrong number breaks beside a digit.
+    the page says «from -2» can always be read as two pieces with the sign left in the gap, and a quote that
+    drops a «not» reads the same way, so `cut_is_an_insert` allows in the gap only what has no letter in it and
+    touches no digit. Measured, that is 37 of the 1.380 citations that only matched by their words, which is why
+    this level answers a measurement and is not worth pushing further.
     """
     asked, held = as_spacing(quote), as_spacing(page)
     if not asked or not held:

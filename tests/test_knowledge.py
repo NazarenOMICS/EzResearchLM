@@ -484,8 +484,19 @@ class SayingThatAWorkLacksSomethingTests(unittest.TestCase):
                      'El dato está ausente en el corpus consultado.',
                      'Reporta 12 cepas sin precisar su origen.',
                      'Da la media de las réplicas sin incluir la desviación.',
-                     'Informa el valor sin identificación de la fuente.'):
+                     'Informa el valor sin identificación de la fuente.',
+                     'No explica el criterio de normalización.',
+                     'No valida el método con un estándar.',
+                     'No realiza el control negativo.',
+                     'No aporta el detalle de la curva.'):
             self.assertTrue(asserts_absence(text), text)
+
+    def test_a_datum_called_unidentified_is_not_the_work_failing_to_say_something(self):
+        from ez.knowledge import asserts_absence
+        # About one in ten of what the rule marked was this: «no identificado» as an adjective of the data.
+        for text in ('Se detectaron 42 péptidos no identificados en la fracción.',
+                     'Los compuestos no identificados representan el 8 % del total.'):
+            self.assertFalse(asserts_absence(text), text)
 
     def test_a_result_of_the_work_is_not_an_absence(self):
         from ez.knowledge import asserts_absence

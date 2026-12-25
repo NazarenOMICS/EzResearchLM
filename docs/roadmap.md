@@ -2126,3 +2126,40 @@ escriben sin verbo negado, «sin precisar», «sin incluir», «sin identificaci
 Lo que NO se cambió, a propósito: el límite que el propio trabajo cuenta de sí mismo («no se incluyeron las
 interacciones… porque») se sigue marcando, porque es una ausencia igual y marcarla solo impide que cuente como
 comprobada. Dejar afuera esa forma pedía una regla que nadie midió.
+
+
+## 2026-12-25 — Lo que el cotejo en tramos rinde de verdad, y lo que dejaba pasar
+
+Medido sobre las respuestas guardadas, que es lo que había que hacer antes de festejarlo: de las 1.380 citas que
+solo se ubicaban por sus palabras, el nivel `in_pieces` recupera **37**, no las 829 que parecían. Las demás
+están en otro orden en la página, o perdieron un signo entre cifras («10-20» leído como «1020»), y rechazarlas
+es correcto. Las citas comprobadas pasan de 48,9 % a 49,8 % sobre las 30 fuentes: **menos de un punto**.
+
+Y antes de eso había que cerrar un agujero peor que el de los números: si la página dice «did **not** increase»
+y la cita dice «did increase», el pasaje se lee como dos tramos con el «not» en el hueco. O sea que una letra en
+el hueco puede **invertir un hallazgo** y contar como comprobado. Lo que un corte saltea siempre es texto de la
+página, pero «texto de la página» tapa dos cosas que ninguna posición distingue: un encabezado que la página
+mete, y una palabra de la página que la cita se comió.
+
+Por eso el hueco no puede tener **ninguna letra**, y tampoco puede tocar un dígito. Lo que queda es la
+mueblería de la página: un número de página caído en medio de la prosa, un guion o un paréntesis que la cita no
+conservó. Cuesta 7 de los 76 huecos reales, y es un precio que vale la pena.
+
+## 2026-12-25 — La base llena hace que EZ diga «cubierto» de más
+
+El banco v3 re-puntuado con las 3.079 afirmaciones de las 30 fuentes extraídas: el acierto **baja de 0,812 a
+0,750**, y las preguntas que EZ da por cubiertas sin estarlo pasan de tres a cinco. Es el costo de llenar la
+base: cuantas más afirmaciones hay, más vocabulario, y menos veces EZ dice «esto no está». Para la promesa de
+avisar cuando los papers de la persona no lo dicen, esto manda sobre el cotejo.
+
+De las dos nuevas, una está arreglada: **R32**, sobre germinación de semillas, daba cubierta porque
+«germinación» se emparejaba con «eliminación». `kin` une dos palabras que comparten ocho caracteres del final,
+y la derivación del castellano le da a las dos el mismo «minación». El nombre de una familia es más largo que
+un sufijo («siltransferasas» son 15 caracteres), así que la cola pasa a pedir 12: sigue uniendo
+«arabinosiltransferasas» con «arabinofuranosiltransferasas» y deja de unir cualquier cosa terminada igual.
+
+**R33** queda abierta a propósito, sin inventarle una regla: el veredicto se apoya en las dos palabras más
+largas de la pregunta, «anticuerpos» y «mutaciones», que la base ahora tiene, y que falten «spike», «sars» y
+«escapan» no lo frena. Esas tres son cortas, así que nunca entran en `distinctive`. Antes de tocar eso hace
+falta ver, pregunta por pregunta del banco, cuántas palabras quedan fuera del corpus y hasta dónde llega la
+búsqueda, porque cualquier regla más dura se paga con las 22 que sí están cubiertas.

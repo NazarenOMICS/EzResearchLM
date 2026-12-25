@@ -205,16 +205,21 @@ ABSENCE_PHRASES = ('solo se indican', 'el texto disponible', 'no es posible', 'a
 # texto», «ausente en el corpus», «sin precisar», «sin incluir», «sin identificación»; they are here now. The
 # limit a work tells of itself is still marked: it is an absence all the same, and marking it only keeps it from
 # counting as checked, which is the safe side and the only one that can be defended without a rule nobody
-# measured.
+# measured. Read again over the 25 sources once the forms above were in (2026-12-25): it now marks about three
+# of every four absences, and about one in ten of what it marks is over. «identificar» had to come OUT of the
+# negated verbs, because «no identificado» is mostly an adjective of the data itself («péptidos no
+# identificados») and not the work failing to say something; «sin identificación» stays, below, which is the form
+# that does deny. The four that still escaped are in: «no explica», «no valida», «no realiza», «no aporta».
 ABSENCE_VERBS = ('analiz', 'estudi', 'indic', 'detall', 'report', 'especific', 'present', 'inclu', 'mencion',
                  'describ', 'declar', 'document', 'cuantific', 'precis', 'aclar', 'defin', 'discut', 'inform',
                  'consign', 'desglos', 'muestra', 'muestran', 'provee', 'proporcion', 'ofrec', 'brind',
-                 'evalú', 'evalu', 'compar', 'formul', 'enunci', 'identific', 'explicit', 'detalla')
+                 'evalú', 'evalu', 'compar', 'formul', 'enunci', 'explicit', 'detalla', 'explic', 'valid',
+                 'realiz', 'aport')
 ABSENCE_PATTERN = re.compile(r'\b(?:no|ni)\s+(?:se\s+|lo\s+|los\s+|las\s+|le\s+|les\s+|nos\s+)*(?:' +
                              '|'.join(ABSENCE_VERBS) + r')', re.IGNORECASE)
 # «sin precisar la cepa», «sin incluir el control», «sin identificación de la fuente»: the same denial written
 # without a “no”, which the pattern above cannot see because it has no verb to deny.
-WITHOUT_PATTERN = re.compile(r'\bsin\s+(?:' + '|'.join(ABSENCE_VERBS) + r')', re.IGNORECASE)
+WITHOUT_PATTERN = re.compile(r'\bsin\s+(?:identific|' + '|'.join(ABSENCE_VERBS) + r')', re.IGNORECASE)
 
 
 def asserts_absence(text, extra=()):
