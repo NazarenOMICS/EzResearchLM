@@ -42,9 +42,12 @@ El recorrido es:
    redacta solo con las que pasan y comprueba que cada una conserve su marca. Una búsqueda sin
    suficiente evidencia no se convierte en una respuesta inventada.
 
-**Dónde queda todo.** Cada proyecto tiene su carpeta en `~/.ezresearch/projects/` con un
-índice (`README.md`), una bandeja para tus PDFs y los informes con su bibliografía. El
-detalle está en [carpetas.md](carpetas.md).
+**Dónde queda todo.** Cada proyecto tiene su carpeta con un índice (`README.md`), una
+bandeja para tus PDFs y los informes con su bibliografía. Esa carpeta empieza en
+`~/.ezresearch/projects/`, pero en la primera conversación EZ te propone moverla a una
+carpeta a la vista, junto a la instalación, así que puede estar en cualquiera de las dos:
+la ruta de verdad es la que dice `projects_dir` cuando le pedís a EZ que revise la
+instalación. El detalle está en [carpetas.md](carpetas.md).
 
 **Cuánto tarda.** Cada pregunta a NotebookLM tarda alrededor de un minuto, lo mismo
 que si la escribieras en su web, pero EZ las hace de a dos a la vez, así que cinco
