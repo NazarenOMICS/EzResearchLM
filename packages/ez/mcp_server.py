@@ -187,10 +187,12 @@ def ez_add(path: str, project: str):
     return ez('add', path, '--project', project, seconds=900)
 
 
-def ez_find(question: str, project: str, terms: list[str] | None = None):
+def ez_find(question: str, project: str, terms: list[str] | None = None, again: bool = False):
     """Busca en los artículos del proyecto los pasajes que podrían responder. Que coincidan palabras no es responder:
-    léelos y registra el resultado con ez_answer. terms: la pregunta en el idioma de los artículos, dos formulaciones."""
-    return ez('find', question, '--project', project, *(x for t in terms or [] for x in ('--terms', t)), seconds=300)
+    léelos y registra el resultado con ez_answer. terms: la pregunta en el idioma de los artículos, dos formulaciones.
+    Una pregunta ya respondida vuelve con lo guardado; again=True la busca de nuevo."""
+    return ez('find', question, '--project', project, *(x for t in terms or [] for x in ('--terms', t)),
+              *(['--again'] if again else []), seconds=300)
 
 
 def ez_answer(question: str, project: str, text: str | None = None, quotes: list[str] | None = None,

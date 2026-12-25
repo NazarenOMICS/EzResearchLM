@@ -98,24 +98,36 @@ def body_pages(pages):
     return kept
 
 
-def asked_before(root, project, question):
-    """Saved questions that share most of their words with this one: maybe the same, asked in another way."""
+def asked_before(root, project, question, about_it):
+    """Saved questions that may be this one in other words, with what was answered: they share half of their words, or half
+    of the articles on their subject. «Adultos mayores» and «viejos» have no word in common (2026-12-25)."""
     from .words import plain_words
     def content(text):
         return {word for word in plain_words(text) if len(word) > 3}
-    asked, found = content(question), []
-    for path in folder(root, project).glob('*.json'):
+    def alike(one, other):
+        return bool(one and other) and len(one & other) * 2 >= len(one | other)
+    found = []
+    for path in sorted(folder(root, project).glob('*.json')):
         try:
             record = load(path)
         except (ContractError, OSError, ValueError):
             continue
-        other = content(record['question'])
-        if record.get('status') and record['question'] != question and len(asked & other) * 2 >= max(len(asked | other), 1):
-            found.append(record['question'])
-    return sorted(found)[:3]
+        if record.get('status') and record['question'] != question and (
+                alike(content(question), content(record['question'])) or alike(set(about_it), set(record.get('about_it', [])))):
+            found.append({'question': record['question'], 'status': record['status'],
+                          **({'text': record['text']} if record.get('text') else {})})
+    return found[:3]
 
 
-def find(root, project, question, formulations=()):
+def is_review(root, source):
+    """A systematic review or meta-analysis by its own title, which gathers what the single studies left apart."""
+    from .themes import DESIGNS
+    from .vault import page_cache
+    start = str(source.get('title') or '') + ' ' + ' '.join((page_cache(root, source) or [''])[0][:400].split())
+    return bool(re.search(DESIGNS[0][1], start, re.I))
+
+
+def find(root, project, question, formulations=(), again=False):
     """Candidate passages for a question, searched as asked and in each formulation given. Records what was searched."""
     from .themes import abstract_end
     from .vault import bm25, page_cache, pdf_chunks, pdf_marker, records, verified, words
@@ -123,13 +135,13 @@ def find(root, project, question, formulations=()):
     formulations = [' '.join(f.split()) for f in formulations or () if f and f.strip()]
     sources = library(root, project)
     earlier = load(path) if path.exists() else {}
-    if earlier.get('status') and not formulations:
+    if earlier.get('status') and not again:
         previous = served(root, sources, earlier)
         if previous['status'] != 'broken' and not previous['articles_added_since']:
             return {'kind': 'find', 'project': project, 'question': question, 'already_answered': previous,
                     'must_do': 'Ya la preguntó sobre estos mismos artículos y EZ volvió a comprobar cada frase en su página. Dale '
                                'esa respuesta con sus frases, y dile que es la guardada.',
-                    'next_action': 'Si quiere buscarla de nuevo, repite ez find con --terms.'}
+                    'next_action': 'Solo si la persona pide buscarla de nuevo: ez find con --again y --terms.'}
     chunks, issues = [], []
     for source in sources:
         try:
@@ -200,7 +212,7 @@ def find(root, project, question, formulations=()):
         source, name = by_id[source_id], about(by_id[source_id])
         ending = None if name['citation'] in own else abstract_end(page_cache(root, source), 500)
         about_it.append({'marker': pdf_marker(source['content_sha256'], 1), 'citation': name['citation'], 'title': name['title'],
-                         **({'abstract_end': ending} if ending else {})})
+                         **({'review': True} if is_review(root, source) else {}), **({'abstract_end': ending} if ending else {})})
     with lock(folder(root, project)):
         record = load(path) if path.exists() else {'project': project, 'question': question, 'searched': []}
         if formulations or 'about_it' not in record:
@@ -212,7 +224,7 @@ def find(root, project, question, formulations=()):
     return {'kind': 'find', 'project': project, 'question': question, 'articles_searched': len(sources) - len(issues),
             'formulations': record['searched'], 'candidates': chosen, 'abstract_ends': own, 'about_it': about_it, 'claims': claims,
             **({'already_answered': previous} if previous else {}),
-            **({'asked_before': alike} if (alike := asked_before(root, project, question)) else {}), **({'integrity_issues': issues} if issues else {}),
+            **({'asked_before': alike} if (alike := asked_before(root, project, question, record.get('about_it', []))) else {}), **({'integrity_issues': issues} if issues else {}),
             'must_do': ('Lee los pasajes: que coincidan palabras no quiere decir que respondan. Distingue lo que el '
                         'artículo halló de lo que cuenta de otros trabajos, y no pases por respuesta un pasaje vecino '
                         '(otra población, otra medida, otro tema parecido). abstract_ends trae el final del resumen de cada '
@@ -344,8 +356,11 @@ def answer(root, project, question, text=None, quotes=(), missing=None, search=(
         save(path, record)
     page, _ = write_page(root, project)
     result, left = served(root, sources, record), unrecorded(root, project)
+    reviews = [near['citation'] for near in result.get('not_cited', []) if near.get('review')]
     return dict(result, kind='answer', project=project, page_link=page, **({'searched_without_outcome': left} if left else {}),
-                must_do=('Dile a la persona la respuesta con cada artículo, su página y la frase exacta, y su marcador. '
+                must_do=(('Antes de entregarla: ' + '; '.join(reviews) + ' reúne varios estudios sobre este tema y tu respuesta no lo '
+                          'cita. Léelo y, si dice algo distinto, regístrala de nuevo con su frase. ' if reviews else '')
+                         + 'Dile a la persona la respuesta con cada artículo, su página y la frase exacta, y su marcador. '
                          if checked else 'Dile a la persona, sin rodeos, que no lo encontraste en sus artículos y qué falta. ')
                 + ('Ofrécele la búsqueda de suggested para conseguirlo. ' if missing else '')
                 + 'No agregues nada de memoria.'
@@ -384,10 +399,12 @@ def served(root, sources, record):
                               f'{len(record["searched"])} formulaciones. No prueba que ningún artículo lo diga.')
     if record.get('missing'):
         value.update(missing=record['missing'], suggested=record['suggested'])
-    cited, named = {q['source']['content_sha256'][:12] for q in record.get('quotes', [])}, {s['content_sha256'][:12]: about(s) for s in sources}
-    near = [named[key] for key in record.get('about_it', []) if key in named and key not in cited]
+    cited, held = {q['source']['content_sha256'][:12] for q in record.get('quotes', [])}, {s['content_sha256'][:12]: s for s in sources}
+    named = {key: about(source) for key, source in held.items()}
+    near = [(named[key], held[key]) for key in record.get('about_it', []) if key in named and key not in cited]
     if near and record['status'] != 'not_found':
-        value['not_cited'] = [{'citation': name['citation'], 'title': name['title']} for name in near]
+        value['not_cited'] = [{'citation': name['citation'], 'title': name['title'],
+                               **({'review': True} if is_review(root, source) else {})} for name, source in near]
     return value
 
 

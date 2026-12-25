@@ -1098,6 +1098,7 @@ def main(argv=None):
     p = sub.add_parser('find', help='Buscar en los artículos del proyecto los pasajes que podrían responder una pregunta.')
     p.add_argument('question'); p.add_argument('--project', required=True)
     p.add_argument('--terms', action='append', metavar='FORMULACIÓN', help='La pregunta con las palabras y el idioma de los artículos (repetible).')
+    p.add_argument('--again', action='store_true', help='Buscar de nuevo una pregunta ya respondida.')
     p = sub.add_parser('answer', help='Registrar la respuesta a una pregunta ya buscada: EZ comprueba cada frase en su página.')
     p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--text')
     p.add_argument('--quote', action='append', metavar='"MARCADOR: FRASE"', help='Frase exacta con el marcador de ez find (repetible).')
@@ -1212,7 +1213,7 @@ def main(argv=None):
             return 0
         if args.command in ('find', 'answer'):
             from . import answers
-            emit(answers.find(root, args.project, args.question, args.terms) if args.command == 'find' else
+            emit(answers.find(root, args.project, args.question, args.terms, args.again) if args.command == 'find' else
                  answers.answer(root, args.project, args.question, args.text, args.quote, args.missing, args.search,
                                 args.not_found), args.json)
             return 0

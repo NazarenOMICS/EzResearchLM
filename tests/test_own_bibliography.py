@@ -94,12 +94,23 @@ class OwnBibliographyTests(unittest.TestCase):
         near = {row['citation']: row for row in found['about_it']}
         self.assertIn('against', near)
         self.assertIn('Nothing changed', near['against']['abstract_end'])
+        one = next(s for s in answers.library(self.root, 'p') if s.get('doi'))
+        marker = f'[EZ:pdf-{one["content_sha256"][:12]}-p2]: '
         # What is near the subject and the answer leaves out is said to the agent and shown to the person.
-        given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 unidades.', [self.marker() + RESULT])
+        given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 unidades.', [marker + RESULT])
         self.assertIn('against', [row['citation'] for row in given['not_cited']])
         self.assertIn('not_cited', given['must_do'])
-        page = next(Path(self.root).parent.rglob('bibliografia.html')).read_text(encoding='utf-8')
+        page = (self.root.parent / 'projects' / 'p' / 'bibliografia.html').read_text(encoding='utf-8')
         self.assertIn('cercanos al tema, que esta respuesta no cita', page)
+
+    def test_a_review_left_out_is_read_before_delivering(self):
+        make_pdf(self.folder / 'review.pdf', article('A systematic review of blue counter increase', 'Blue counter units. ' * 3))
+        self.load()
+        one = next(s for s in answers.library(self.root, 'p') if s.get('doi'))
+        answers.find(self.root, 'p', QUESTION, TERMS)
+        given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [f'[EZ:pdf-{one["content_sha256"][:12]}-p2]: ' + RESULT])
+        self.assertEqual([row['citation'] for row in given['not_cited'] if row.get('review')], ['review'])
+        self.assertTrue(given['must_do'].startswith('Antes de entregarla: review'))
 
     def test_a_question_searched_and_never_registered_is_named(self):
         self.load()
@@ -117,11 +128,17 @@ class OwnBibliographyTests(unittest.TestCase):
         saved = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [marker + RESULT])
         self.assertEqual((saved['status'], saved['quotes'][0]['page']), ('answered', 2))
         self.assertIn('Example', saved['quotes'][0]['source']['citation'])
-        later = answers.find(self.root, 'p', QUESTION)
+        # An agent that follows the instructions brings its formulations; that is not asking for a new search.
+        later = answers.find(self.root, 'p', QUESTION, TERMS)
         self.assertEqual(later['already_answered']['text'], 'Subió de 12 a 30.')
+        self.assertNotIn('candidates', later)
+        self.assertIn('candidates', answers.find(self.root, 'p', QUESTION, TERMS, again=True))
+        # The same question with no word in common is recognised by the articles on its subject.
+        other = answers.find(self.root, 'p', '¿Creció aquel medidor celeste?', TERMS)
+        self.assertEqual([row['text'] for row in other['asked_before']], ['Subió de 12 a 30.'])
         # Nothing changed, so it is served at once; searching again is asked for with --terms.
         self.assertNotIn('candidates', later)
-        self.assertEqual(answers.find(self.root, 'p', '¿Cuánto subió ese contador azul?', TERMS)['asked_before'], [QUESTION])
+        self.assertEqual(answers.find(self.root, 'p', '¿Cuánto subió ese contador azul?', TERMS)['asked_before'][0]['question'], QUESTION)
         make_pdf(self.folder / 'four.pdf', article('Fourth imaginary study', 'A blue counter that never moved at all.'))
         self.load()
         later = answers.find(self.root, 'p', QUESTION)
