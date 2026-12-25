@@ -17,30 +17,11 @@ def page_texts(path):
         return []
 
 
-def find_page(passage, pages, width=6):
-    """1-based page where a cited passage appears; None when no page holds a run of its words.
-
-    NotebookLM's passage and the PDF's extracted text differ in hyphenation and spacing, so the
-    match is on plain word sequences, never on the raw text.
-
-    La página se elige por CUÁNTOS tramos del pasaje comparte, no por ser la primera que comparte uno.
-    Antes bastaba un tramo de seis palabras del comienzo, del medio o del final, y ganaba la página más
-    temprana: en una tesis el epígrafe de una figura está también en la lista de figuras y el título de
-    una sección en el sumario, así que la cita terminaba apuntando a las páginas preliminares. Medido
-    sobre las 6.365 citas de las 30 fuentes del corpus real: 264 citas de 22 obras apuntaban a otra
-    página, 59 de ellas en una sola tesis, y contar tramos las devuelve a la suya (en una figura, la
-    lista comparte 13 tramos y la página de verdad 165).
-
-    El pasaje que empieza en una página y sigue en la otra se cita por donde EMPIEZA, que es lo que un
-    lector busca: por eso, si el comienzo del pasaje está en la página anterior y NO en la ganadora, se
-    devuelve la anterior. Sin esa salvedad, contar tramos movía 8 citas que ya estaban bien. La condición
-    es que la ganadora no tenga el comienzo, y no que la anterior tenga algo: una frase repetida en la
-    página de antes (una entrada de tabla, una remisión) no se lleva la cita, porque en ese caso el pasaje
-    entero, comienzo incluido, está en la ganadora.
-    """
+def shared_runs(passage, pages, width=6):
+    """Cuántos tramos de `width` palabras del pasaje tiene cada página, por número de página."""
     words = plain_words(passage)
     if len(words) < width or not pages:
-        return None
+        return {}, words
     probes = {' '.join(words[i:i + width]) for i in range(len(words) - width + 1)}
     shared = {}
     for number, text in enumerate(pages, 1):
@@ -48,12 +29,51 @@ def find_page(passage, pages, width=6):
         held = sum(1 for probe in probes if ' ' + probe + ' ' in padded)
         if held:
             shared[number] = held
+    return shared, words
+
+
+def find_page(passage, pages, width=6):
+    """1-based page where a cited passage appears; None when no page holds a run of its words.
+
+    NotebookLM's passage and the PDF's extracted text differ in hyphenation and spacing, so the
+    match is on plain word sequences, never on the raw text.
+
+    La página es la que comparte MÁS tramos del pasaje, no la primera que comparte uno. Antes bastaba un
+    tramo de seis palabras del comienzo, del medio o del final, y ganaba la página más temprana: en una
+    tesis el epígrafe de una figura está también en la lista de figuras y el título de una sección en el
+    sumario, así que la cita apuntaba a las preliminares. Medido sobre las 6.365 citas de las 30 fuentes
+    del corpus real: 264 citas de 22 obras apuntaban a otra página y contar tramos las devuelve a la suya,
+    sin mover ninguna de las 3.983 que ya estaban bien (2026-12-25).
+
+    El pasaje que empieza en una página y sigue en la otra se cita por donde está el grueso del texto, y
+    dónde empieza se dice aparte con `starts_on` (ver `page_span`). Devolver la página del comienzo se
+    probó y se descartó con números: decidía 414 citas, y en 184 mandaba a una página con menos del 10 %
+    del pasaje; es el caso que una lectura a mano ya había encontrado, cuatro fragmentos citados en la
+    página 5 cuyo texto estaba entero en la 6.
+    """
+    shared, _ = shared_runs(passage, pages, width)
+    if not shared:
+        return None
+    most = max(shared.values())
+    return min(number for number, held in shared.items() if held == most)
+
+
+def page_span(passage, pages, width=6):
+    """(página donde está el grueso del pasaje, página donde empieza), o None cuando no se ubica.
+
+    Las dos coinciden salvo cuando el pasaje cruza el corte de página. Ninguna regla que elija UNA sola
+    sirve para los dos casos: si gana el comienzo, la cita manda a una página que casi no tiene el texto;
+    si gana el grueso, se pierde dónde empieza. Por eso se dicen las dos.
+    """
+    shared, words = shared_runs(passage, pages, width)
     if not shared:
         return None
     most = max(shared.values())
     page = min(number for number, held in shared.items() if held == most)
     opening = ' ' + ' '.join(words[:width]) + ' '
-    before = page - 1
-    if before >= 1 and opening not in ' ' + pages[page - 1] + ' ' and opening in ' ' + pages[before - 1] + ' ':
-        return before
-    return page
+    if opening in ' ' + pages[page - 1] + ' ':
+        # El pasaje empieza en la misma página donde está su grueso: no cruza nada, y una frase suya repetida
+        # antes (una entrada de tabla, una remisión) no es dónde empieza.
+        return page, page
+    starts = [number for number in sorted(shared) if opening in ' ' + pages[number - 1] + ' ']
+    return page, (starts[0] if starts else page)

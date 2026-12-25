@@ -1101,14 +1101,15 @@ class Engine:
                 not any(s['source_id'] == p['source_id'] and s.get('notebook_status') == 'ready' for s in self.sources)]
 
     def page_of(self, source, passage):
-        from .pages import find_page, page_texts
+        """(página del grueso del pasaje, página donde empieza), o (None, None) sin PDF o sin ubicarlo."""
+        from .pages import page_span, page_texts
         path = source.get('pdf_path')
         if not path or not Path(path).is_file():
-            return None
+            return None, None
         cache = self.__dict__.setdefault('_pages', {})
         if path not in cache:
             cache[path] = page_texts(path)
-        return find_page(passage, cache[path])
+        return page_span(passage, cache[path]) or (None, None)
 
     def bibliography(self, refs):
         by_remote = {s.get('notebook_source_id'): s for s in self.sources if s.get('notebook_source_id')}
@@ -1125,8 +1126,13 @@ class Engine:
                       'pdf_path': source.get('pdf_path'), 'pdf_source': source.get('pdf_source'),
                       'origin_url': provenance.get('final_url') or provenance.get('origin'),
                       'source_version': provenance.get('source_version')}
-            page = self.page_of(source, ref.get('cited_text') or '')
-            result.append(dict(ref, source={k: v for k, v in fields.items() if v not in (None, '', [])}, **({'page': page} if page else {})))
+            page, starts_on = self.page_of(source, ref.get('cited_text') or '')
+            # `starts_on` solo cuando difiere: el pasaje que cruza el corte de página se cita por donde está
+            # el grueso del texto, y dónde empieza se dice aparte en vez de elegir entre las dos.
+            where = {'page': page} if page else {}
+            if page and starts_on and starts_on != page:
+                where['starts_on'] = starts_on
+            result.append(dict(ref, source={k: v for k, v in fields.items() if v not in (None, '', [])}, **where))
         return result
 
     def qa(self, review=None):

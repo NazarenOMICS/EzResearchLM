@@ -2363,11 +2363,18 @@ Albaum 19, Mizuno 17, y 116 repartidas en otras 18). En los artículos cortos no
 con que una frase del pasaje se repita antes.
 
 Ahora la página se elige por cuántos tramos del pasaje comparte, no por ser la primera que comparte uno: en la
-figura de la tesis, la lista comparte 13 tramos y la página de verdad 165. Con una salvedad, porque contar
-tramos a secas movía 8 citas que ya estaban bien: el pasaje que empieza en una página y sigue en la otra se cita
-por donde EMPIEZA, así que si el comienzo está en la página anterior y no en la ganadora, se devuelve la
-anterior. La condición es que la ganadora no tenga el comienzo, y no que la anterior tenga algo, para que una
-frase repetida antes (una entrada de tabla, una remisión) no se lleve la cita.
+figura de la tesis, la lista comparte 13 tramos y la página de verdad 165. Medido sobre esas mismas 6.365 citas,
+las 264 vuelven a su página, 11 que solo coincidían por palabras pasan a comprobadas, 16 que no tenían página la
+tienen, y **ninguna de las 3.983 que ya estaban bien se movió**.
+
+El pasaje que cruza el corte de página se resolvió diciendo las dos cosas, y no eligiendo. La primera versión
+citaba por donde EMPIEZA el pasaje, para no mover 8 citas que ya estaban bien; medida, esa salvedad decidía 414
+citas y en 184 mandaba a una página con menos del 10 % del pasaje, que es exactamente el caso que una lectura a
+mano ya había encontrado (cuatro fragmentos citados en la página 5 de Batt 2020 cuyo texto está entero en la 6).
+Así que `page_span` devuelve la página del grueso del texto y, aparte, `starts_on` cuando el pasaje empieza en
+otra; la cita lleva las dos y ninguna regla tiene que elegir mal. `starts_on` solo se informa si la página
+ganadora no tiene el comienzo, para que una frase repetida antes (una entrada de tabla, una remisión) no pase por
+el principio del pasaje.
 
 Dos cosas que esto no arregla y conviene decir. Las respuestas ya guardadas conservan el número viejo, así que
 la corrección vale para lo que se extraiga de ahora en más; para lo ya guardado, lo que sirve es lo del cambio

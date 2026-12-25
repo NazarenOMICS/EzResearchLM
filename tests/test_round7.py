@@ -463,20 +463,23 @@ class ThePageIsTheOneThatSharesTheMostOfThePassageTests(unittest.TestCase):
                    'acompanhadas por doze horas e cada ponto representa a media de tres replicas biologicas')
         self.assertEqual(find_page(passage, self.pages()), 4)
 
-    def test_a_passage_that_starts_on_one_page_is_cited_by_the_page_it_starts_on(self):
-        # Contar tramos, sin esta salvedad, movía 8 citas que ya estaban bien a la página siguiente.
-        from ez.pages import find_page, page_text
+    def test_a_passage_across_the_page_break_says_both_pages(self):
+        # Elegir UNA sola no sirve para los dos casos: por el comienzo, 184 citas quedaban en una página con
+        # menos del 10 % del pasaje; por el grueso, se perdía dónde empieza. Se dicen las dos.
+        from ez.pages import page_span, page_text
         first = 'O ensaio comecou com a inoculacao das culturas e seguiu por doze horas, com amostras'
         second = ('com amostras a cada duas horas, e cada ponto representa a media de tres replicas biologicas '
                   'independentes analisadas por espectrometria de massas em triplicata tecnica')
         pages = [page_text(first), page_text(second)]
-        passage = first + ' ' + second
-        self.assertEqual(find_page(passage, pages), 1)
+        self.assertEqual(page_span(first + ' ' + second, pages), (2, 1))
 
-    def test_a_sentence_repeated_on_the_page_before_does_not_steal_the_citation(self):
-        from ez.pages import find_page, page_text
+    def test_a_passage_held_by_one_page_starts_where_it_is(self):
+        from ez.pages import page_span, page_text
         real = ('O acesso Q79VG4 corresponde a uma proteina hipotetica conservada, identificada em todas as '
                 'condicoes testadas neste trabalho, com cobertura de sequencia acima de quarenta por cento.')
         pages = [page_text('O acesso Q79VG4 corresponde a uma proteina hipotetica conservada, ver tabela 3.'),
                  page_text(real)]
+        # Y la frase repetida en la página 1 no cuenta como el comienzo, porque el pasaje entero está en la 2.
+        self.assertEqual(page_span(real, pages), (2, 2))
+        from ez.pages import find_page
         self.assertEqual(find_page(real, pages), 2)
