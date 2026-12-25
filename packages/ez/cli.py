@@ -1103,6 +1103,9 @@ def main(argv=None):
     p.add_argument('--quote', action='append', metavar='"MARCADOR: FRASE"', help='Frase exacta con el marcador de ez find (repetible).')
     p.add_argument('--missing', help='Lo que los artículos no dicen.'); p.add_argument('--not-found', action='store_true')
     p.add_argument('--search', action='append', metavar='BÚSQUEDA', help='Búsqueda para conseguir lo que falta, al menos una en inglés (repetible).')
+    p = sub.add_parser('check', help='Comparar lo escrito en cada respuesta con las frases que cita, para una segunda lectura.')
+    p.add_argument('--project', required=True)
+    p.add_argument('--verdict', action='append', metavar='"ID: fiel"', help='Lo que halló el lector: "<id>: fiel" o "<id>: no: <motivo>" (repetible).')
     p = sub.add_parser('recall', help='Recuperar afirmaciones entregadas y pasajes; la coincidencia no prueba suficiencia.')
     p.add_argument('question', nargs='+', help='Pregunta completa; no se consume una palabra como proyecto.'); p.add_argument('--project', help='Proyecto explícito; se elige automáticamente sólo si hay uno.')
     p.add_argument('--limit', type=int, default=8, help='Afirmaciones a devolver (8 por defecto).')
@@ -1202,6 +1205,10 @@ def main(argv=None):
         if args.command == 'add':
             from .adding import add
             emit(add(root, args.project, args.path), args.json)
+            return 0
+        if args.command == 'check':
+            from .answers import check
+            emit(check(root, args.project, args.verdict), args.json)
             return 0
         if args.command in ('find', 'answer'):
             from . import answers

@@ -57,17 +57,19 @@ def survey(pages_of):
     from .answers import body_pages
     names, bodies, designs = {}, {}, {}
     for source_id, pages in pages_of.items():
-        for name in printed_keywords(pages):
-            names.setdefault(key(name), []).append(name)
+        for name in {key(name): name for name in printed_keywords(pages)}.items():
+            names.setdefault(name[0], []).append(name[1])
         bodies[source_id] = ' ' + key('\n'.join(body_pages(pages).values())) + ' '
         text = '\n'.join(page or '' for page in pages[:2])
         front = re.split(r'\n\s*(?:\d+\.?\s+)?(?:introduction|introducci[oó]n|background)\s*\r?\n', text, maxsplit=1, flags=re.I)[0][:4500]
         for label, pattern in DESIGNS:
             if re.search(pattern, front, re.I):
                 designs.setdefault(label, []).append(source_id)
+    # In a large folder nearly every word is mentioned by many: what several authors chose as a keyword is a subject.
+    chosen_by = 2 if len(bodies) >= 20 else 1
     found, common = {}, []
     for held, written in names.items():
-        if not held:
+        if len(held.replace(' ', '')) < 4 or len(written) < chosen_by:
             continue
         needed = MENTIONS if ' ' in held else WORD_MENTIONS
         articles = {source_id: count for source_id, body in bodies.items() if (count := body.count(f' {held} ')) >= needed}
@@ -76,12 +78,18 @@ def survey(pages_of):
         if len(bodies) >= 5 and len(articles) > COMMON * len(bodies):
             common.append((len(articles), name, held))
         elif len(articles) >= 2:
-            found[held] = {'name': name, 'articles': articles}
-    shelves = {*found, *(held for _, _, held in common)}
-    # «spacing effect» beside «spacing» is the same shelf twice.
-    themes = [theme for held, theme in found.items() if not (held.endswith(' effect') and held[:-7] in shelves)]
+            found[held] = {'name': name, 'articles': articles, 'printed': len(written)}
+    # «spacing effect» beside «spacing» is the same shelf twice: the form more authors chose stays.
+    dropped = {held for held in found if held.endswith(' effect') and held[:-7] in {h for _, _, h in common}}
+    for long in found:
+        for short in (s for s in found if long.startswith(s + ' ')):
+            less, more = sorted((short, long), key=lambda held: found[held]['printed'])
+            shared = len(found[less]['articles'].keys() & found[more]['articles'].keys())
+            if long == short + ' effect' or shared >= 0.8 * len(found[less]['articles']):
+                dropped.add(less)
+    themes = [theme for held, theme in found.items() if held not in dropped]
+    themes = sorted(themes, key=lambda t: (-t['printed'], -len(t['articles'])))[:MAX_THEMES]
     themes.sort(key=lambda t: (-len(t['articles']), t['name'].lower()))
-    themes = themes[:MAX_THEMES]
     placed = {source_id for theme in themes for source_id in theme['articles']}
     return {'themes': themes, 'common': [name for _, name, _ in sorted(common, key=lambda c: (-c[0], c[1]))],
             'designs': [{'name': label, 'articles': designs[label]} for label, _ in DESIGNS if label in designs],
@@ -114,8 +122,12 @@ def absent_works(references, own_titles, least=3):
     works = []
     for held, forms in written.items():
         # A title printed only once is in only one list unless another form of reference carries it: look anyway.
-        cited_by = sorted(source_id for source_id, text in joined.items() if held in text)
+        times = {source_id: count for source_id, text in joined.items() if (count := text.count(held))}
+        cited_by = sorted(times)
         if len(cited_by) < least or any(held.startswith(title) or title.startswith(held) for title in own):
+            continue
+        # A list names a work once and a journal many times.
+        if sum(times.values()) > 1.5 * len(times):
             continue
         title, year = Counter(forms).most_common(1)[0][0]
         works.append({'title': title, 'year': year, 'cited_by': cited_by, 'key': held})

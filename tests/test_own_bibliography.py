@@ -95,11 +95,38 @@ class OwnBibliographyTests(unittest.TestCase):
         marker = self.marker()
         self.refuses('no está tal cual', 'Bajó.', [marker + RESULT.replace('rose', 'fell')])
         self.refuses('Está en la página', 'Subió.', [self.marker(3) + RESULT])
-        self.refuses('no están en ninguna frase citada: 31', 'Subió a 31.', [marker + RESULT])
+        self.refuses('cita su afirmación: 31', 'Subió a 31.', [marker + RESULT])
         self.refuses('lista de referencias', 'Bajó.', [self.marker(3) + 'The red counter fell by 99 units in a fictional town.'])
         self.refuses('no es un artículo', 'Subió.', ['[EZ:pdf-000000000000-p1]: ' + RESULT])
         self.refuses('al menos seis palabras', 'Subió.', [marker + 'The blue counter rose'])
         self.refuses('al menos un --quote', 'Subió.')
+
+    def test_every_statement_names_its_sentence_and_waits_for_a_second_reader(self):
+        self.load()
+        other = 'This is a second sentence with the number 7 in it.'
+        make_pdf(self.folder / 'five.pdf', article('Fifth imaginary study', other))
+        self.load()
+        one = self.marker() + RESULT
+        two = next(c['marker'] for c in answers.find(self.root, 'p', QUESTION, ['second sentence number'])['candidates']
+                   if other in ' '.join(c['text'].split())).rsplit('-p', 1)[0] + '-p2]: ' + other
+        self.refuses('no dice de qué frase sale', 'Subió de 12 a 30 [1]. Y siete [2]. Además, baja.', [one, two])
+        self.refuses('exactamente de [1] a [2]', 'Subió de 12 a 30 [1].', [one, two])
+        # The 7 is quoted, but not in the sentence this statement names.
+        self.refuses('cita su afirmación: 7', 'Subió 7 [1]. Hay otra frase [2].', [one, two])
+        answers.answer(self.root, 'p', QUESTION, 'Bajó de 30 a 12 [1]. Hay un 7 [2].', [one, two])
+        pending = answers.check(self.root, 'p')['pending']
+        self.assertEqual([p['quotes'][0]['quote'] for p in pending], [RESULT, other])
+        self.assertNotIn(QUESTION, json.dumps(pending, ensure_ascii=False))
+        page = self.root.parent / 'projects' / 'p' / 'bibliografia.html'
+        self.assertIn('sin segunda lectura', page.read_text(encoding='utf-8'))
+        read = answers.check(self.root, 'p', [pending[0]['id'] + ': no: dice bajó y la frase dice subió', pending[1]['id'] + ': fiel'])
+        self.assertEqual((read['pending'], read['objected'][0]['reason']), ([], 'dice bajó y la frase dice subió'))
+        self.assertIn('la objeta', page.read_text(encoding='utf-8'))
+        # Another wording is another pair: it has not been read by anybody.
+        answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 [1]. Hay un 7 [2].', [one, two])
+        self.assertEqual(len(answers.check(self.root, 'p')['pending']), 2)
+        with self.assertRaises(ContractError):
+            answers.check(self.root, 'p', [pending[0]['id'] + ': fiel'])
 
     def test_not_found_needs_two_searches_and_a_way_to_get_it(self):
         self.load()
@@ -147,6 +174,10 @@ class MapTests(unittest.TestCase):
         chart = survey({str(n): [page.format(*[('odd thing', 'even thing')[n % 2]] * 5)] for n in range(6)})
         self.assertEqual(chart['common'], ['blue counter'])
         self.assertEqual({t['name']: len(t['articles']) for t in chart['themes']}, {'even thing': 3, 'odd thing': 3})
+
+    def test_a_journal_is_not_a_work_everybody_cites(self):
+        lists = {str(n): CITED + ' (2010). Annals of quite imaginary counters. ' * 4 for n in range(3)}
+        self.assertEqual([w['year'] for w in absent_works(lists, [])], [2011])
 
     def test_a_work_already_in_the_folder_is_not_missing(self):
         lists = {str(n): CITED for n in range(3)}

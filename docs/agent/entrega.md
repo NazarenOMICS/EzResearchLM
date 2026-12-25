@@ -68,13 +68,18 @@ Sirve para una persona que ya tiene sus PDFs y pregunta a todos a la vez. No usa
    parecidas, por si es la misma con otras palabras. `abstract_ends` dice qué halló cada artículo: si uno
    contradice a otro, van los dos en la respuesta.
 3. Lee los pasajes y registra **uno** de tres resultados con `ez answer "<la misma pregunta>"`:
-   respondida (`--text` y un `--quote "[EZ:pdf-…-pN]: <frase exacta>"` por artículo, también los que
+   respondida (`--text "<afirmación> [1]. <otra> [2]."`, cada afirmación con el número de su frase, y un `--quote "[EZ:pdf-…-pN]: <frase exacta>"` por artículo, también los que
    no coinciden entre sí), respondida en parte (suma `--missing` y `--search`) o no está
    (`--not-found --missing "<qué falta>" --search "<búsqueda en inglés>"`).
 4. EZ rechaza la frase que no está en esa página, la que sale de la lista de referencias y el número que
    ninguna frase citada trae, y no acepta un «no está» sin dos formulaciones buscadas. **No comprueba que
    la frase responda la pregunta**: eso lo juzgas tú al leerla, y se lo dices a la persona.
-5. Entrega la respuesta con artículo, página, frase y marcador. La página es la del PDF, que puede no
+5. Con lo ya registrado, corre `ez check --project <proyecto>`. Devuelve cada afirmación junto a su frase, sin la
+   pregunta. Si puedes iniciar un subagente, que los lea uno económico, sin contarle la conversación, y
+   registra lo que diga con `--verdict "<id>: fiel"` o `--verdict "<id>: no: <motivo>"`; si no puedes, léelos
+   tú. Corrige lo objetado con `ez answer` antes de entregarlo. La página dice qué no tiene segunda lectura.
+   Hazlo una vez para varias respuestas, no en cada una.
+6. Entrega la respuesta con artículo, página, frase y marcador. La página es la del PDF, que puede no
    coincidir con la impresa. `page_link` abre todas sus preguntas, lo que falta y sus artículos.
 
 ## Pregunta puntual sobre un PDF existente

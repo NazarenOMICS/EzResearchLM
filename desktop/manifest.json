@@ -76,6 +76,10 @@
       "description": "Registrar una respuesta con sus frases comprobadas en la página, o lo que falta con una búsqueda"
     },
     {
+      "name": "ez_check",
+      "description": "Segunda lectura: comparar lo escrito en cada respuesta con las frases que cita"
+    },
+    {
       "name": "ez_knowledge",
       "description": "Mapa de la base local: qué sabe el proyecto y dónde tiene huecos"
     },

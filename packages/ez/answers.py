@@ -11,6 +11,10 @@ refuses the ones it can prove wrong:
     not_found   only after searching with at least two formulations of its own, and always with a search to get
                 what is missing, one of them in English
 
+Each statement of the answer names the quotation it comes from, and its numbers have to be in that one. Whether it
+says the same as the quotation takes a reader: check() hands the pairs to a second one, without the question, and
+until somebody reads them the page says that nobody did.
+
 What EZ does not check is said in every answer: that the sentence is there does not prove that it answers.
 """
 from html import escape
@@ -30,6 +34,8 @@ STATUSES = {'answered': 'Respondida', 'partial': 'Respondida en parte', 'not_fou
 SOURCE_KINDS = {'article': 'Artículo', 'protocol': 'Protocolo propio'}
 PER_FORMULATION, PER_ARTICLE, CANDIDATES, CLAIMS = 5, 2, 10, 4
 MARKER = re.compile(r'\s*\[?(?:EZ:)?pdf-([0-9a-f]{12})-p(\d+)\]?\s*:\s*(.+)', re.S)
+REFERENCE = re.compile(r'\s*((?:\[\d+\]\s*)+)([.;,:]?)')
+STATEMENT_WORDS = 60
 OTHER_WORK = re.compile(r'\([^()]*\b(?:19|20)\d{2}[a-z]?\b[^()]*\)|\b[A-Z][\w\'’-]+(?: et al\.?| and [A-Z][\w\'’-]+)?,? \((?:19|20)\d{2}')
 SPANISH = set('de del la el los las en para con que una un sobre entre por como y o'.split())
 
@@ -200,8 +206,8 @@ def find(root, project, question, formulations=()):
             'next_action': (('Busca otra vez con --terms "<la pregunta en el idioma de los artículos>", al menos dos '
                              'formulaciones con otras palabras (sinónimos, el término técnico). '
                              if len(record['searched']) < 2 else '')
-                            + f'Si responden: ez answer "<la misma pregunta>" --project {project} --text "<respuesta '
-                            'corta>" --quote "[EZ:pdf-…-pN]: <frase exacta>" (una por artículo que responda, también '
+                            + f'Si responden: ez answer "<la misma pregunta>" --project {project} --text "<afirmación '
+                            'corta> [1]. <otra> [2]." --quote "[EZ:pdf-…-pN]: <frase exacta>" (una por artículo que responda, también '
                             'los que no coinciden entre sí). Si responden en parte, suma --missing "<lo que falta>" y '
                             '--search. Si no responden: --not-found --missing "<lo que falta>" --search "<búsqueda en '
                             'inglés>".')}
@@ -249,6 +255,28 @@ def searches(texts):
     return kept
 
 
+def statements(text, count):
+    """[{text, quotes}] of «One thing [1]. Another [2][3].»; every statement with its quotation and none left over."""
+    if count == 1 and not REFERENCE.search(text):
+        text += ' [1]'
+    parts, start = [], 0
+    for match in REFERENCE.finditer(text):
+        written = text[start:match.start()].strip()
+        if not written:
+            raise ContractError('Hay una referencia sin frase delante. Escribe la afirmación y después su [n].')
+        if len(written.split()) > STATEMENT_WORDS:
+            raise ContractError(f'Una afirmación pasa de {STATEMENT_WORDS} palabras: pártela, cada una con su [n].')
+        parts.append({'text': written + match[2], 'quotes': sorted({int(n) for n in re.findall(r'\d+', match[1])})})
+        start = match.end()
+    if re.search(r'\w', text[start:]):
+        raise ContractError(f'«{text[start:].strip()[:80]}» no dice de qué frase sale. Termina cada afirmación con [1], [2]… según '
+                            'el orden de los --quote, o quítala.')
+    named = {n for part in parts for n in part['quotes']}
+    if named != set(range(1, count + 1)):
+        raise ContractError(f'Las referencias del texto deben ser exactamente de [1] a [{count}], una por cada --quote.')
+    return parts
+
+
 def answer(root, project, question, text=None, quotes=(), missing=None, search=(), not_found=False):
     from .knowledge import numbers
     path = record_path(root, project, question)
@@ -269,24 +297,26 @@ def answer(root, project, question, text=None, quotes=(), missing=None, search=(
                                 'toda la bibliografía está en ese idioma.')
     checked = [check_quote(root, sources, given) for given in quotes]
     if checked:
-        # The year of a cited work may appear in the text; every other number has to come from a quoted sentence.
-        held = {n for q in checked for n in q['numbers']} | numbers(question)
-        held |= {str(s.get('year')) for s in sources if any(q['source']['content_sha256'] == s['content_sha256'] for q in checked)}
-        loose = sorted(numbers(text) - held)
-        if loose:
-            raise ContractError('Estos números de la respuesta no están en ninguna frase citada: ' + ', '.join(loose) + '. Cita '
-                                'la frase que los trae, o escríbelos como los escribe el artículo.')
+        parts, years = statements(text, len(checked)), {s['content_sha256']: str(s.get('year')) for s in sources}
+        for part in parts:
+            # The year of a cited work may appear in the text; every other number has to come from its own quotation.
+            mine = [checked[n - 1] for n in part['quotes']]
+            held = {n for q in mine for n in q['numbers']} | numbers(question) | {years[q['source']['content_sha256']] for q in mine}
+            loose = sorted(numbers(part['text']) - held)
+            if loose:
+                raise ContractError('Estos números no están en la frase que cita su afirmación: ' + ', '.join(loose) + '. Cita la '
+                                    'frase que los trae, o escríbelos como los escribe el artículo.')
     with lock(folder(root, project)):
         record = load(path)
         if not_found and len(record['searched']) < 2:
             raise ContractError('Antes de decir que no está, busca con al menos dos formulaciones en el idioma de los '
                                 'artículos: ez find con --terms, una por formulación.')
-        for key in ('text', 'quotes', 'missing', 'suggested'):
+        for key in ('text', 'parts', 'quotes', 'missing', 'suggested'):
             record.pop(key, None)
         record.update(question=question, status='not_found' if not_found else 'partial' if missing else 'answered',
                       answered_at=now(), corpus=sorted(s['content_sha256'] for s in sources))
         if checked:
-            record.update(text=text, quotes=checked)
+            record.update(text=text, parts=parts, quotes=checked)
         if missing:
             record.update(missing=missing, suggested=suggested)
         save(path, record)
@@ -295,7 +325,9 @@ def answer(root, project, question, text=None, quotes=(), missing=None, search=(
                 must_do=('Dile a la persona la respuesta con cada artículo, su página y la frase exacta, y su marcador. '
                          if checked else 'Dile a la persona, sin rodeos, que no lo encontraste en sus artículos y qué falta. ')
                 + ('Ofrécele la búsqueda de suggested para conseguirlo. ' if missing else '')
-                + 'No agregues nada de memoria.',
+                + 'No agregues nada de memoria.'
+                + (' Antes, haz leer lo que escribiste contra sus frases: ez check --project ' + project + ' (sección «Preguntarle '
+                   'a la bibliografía propia»).' if checked else ''),
                 next_action=(f'Si quiere sumar lo que falta: ez research "{question}" --project {project} --plan-only, y arma '
                              'el plan con las búsquedas de suggested: '
                              + ' '.join(f'--query openalex:"{s["query"]}"' for s in suggested if s['english'])
@@ -318,7 +350,8 @@ def served(root, sources, record):
         if not kept or lost:
             # Without all its sentences the text may say more than what is left supports.
             return dict(value, status='broken', problem='Una frase citada ya no se encuentra en su PDF: vuelve a preguntar.')
-        value.update(text=record['text'], quotes=[{k: v for k, v in q.items() if k != 'numbers'} for q in kept], must_tell=LIMITATION)
+        value.update(text=record['text'], parts=[dict(part, reading=part.get('reading') or {'state': 'pending'}) for part in record['parts']],
+                     quotes=[{k: v for k, v in q.items() if k != 'numbers'} for q in kept], must_tell=LIMITATION)
     else:
         value['must_tell'] = (f'No encontrado en lo buscado: {len(record["corpus"])} artículos, '
                               f'{len(record["searched"])} formulaciones. No prueba que ningún artículo lo diga.')
@@ -340,10 +373,89 @@ def saved(root, project, sources):
     return sorted(rows, key=lambda r: r['answered_at'], reverse=True), damaged
 
 
+READINGS = {'pending': 'Redacción del agente, sin segunda lectura', 'faithful': 'Una segunda lectura la halló fiel a su frase',
+            'differs': 'Una segunda lectura la objeta'}
+
+
+def check(root, project, verdicts=()):
+    """What the answers say beside the sentences they quote, for a second reader, and what that reader found.
+
+    The question is left out on purpose: the reader judges whether one says what the other does, and knowing what the
+    person wanted to hear only gets in the way. The end of the abstract goes in because a word on its own can be read
+    in two ways («terms» are not the school's when the article is about definitions).
+    """
+    from .themes import abstract_end
+    from .vault import page_cache
+    sources = library(root, project)
+    by_hash = {s['content_sha256']: s for s in sources}
+    given = {}
+    for verdict in verdicts or ():
+        match = re.fullmatch(r'\s*([0-9a-f]{16})\s*:\s*(?:(fiel)|no\s*:\s*(\S.*))\s*', verdict, re.S)
+        if not match:
+            raise ContractError('Cada --verdict es "<id>: fiel" o "<id>: no: <qué dice de más, de menos o distinto>".')
+        given[match[1]] = {'state': 'faithful', 'read_at': now()} if match[2] else {
+            'state': 'differs', 'reason': ' '.join(match[3].split()), 'read_at': now()}
+    pending, objected, known = [], [], set()
+    with lock(folder(root, project)):
+        for path in sorted(folder(root, project).glob('*.json')):
+            record = load(path)
+            if not record.get('parts') or served(root, sources, record)['status'] == 'broken':
+                continue
+            changed = False
+            for number, part in enumerate(record['parts']):
+                quotes = [record['quotes'][n - 1] for n in part['quotes']]
+                # The id is of what is read: another wording or another quotation is another pair, still unread.
+                pair = digest([record['question'], number, part['text'], [q['quote'] for q in quotes]])[:16]
+                known.add(pair)
+                if pair in given:
+                    part['reading'], changed = given[pair], True
+                reading = part.get('reading') or {'state': 'pending'}
+                if reading['state'] == 'differs':
+                    objected.append({'question': record['question'], 'text': part['text'], 'reason': reading['reason']})
+                elif reading['state'] == 'pending':
+                    pending.append({'id': pair, 'text': part['text'], 'quotes': [
+                        {'quote': q['quote'], 'abstract_end': abstract_end(page_cache(root, by_hash[q['source']['content_sha256']]))}
+                        for q in quotes]})
+            if changed:
+                save(path, record)
+    unknown = sorted(set(given) - known)
+    if unknown:
+        raise ContractError('Estos pares ya no existen, quizá la respuesta cambió: ' + ', '.join(unknown) + '. Pide la lista otra vez.')
+    page, _ = write_page(root, project)
+    return {'kind': 'check', 'project': project, 'pending': pending, 'objected': objected, 'page_link': page,
+            'must_do': ('Que los lea otro lector si puedes iniciar uno (un subagente, sin la pregunta ni tu conversación); si no, '
+                        'léelos tú. Para cada par: ¿text dice solo lo que dicen sus quotes? Misma relación y sentido, población, '
+                        'medida, excepciones y cautela, y cada palabra traducida según el tema del artículo (abstract_end). '
+                        'Resumir está bien; agregar, invertir, generalizar o afirmar con más seguridad, no.' if pending else
+                        'Todo lo escrito tiene segunda lectura.')
+            + (' Lo de objected no se lo cuentes a la persona como hallazgo: corrígelo con ez answer.' if objected else ''),
+            'next_action': (f'ez check --project {project} --verdict "<id>: fiel" --verdict "<id>: no: <motivo>"' if pending else
+                            f'Corrige con ez answer "<question>" --project {project}, con las mismas frases y otra redacción.'
+                            if objected else 'Entrega la respuesta.')}
+
+
 def reference_list(pages):
     """The text a work prints as its references: what body_pages leaves out."""
     body = body_pages(pages)
     return '\n'.join(page or '' for number, page in enumerate(pages, 1) if body[number] != page)
+
+
+MAP_VERSION = 1
+
+
+def chart_of(root, project, sources):
+    """The map, made again only when the articles change: with hundreds of them it takes longer than an answer."""
+    path = Path(root) / 'answers' / f'map-{digest(project)[:16]}.json'
+    corpus = digest([MAP_VERSION, sorted([s['source_id'], s['content_sha256'], s.get('title') or ''] for s in sources)])
+    try:
+        held = load(path)
+        if held.get('corpus') == corpus:
+            return held['chart']
+    except (ContractError, OSError, ValueError):
+        pass
+    chart = survey(root, sources)
+    save(path, {'corpus': corpus, 'chart': chart})
+    return chart
 
 
 def survey(root, sources):
@@ -375,7 +487,7 @@ STYLE = '''
 main{max-width:820px;margin:0 auto;padding:32px 16px 64px}h1{font-size:30px;line-height:1.2;margin:0 0 6px}h2{font-size:21px;margin:40px 0 12px}
 p{margin:0 0 10px}.soft{color:var(--soft);font-size:15px}input{width:100%;font:inherit;padding:11px 13px;margin-top:18px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
 article{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 14px}article h3{font-size:18px;line-height:1.35;margin:0 0 8px}
-.state{font-size:14px;font-weight:600;color:var(--ok);margin:0 0 4px}.gap .state,.broken .state{color:var(--gap)}
+.state{font-size:14px;font-weight:600;color:var(--ok);margin:0 0 4px}.gap .state,.broken .state,.objected{color:var(--gap)}
 blockquote{margin:14px 0 0;padding:0 0 0 14px;border-left:3px solid var(--line)}.missing{margin-top:14px}blockquote mark{background:var(--mark);color:inherit;padding:1px 2px}
 a{color:inherit;text-underline-offset:3px}.where{font-size:15px;margin:6px 0 0}ul{list-style:none;padding:0;margin:0}li{padding:12px 0;border-top:1px solid var(--line)}
 nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}nav button{font:inherit;font-size:15px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);cursor:pointer}
@@ -400,7 +512,7 @@ def write_page(root, project):
     sources = library(root, project)
     rows, damaged = saved(root, project, sources)
     by_hash = {s['content_sha256']: s for s in sources}
-    chart = survey(root, sources)
+    chart = chart_of(root, project, sources)
     inside = chart['cited_inside']
 
     def pdf_link(source, page=None):
@@ -410,14 +522,24 @@ def write_page(root, project):
     def anchor(href, text):
         return f'<a href="{href}">{escape(text)}</a>' if href else escape(text)
 
+    def written(row, several):
+        parts = row.get('parts', [])
+        text = ' '.join(escape(p['text']) + (f'<sup>{", ".join(map(str, p["quotes"]))}</sup>' if several else '') for p in parts)
+        notes = ''.join(f'<p class="where objected">{READINGS["differs"]}: «{escape(p["text"])}» {escape(p["reading"]["reason"])}</p>'
+                        for p in parts if p['reading']['state'] == 'differs')
+        states = {p['reading']['state'] for p in parts}
+        if states and not notes:
+            notes = f'<p class="where soft">{READINGS["pending" if "pending" in states else "faithful"]}.</p>'
+        return (f'<p>{text}</p>' if text else '') + notes
+
     used, answered, gaps = {}, [], []
     for row in rows:
-        quotes = ''
-        for q in row.get('quotes', []):
+        quotes, several = '', len(row.get('quotes', [])) > 1
+        for number, q in enumerate(row.get('quotes', []), 1):
             source = by_hash[q['source']['content_sha256']]
             used[source['source_id']] = used.get(source['source_id'], 0) + 1
             kind = '' if q['source']['source_kind'] == 'article' else SOURCE_KINDS[q['source']['source_kind']] + ' · '
-            quotes += (f'<blockquote><mark>{escape(q["quote"])}</mark><p class="where">{escape(kind)}'
+            quotes += (f'<blockquote>{f"<b>{number}</b> " if several else ""}<mark>{escape(q["quote"])}</mark><p class="where">{escape(kind)}'
                        + anchor(pdf_link(source, q['page']), f'{q["source"]["citation"]}, página {q["page"]}')
                        + f'<br><span class="soft">{escape(q["source"]["title"] or "")}</span>'
                        + ('<br><span class="soft">La frase nombra otros trabajos: fíjate si el hallazgo es de ellos.</span>'
@@ -436,7 +558,7 @@ def write_page(root, project):
         note = row.get('problem') or (row['must_tell'] if row['status'] == 'not_found' else '')
         (gaps if css != 'ok' else answered).append(
             f'<article class="{css}" data-row><p class="state">{state}</p><h3>{escape(row["question"])}</h3>'
-            + (f'<p>{escape(row["text"])}</p>' if row.get('text') else '') + quotes + missing
+            + written(row, several) + quotes + missing
             + (f'<p class="soft">{escape(note)}</p>' if note else '') + '</article>')
     groups = [*chart['themes'], *chart['designs']]
     member = {source['source_id']: [n for n, group in enumerate(groups) if source['source_id'] in group['articles']] for source in sources}
