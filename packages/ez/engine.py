@@ -487,9 +487,19 @@ class Engine:
         from .vault import bm25, page_cache, words
         asked = ' '.join([scope['question'] for scope in self.contract['scope']]
                          + [question['text'] for question in self.contract['plan']['notebook_questions']])
-        documents = [words(' '.join(page_cache(self.folder.parent, source))) for source in includable]
+        documents, unreadable = [], set()
+        for source in includable:
+            try:
+                documents.append(words(' '.join(page_cache(self.folder.parent, source))))
+            except ContractError:
+                # A PDF that cannot be read or does not match its hash is not chosen by this ranking, and it is
+                # not refused here either: `upload` verifies the bytes of what it sends and pauses with its own
+                # reason, which is the one the person can act on.
+                documents.append([])
+                unreadable.add(source['source_id'])
         scores = bm25(set(words(asked)), documents)
-        ranked = sorted(zip(includable, scores), key=lambda row: (-row[1], row[0]['source_id']))
+        ranked = sorted(zip(includable, scores),
+                        key=lambda row: (row[0]['source_id'] in unreadable, -row[1], row[0]['source_id']))
         chosen = {source['source_id'] for source, _ in ranked[:self.max_sources()]}
         for source, score in ranked:
             if source['source_id'] in chosen:

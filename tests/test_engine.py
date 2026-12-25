@@ -807,3 +807,19 @@ class ABaseBiggerThanOneNotebookQuestionTests(unittest.TestCase):
         self.run_engine()
         self.assertEqual([s.get('screening', 'include') for s in read_json(self.folder / 'sources.json')],
                          ['include', 'include'])
+
+
+class ABaseWithAnUnreadablePdfTests(ABaseBiggerThanOneNotebookQuestionTests):
+    """The ranking reads every article's text, and a PDF that cannot be read must not stop the run there: the
+    upload verifies the bytes of what it sends and pauses with the reason the person can act on."""
+
+    def test_an_unreadable_pdf_goes_last_instead_of_raising(self):
+        sources = read_json(self.folder / 'sources.json')
+        broken = next(s for s in sources if s['source_id'] == 's1')
+        Path(broken['pdf_path']).write_bytes(b'no es un PDF')
+        code, engine = self.run_engine()
+        chosen = [s['source_id'] for s in read_json(self.folder / 'sources.json')
+                  if s.get('screening', 'include') == 'include']
+        # s1 was the closest to the question, but its bytes no longer match, so it is not one of the two sent.
+        self.assertNotIn('s1', chosen)
+        self.assertEqual(len(chosen), 2)
