@@ -578,3 +578,40 @@ class ADeliveryIsNotTakenAwayByAPauseTests(EngineTests):
         code, state = self.run_engine()
         self.assertEqual(code, 2)
         self.assertEqual(state['answer']['status'], 'unavailable')
+
+
+class ThePersonSeesWhereTheRunIsTests(EngineTests):
+    """A research takes five to ten minutes and the person watches a still conversation: phase, signals and
+    next_action are written for the agent, and nothing was written for them (2026-12-24)."""
+
+    def test_each_stage_leaves_a_line_in_plain_words_with_its_count(self):
+        self.run_engine()
+        progress = Store(self.folder).state()['progress']
+        self.assertIn('NotebookLM', progress['say'])
+        self.assertEqual(progress['total'], 2)  # the plan's two questions
+        self.assertNotIn('ez ', progress['say'])
+        self.assertNotIn('--', progress['say'])
+
+    def test_the_wait_carries_that_line_so_the_agent_can_relay_it(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from ez.cli import main
+        self.run_engine()
+        output = StringIO()
+        with redirect_stdout(output), patch('ez.cli.load_environment'):
+            main(['--root', str(Path(self.temp.name).resolve()), 'wait', str(self.folder), '--seconds', '0', '--json'])
+        value = json.loads(output.getvalue())
+        self.assertIn('say', value['progress'])
+        self.assertEqual(value['progress'], Store(self.folder).state()['progress'])
+
+    def test_the_upload_counts_the_articles_one_by_one(self):
+        lines = []
+        original = Engine.progress
+
+        def noted(engine, say, done=None, total=None):
+            lines.append(say)
+            return original(engine, say, done, total)
+
+        with patch.object(Engine, 'progress', noted):
+            self.run_engine()
+        self.assertTrue(any('Cargando los artículos' in line and 'va 1 de 1' in line for line in lines), lines)

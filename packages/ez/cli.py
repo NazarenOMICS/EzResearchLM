@@ -378,12 +378,15 @@ def wait_command(root, args):
     total = len(contract.get('plan', {}).get('notebook_questions', []))
     answered = len([p for p in (folder / 'qa').glob('*.json') if p.name != 'manifest.json']) if (folder / 'qa').is_dir() else 0
     value = {'kind': 'wait', 'run': str(folder), 'running': busy, 'phase': state.get('phase'),
-             'signals': state.get('legacy_signals', []), 'answer_status': (state.get('answer') or {}).get('status')}
+             'signals': state.get('legacy_signals', []), 'answer_status': (state.get('answer') or {}).get('status'),
+             # The line for the person, who sees nothing while EZ works. Say it when it changes, not at every check.
+             **({'progress': state['progress']} if state.get('progress') else {})}
     if total:
         value['notebooklm_questions'] = f'{min(answered, total)} de {total}'
     if busy:
         value['next_action'] = ('EZ sigue trabajando. Vuelve a correr este mismo ez wait; no relances la corrida ni '
-                                'consultes procesos, y no le escribas a la persona en cada espera.')
+                                'consultes procesos, y no le escribas a la persona en cada espera. Si progress.say '
+                                'cambió desde lo último que le dijiste, dile esa línea tal cual, una sola vez.')
     elif stopped(folder, state):
         value.update(stopped=True, next_action=stopped_action(folder, state))
     else:

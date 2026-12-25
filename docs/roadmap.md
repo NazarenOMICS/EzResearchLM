@@ -1980,3 +1980,13 @@ perfecta y `install.json` apunte bien. `ez setup --check` ahora devuelve `ez_com
 llamarlo acá (con `&` adelante en PowerShell), los pasos del onboarding vienen escritos con esa forma, y cuando
 no es `ez` a secas se agrega `ez_command_note` para que el agente no mande a la persona a un nombre que su
 terminal no conoce.
+
+## 2026-12-25 — Avance visible para la persona durante la espera
+
+Cuarto punto del recorrido del tesista, y el último de los tres que se podían hacer sin su máquina. Una
+investigación tarda entre cinco y diez minutos y la persona miraba una conversación quieta, porque `phase`,
+`signals` y `next_action` están escritos para el agente. Ahora el estado lleva `progress`, una línea en palabras
+llanas y con su conteo cuando lo hay: buscando en los índices, descargando los PDFs, cargando los artículos (uno
+por uno, «va 7 de 30»), preguntándole a NotebookLM («va 3 de 5, cada una tarda alrededor de un minuto») y
+comprobando las afirmaciones. No lleva comandos ni identificadores. `ez wait` la devuelve en cada respuesta y
+AGENTS.md manda decírsela a la persona tal cual, una sola vez por cambio, no en cada chequeo.

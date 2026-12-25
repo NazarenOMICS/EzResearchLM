@@ -148,6 +148,16 @@ class Engine:
         self.state['elapsed_seconds'] = self.used_before + time.monotonic() - self.started
         self.state = self.store.update(self.state)
 
+    def progress(self, say, done=None, total=None):
+        """One line for the person, who sees nothing while EZ works.
+
+        A research takes five to ten minutes and the person watches a still conversation: `phase`, `signals` and
+        `next_action` are written for the agent, and nothing was written for them (2026-12-24). This is theirs:
+        plain words, the count when there is one, and no command or identifier in it.
+        """
+        self.checkpoint(progress={'say': say, **({'done': done} if done is not None else {}),
+                                  **({'total': total} if total is not None else {}), 'at': now()})
+
     def call(self, argv, seconds):
         remaining = self.contract['budgets']['run_seconds'] - self.used_before - (time.monotonic() - self.started)
         if remaining <= 0:
@@ -285,6 +295,7 @@ class Engine:
     def discover(self):
         if self.state.get('discovery_complete'):
             return
+        self.progress('Buscando artículos en los índices científicos.')
         if self.contract['plan'].get('discovery_mode') == 'reuse_only':
             if not self.sources:
                 # Answer from what the project already has: every verified PDF of its earlier researches.
@@ -562,6 +573,7 @@ class Engine:
         budgets = self.contract['budgets']
         todo = [s for s in self.sources if not (s.get('validation_status') == 'valid' or s.get('acquisition_status') == 'manual_needed'
                                                 or s.get('screening', 'include') != 'include')]
+        self.progress(f'Descargando {len(todo)} PDFs de acceso abierto.', done=0, total=len(todo))
         commands = []
         for source in todo:
             dest = contained(self.folder, 'acquisition/' + source['source_id'])
@@ -763,6 +775,7 @@ class Engine:
             raise Pause('NEEDS_SOURCE_REVIEW' if any(s.get('validation_status') == 'valid' for s in self.sources) else 'NEEDS_CORPUS',
                         'Faltan PDFs validados y con identidad verificada. Usa ez rescue para revisar o importar fuentes.')
         self.checkpoint('upload')
+        self.progress(f'Cargando {len(verified)} artículos en tu NotebookLM.', done=0, total=len(verified))
         if not self.state.get('notebook_id'):
             shared = self.project_notebook(verified) if notebook_reuse_enabled() else None
             if shared:
@@ -778,7 +791,9 @@ class Engine:
         # A project notebook holds other runs' sources; queries pass --source, so they never mix.
         if not shared and any(s.get('id') not in known_ids and s.get('title') not in known_titles for s in remote):
             raise Pause('remote_corpus_drift', 'El notebook contiene fuentes sin reconciliar. Revisa el corpus antes de añadir documentos.', 4)
-        for source in verified:
+        for number, source in enumerate(verified, 1):
+            self.progress(f'Cargando los artículos en tu NotebookLM: va {number} de {len(verified)}.',
+                          done=number - 1, total=len(verified))
             # Verify local bytes again before sending them outside the machine.
             path = Path(source['pdf_path'])
             if not path.is_file() or sha256(path.read_bytes()).hexdigest() != source['content_sha256']:
@@ -1011,8 +1026,11 @@ class Engine:
                 continue
             pending = sum(1 for q in self.contract['plan']['notebook_questions']
                           if not any(a['question_hash'] == digest(q) for a in manifest['answers']))
+            total = len(self.contract['plan']['notebook_questions'])
             self.checkpoint(next_action=f'Consultando NotebookLM: quedan {pending} preguntas. Cada una tarda alrededor de un '
                                         'minuto, lo mismo que en la web de NotebookLM.')
+            self.progress(f'Preguntándole a NotebookLM: va {total - pending + 1} de {total}. Cada pregunta tarda '
+                          'alrededor de un minuto, igual que en su web.', done=total - pending, total=total)
             self.guard_chat(self.state['notebook_id'])
             args = ['ask', '--notebook', self.state['notebook_id'], '--new']
             for source_id in scoped_sources(question, remote_ids):
@@ -1238,6 +1256,8 @@ class Engine:
         batches = self.verification_batches(claims)
         self.checkpoint(next_action=f'Verificando {len(claims)} afirmaciones en {len(batches)} consultas a NotebookLM, '
                                     'de alrededor de un minuto cada una.')
+        self.progress(f'Comprobando {len(claims)} afirmaciones contra las fuentes, en {len(batches)} consultas de '
+                      'alrededor de un minuto cada una.', done=0, total=len(batches))
         for batch in batches:
             verdicts.update(self.verify(batch))
         for claim in claims:
