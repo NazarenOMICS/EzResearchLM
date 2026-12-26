@@ -1,0 +1,874 @@
+{
+ "p1": {
+  "01457632.2016.1151297": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "The transient hot-wire source method is based on the principle of measurement of the instrument.",
+   "pagina": 6,
+   "detalle_a": "Método de fuente de hilo caliente transitorio (transient hot-wire), con analizador Decagon KD2 Pro y sonda KS-1",
+   "detalle_b": "Hilo caliente transitorio; analizador Decagon KD2 Pro con sensor de aguja KS-1"
+  },
+  "1.4001304": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "explicitly tested this prediction with transient hot-wire (THW) technique on nanofluids with silica and",
+   "pagina": 8,
+   "detalle_a": "Hilo caliente transitorio (THW) sobre suspensiones de Ludox y MFA, según trabajo previo de los autores [84]; equipo no detallado",
+   "detalle_b": "técnica de hilo caliente transitorio (THW); equipo no detallado"
+  },
+  "1556-276x-6-124": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "A transient short hot-wire method was used to measure the thermal conductivities of the base fluids (k0) and the nanofluids (k).",
+   "pagina": 3,
+   "detalle_a": "Hilo caliente transitorio corto (SHW) con alambre de platino de 50 µm recubierto de 7 µm; medición en el equipo del grupo, con 3 medidas por temperatura",
+   "detalle_b": "Hilo caliente corto transitorio (SHW), alambre de platino de 50 μm con baño termostático"
+  },
+  "1556-276x-6-181": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "Thermal conductivity was measured using a KD2 Pro Thermal Property Analyzer (Decagon Inc., Pullman, WA, USA) based on the transient hot wire method.",
+   "pagina": 2,
+   "detalle_a": "Hilo caliente transitorio con el analizador KD2 Pro (Decagon Inc., Pullman, WA, USA), muestras sonicadas 30 min antes de medir",
+   "detalle_b": "hilo caliente transitorio, KD2 Pro Thermal Property Analyzer (Decagon Inc., Pullman, WA, EE. UU.)"
+  },
+  "1556-276x-6-231": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "This instrument works on transient hot wire principle.",
+   "pagina": 2,
+   "detalle_a": "Lambda meter (PSL Measurement Systems, Alemania), que trabaja con el principio de hilo caliente transitorio; calibrado con etilenglicol (EG), precisión 99 %",
+   "detalle_b": "Hilo caliente transitorio; equipo Lambda de PSL Measurement Systems"
+  },
+  "1556-276x-6-247": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "The thermal conductivity of each nanofluid was measured using a liquid metal transient hot-wire device.",
+   "pagina": 5,
+   "detalle_a": "Hilo caliente transitorio de metal líquido: alambre de mercurio en capilar de vidrio, puente de Wheatstone; calibrado con agua y dimetil ftalato",
+   "detalle_b": "Hilo caliente transitorio para líquidos conductores (capilar de vidrio lleno de mercurio, puente de Wheatstone), equipo propio del laboratorio"
+  },
+  "1556-276x-6-258": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "four of the labs used a THWM developed in house to measure the thermal conductivity of EG-based ZnO nanofluids",
+   "pagina": 3,
+   "detalle_a": "Hilo caliente transitorio (THWM) con equipos propios en 4 laboratorios; 1 laboratorio con equipo comercial LAMBDA F5 (1 % de error)",
+   "detalle_b": "THWM: cuatro laboratorios con equipos desarrollados en casa y uno con equipo comercial LAMBDA (F5 Technology)"
+  },
+  "1556-276x-6-259": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "Thermal conductivity of the suspension was measured using a Decagon KD2 pro thermometer.",
+   "pagina": 3,
+   "detalle_a": "Hilo caliente transitorio con el KD2 Pro (Decagon), sonda de 6 cm, calibrado con agua destilada y termostato de ±0,1 °C",
+   "detalle_b": "Hilo caliente transitorio; Decagon KD2 Pro con sonda de 6 cm y baño termostático"
+  },
+  "1556-276x-6-297": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "A modified computer-controlled hot wire system has been designed for the measurement of thermal conductivity of nanofluids.",
+   "pagina": 2,
+   "detalle_a": "Hilo caliente transitorio modificado, computarizado: alambre de platino como termómetro de resistencia con puente de Wheatstone; calibrado con agua desionizada y etilenglicol",
+   "detalle_b": "hilo caliente transitorio modificado, sistema computarizado propio con alambre de platino y puente de Wheatstone"
+  },
+  "1556-276x-6-443": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "was investigated by transient hot-wire method",
+   "pagina": 1,
+   "detalle_a": "Hilo caliente transitorio (aparato propio de hilo caliente transitorio; para fracciones bajas, una versión mejorada del mismo método)",
+   "detalle_b": "Aparato de hilo caliente transitorio (ref 40) y aparato de hilo caliente transitorio mejorado (ref 41) para bajas fracciones"
+  },
+  "1556-276x-6-610": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "measured with a KD2 probe (Decagon Devices Inc., Pullman, WA, USA), based on the hot wire technique",
+   "pagina": 2,
+   "detalle_a": "Sonda KD2 (Decagon Devices Inc., EE. UU.), técnica de hilo caliente, para los nanofluidos líquidos sin curar; placa caliente (hot disk) para los compuestos curados",
+   "detalle_b": "Sonda KD2 (Decagon Devices), técnica de hilo caliente, para nanofluidos (disco caliente para los sólidos curados)"
+  },
+  "1556-276x-9-15": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "A transient heated needle (KD2 Pro, Decagon Devices, Inc., Pullman, WA, USA) was used to measure the thermal conductivity with 5% accuracy at constant temperature.",
+   "pagina": 3,
+   "detalle_a": "Aguja calefactora transitoria (THW) con equipo KD2 Pro (Decagon Devices), precisión 5 %, a temperatura constante",
+   "detalle_b": "Aguja calentada transitoria KD2 Pro (Decagon Devices), método THW"
+  },
+  "ma11010038": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "A transient heated needle (KD2, Decagon, Device, TPS 500s, Hot Disk, Uppsala, Sweden) with 5% accuracy was used to measure the thermal conductivity of nanoﬂuids based on the transient hot-wire method (THW).",
+   "pagina": 4,
+   "detalle_a": "Hilo caliente transitorio (THW) con equipo KD2 Pro (Decagon Devices), precisión de 5 %; calibrado con agua desionizada frente a valores de referencia de Ramires et al.",
+   "detalle_b": "Aguja calentada transitoria KD2 Pro (Decagon), basada en hilo caliente transitorio"
+  },
+  "ma12244217": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "The measurement of the KD2-Pro meter is based on the transient hot wire (THW) method",
+   "pagina": 2,
+   "detalle_a": "KD2-Pro (Decagon Devices), basado en el método de hilo caliente transitorio (THW), precisión ±5%",
+   "detalle_b": "hilo caliente transitorio, medidor KD2-Pro (Decagon, Pullman, WA, EE. UU.)"
+  },
+  "ma16041542": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "The hotwire method was used for measuring the thermal conductivity of the nanoﬂuid samples according to the standard ASTM D 2717.",
+   "pagina": 5,
+   "detalle_a": "Método de hilo caliente según ASTM D 2717; equipo System Lambda 01/L (Flucon-PLS), alambre de platino de 0,1 mm de diámetro y 35 mm de largo, con termocupla",
+   "detalle_b": "método de hilo caliente (ASTM D 2717), equipo System Lambda 01/L (Flucon-PLS Systemtechnik)"
+  },
+  "nano10071258": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "The thermal conductivity of both base fluids and nanofluids was evaluated with a THW-L2 device (Thermtest Inc., Richibucto Road, NB, Canada) using the transient short hot-wire method according to the ASTM D7896 standard.",
+   "pagina": 5,
+   "detalle_a": "Hilo caliente transitorio corto (ASTM D7896) con equipo THW-L2 (Thermtest Inc.)",
+   "detalle_b": "hilo caliente corto transitorio (ASTM D7896), equipo THW-L2 de Thermtest"
+  },
+  "nano12071095": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "the thermal properties analyzer (Decagon Device, Pullman, WA, USA, KD2-Pro) with the KS-1 probe",
+   "pagina": 5,
+   "detalle_a": "Método de hilo caliente transitorio con el analizador de propiedades térmicas KD2-Pro (Decagon Devices) y sonda KS-1",
+   "detalle_b": "analizador de propiedades térmicas KD2-Pro (Decagon) con sonda KS-1, que los autores tratan como hilo caliente transitorio"
+  },
+  "nano13101596": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "a hot wire-type KD2-Pro (Decagon devices Inc., Pullman, WA, USA) is utilized to evaluate the thermal conductivity of GNPs/base ﬂuid",
+   "pagina": 4,
+   "detalle_a": "Hilo caliente transitorio con equipo KD2-Pro (Decagon Devices), sonda KS-1 vertical en vial de muestra y baño de temperatura Memmert WNB7; medición tres veces por fracción y temperatura",
+   "detalle_b": "Hilo caliente transitorio, KD2-Pro (Decagon Devices), sonda KS-1"
+  },
+  "ppch.13285": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "works on the principle of measurement based on the transient hot-wire source approach",
+   "pagina": 4,
+   "detalle_a": "KD2 Pro Thermal Properties Analyzer (Decagon Devices), sonda de aguja de 1.27 mm de diámetro y 60 mm de largo, según ASTM D5334",
+   "detalle_b": "Fuente de hilo caliente transitorio, KD2 Pro Thermal Properties Analyzer (Decagon Devices) con sonda de una aguja"
+  },
+  "s11051-011-0485-x": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "This instrument is based on transient heat-wire method that allows to measure thermal conductivity of nanofluids with minimum convectional effects.",
+   "pagina": 2,
+   "detalle_a": "Sistema de medición Lambda (PSL Systemtechnik GmbH, Alemania), basado en el método de hilo caliente transitorio",
+   "detalle_b": "hilo caliente transitorio, Lambda Measuring System (PSL Systemtechnik)"
+  },
+  "s41598-020-67418-3": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "The thermal conductivity of the fabricated AgNPS/GNs/EG nanofluid was investigated by a simplified transient hot-wire technique.",
+   "pagina": 5,
+   "detalle_a": "Hilo caliente transitorio simplificado (en la sección de resultados dicen 'standard Pt wire methodology'); equipo no detallado",
+   "detalle_b": "Técnica simplificada de hilo caliente transitorio (hilo de Pt); no dice el equipo"
+  },
+  "s41598-020-71740-1": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "s41598-022-14204-y": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "by the transient multi-current hot wire technique at atmospheric pressure",
+   "pagina": 1,
+   "detalle_a": "Hilo caliente transitorio multicorriente (transient multi-current hot wire) con alambre de platino de 50 µm de diámetro y 5,92 cm de largo, celda de vidrio de doble pared, fuente-medidor Keithley 2400 y baño Lauda ECO RE630",
+   "detalle_b": "Hilo caliente transitorio multicorriente, equipo propio con alambre de platino de 50 µm y fuente-medidor Keithley 2400"
+  },
+  "srep04039": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "We performed the thermal conductivity measurements with the KD-2 pro instrument (Decagon Devices, USA).",
+   "pagina": 13,
+   "detalle_a": "Hilo caliente transitorio (sonda de aguja KS-1 de acero inoxidable, equipo KD-2 pro, Decagon Devices, EE. UU.)",
+   "detalle_b": "Método de sonda de hilo caliente, equipo KD-2 Pro (Decagon Devices) con sensor de aguja KS-1"
+  }
+ },
+ "p2": {
+  "1556-276x-6-124": {
+   "estado": "obligatorio",
+   "valor": 60,
+   "frase": "When the temperature is increased to 60°C, the enhancement reaches as large as 46.0%.",
+   "pagina": 5,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "1556-276x-6-231": {
+   "estado": "obligatorio",
+   "valor": 60,
+   "frase": "Interestingly, this was the case even at 60°C, indicating quiescent flow fields.",
+   "pagina": 2,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "1556-276x-6-258": {
+   "estado": "obligatorio",
+   "valor": 90,
+   "frase": "The five participating laboratories measured the thermal conductivity of the samples of ZnO nanofluids over a temperature range from 20 to 90°C using the THWM.",
+   "pagina": 2,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "1556-276x-6-259": {
+   "estado": "obligatorio",
+   "valor": 81,
+   "frase": "in temperature range of 33 to 81°C",
+   "pagina": 7,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "1556-276x-6-361": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "1556-276x-6-610": {
+   "estado": "obligatorio",
+   "valor": 60,
+   "frase": "The measurements were carried out over a temperature range from 30°C to 60°C.",
+   "pagina": 2,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "1556-276x-7-314": {
+   "estado": "obligatorio",
+   "valor": 65,
+   "frase": "TC of the samples were measured at the temperatures ranging from 25 °C to 65 °C",
+   "pagina": 3,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "ma11010038": {
+   "estado": "obligatorio",
+   "valor": 60,
+   "frase": "and the temperature is between from 20 to 60 ◦C",
+   "pagina": 4,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "ma16041542": {
+   "estado": "obligatorio",
+   "valor": 70,
+   "frase": "All the measurements of the thermal conductivity were repeated three times in temperatures ranging from 20 ◦C to 70 ◦C.",
+   "pagina": 5,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "nano10091834": {
+   "estado": "obligatorio",
+   "valor": 60,
+   "frase": "All samples were measured at ﬁve diﬀerent temperatures of 20, 30, 40, 50, and 60 ◦C.",
+   "pagina": 4,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "nano11030608": {
+   "estado": "obligatorio",
+   "valor": 60,
+   "frase": "All nanoﬂuids were measured three times at ﬁve temperatures (20, 30, 40, 50, and 60 ◦C).",
+   "pagina": 4,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "s11051-011-0485-x": {
+   "estado": "obligatorio",
+   "valor": 80,
+   "frase": "in a temperature range from 20 to 80 °C soon after 16 hr of sonication",
+   "pagina": 2,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "s41598-017-17444-5": {
+   "estado": "obligatorio",
+   "valor": 60,
+   "frase": "the temperature ranged from 20 °C to 60 °C",
+   "pagina": 3,
+   "detalle_a": "",
+   "detalle_b": ""
+  },
+  "srep04039": {
+   "estado": "obligatorio",
+   "valor": 60,
+   "frase": "We measured the thermal conductivity of the different nanofluids for the weight concentration range of 0.62% to 3.03% and for the temperature range of 20uC to 60uC.",
+   "pagina": 13,
+   "detalle_a": "",
+   "detalle_b": ""
+  }
+ },
+ "p3": {
+  "1556-276x-6-124": {
+   "estado": "obligatorio",
+   "valor": "ambas",
+   "frase": "The NPs were obtained commercially and were dispersed into a base fluid in a mixing container.",
+   "pagina": 2,
+   "detalle_a": "Óxidos y CNT comerciales (CNT tratados químicamente por ellos); grafeno por Hummers modificado, Fe3O4 y Cu sintetizados por ellos",
+   "detalle_b": "Óxidos (Al2O3, ZnO, MgO, TiO2, SiO2) y CNT comprados; grafeno, Fe3O4 y Cu sintetizados por los autores"
+  },
+  "1556-276x-6-181": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "a wet chemical method was developed to prepare stable CuO nanofluids.",
+   "pagina": 1,
+   "detalle_a": "CuO sintetizado por ellos con método químico húmedo (acetato de cobre + NaOH, 2 h a ebullición) y redispersado en agua destilada",
+   "detalle_b": "CuO sintetizado por método químico húmedo (acetato de cobre + NaOH)"
+  },
+  "1556-276x-6-198": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "Both spherical- and plate-shaped gold nanoparticles (GNPs) in the size range of 10-300 nm are synthesized.",
+   "pagina": 1,
+   "detalle_a": "Sintetizaron ellos las nanopartículas de oro esféricas (citrato) y en placas (citrato con ultrasonido), y las purificaron por membrana",
+   "detalle_b": "Nanopartículas de oro esféricas y en placas sintetizadas por reducción con citrato y ultrasonido"
+  },
+  "1556-276x-6-217": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "The copper nanoparticles were prepared using a chemical reduction methodology in the presence of a stabilizing surfactant, oleic acid or cetyl trimethylammonium bromide (CTAB).",
+   "pagina": 1,
+   "detalle_a": "Nanopolvos de Cu por reducción química de CuCl2 con NaBH4 en presencia de ácido oleico o CTAB",
+   "detalle_b": "Nanopartículas de Cu sintetizadas por reducción química con ácido oleico o CTAB"
+  },
+  "1556-276x-6-258": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "one laboratory synthesized all three samples of ZnO nanofluids using one-step pulsed wire evaporation (PWE) process",
+   "pagina": 2,
+   "detalle_a": "Los tres nanofluidos de ZnO fueron sintetizados por un laboratorio propio con PWE en un solo paso (alambre de Zn de 99,9 %)",
+   "detalle_b": "ZnO producidas en etilenglicol por evaporación de alambre pulsada (PWE) en un paso"
+  },
+  "1556-276x-6-259": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "Au/[Bmim][PF6] nanofluids containing different stabilizing agents were fabricated by a facile one-step chemical reduction method",
+   "pagina": 1,
+   "detalle_a": "Au/[Bmim][PF6] preparados por ellos por reducción química de un paso (NaBH4) con CTABr como estabilizante; precursores (HAuCl4, CTABr, NaBH4) comprados",
+   "detalle_b": "Nanopartículas de Au sintetizadas en [Bmim][PF6] por reducción química en un paso"
+  },
+  "1556-276x-6-289": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "HEG was synthesized by exfoliating graphite oxide in H2 atmosphere at 200°C.",
+   "pagina": 1,
+   "detalle_a": "Grafito comprado (Bay Carbon); ellos sintetizaron el óxido de grafito (Hummers), luego el HEG por exfoliación en H2 a 200 °C y lo funcionalizaron con ácidos",
+   "detalle_b": "Grafeno exfoliado con hidrógeno (HEG) sintetizado desde óxido de grafito y funcionalizado con ácidos"
+  },
+  "1556-276x-6-297": {
+   "estado": "obligatorio",
+   "valor": "ambas",
+   "frase": "Nonmetal CuO nanoparticles were produced by a physical vapor synthesis method (Nanophase Technologies Corp., Romeoville, Illinois, USA).",
+   "pagina": 2,
+   "detalle_a": "CuO comprado (Nanophase Technologies) y MWNT comprados (Nanotech Port Co.); Cu sintetizado por ellos mediante reducción química con hidrazina",
+   "detalle_b": "CuO (Nanophase Technologies) y MWNT (Nanotech Port Co.) de proveedores; Cu sintetizado por reducción química"
+  },
+  "1556-276x-6-373": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "The Cu nanoparticles were prepared and modified by O, O-di-n-cetyldithiophosphoric acid.",
+   "pagina": 2,
+   "detalle_a": "Cu nanoparticles sintetizadas y modificadas por ellos con un ligando (O,O-di-n-cetilditiofosfórico) a partir de acetato cúprico",
+   "detalle_b": "Nanopartículas de Cu sintetizadas y modificadas en superficie con O,O-di-n-cetilditiofosfato"
+  },
+  "1556-276x-6-610": {
+   "estado": "obligatorio",
+   "valor": "ambas",
+   "frase": "were synthesized in-house by a chemical vapor deposition technique",
+   "pagina": 2,
+   "detalle_a": "SWNT comprados a Sigma-Aldrich; MWNT sintetizados por ellos mismos por depósito químico de vapor (luego funcionalizados con ácido); grafeno funcionalizado (FGS) sintetizado en su laboratorio a partir de óxido de grafito.",
+   "detalle_b": "SWNT comprados a Sigma-Aldrich; MWNT, f-MWNT, láminas de grafeno funcionalizado y GO preparados por los autores"
+  },
+  "1556-276x-7-314": {
+   "estado": "obligatorio",
+   "valor": "ambas",
+   "frase": "Graphite oxide (GO) was synthesized using Hummers' method [20].",
+   "pagina": 2,
+   "detalle_a": "Grafeno (GE) sintetizado por ellos (Hummers + reducción con hidrazina); los MWCNT y el grafito fueron comprados a Nanjing XFNano",
+   "detalle_b": "MWCNT comprados (Nanjing XFNano); nanoláminas de grafeno sintetizadas por los autores (Hummers y reducción con hidracina)"
+  },
+  "ma11010038": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "The SnO2/rGO hybrid composites were prepared by a simple hydrothermal method.",
+   "pagina": 3,
+   "detalle_a": "Sintetizaron ellos el compuesto SnO2/rGO por método hidrotermal/solvotermal a partir de SnCl4·5H2O (Sigma-Aldrich) y GO comprado a Chengdu Organic Chemicals; también prepararon rGO y SnO2 puros",
+   "detalle_b": "Nanocompuesto SnO2/rGO (y SnO2 y rGO puros) sintetizado por los autores; el precursor óxido de grafeno fue comprado"
+  },
+  "ma16041542": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "ZnO nanoparticles were synthesized using lemon juice and zinc nitrate (1:1) through the green method.",
+   "pagina": 1,
+   "detalle_a": "Sintetizadas por método verde con extracto de jugo de limón y nitrato de zinc (1:1), calcinadas a 750 °C; tamaño 28-270 nm según forma",
+   "detalle_b": "ZnO sintetizado por vía verde con jugo de limón y nitrato de zinc"
+  },
+  "nano10071258": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "FLG was synthesized by a mechanical exfoliation method that was assisted by tannic acid.",
+   "pagina": 3,
+   "detalle_a": "FLG sintetizado por exfoliación mecánica asistida con ácido tánico, a partir de grafito expandido",
+   "detalle_b": "Grafeno de pocas capas (FLG) sintetizado por exfoliación mecánica de grafito expandido asistida por ácido tánico"
+  },
+  "nano11030608": {
+   "estado": "obligatorio",
+   "valor": "ambas",
+   "frase": "The CNS is synthesized from cheap sugar, while CNP is supplied by the manufacturer.",
+   "pagina": 3,
+   "detalle_a": "CNS sintetizadas por ellos por método hidrotermal a partir de sacarosa; CNP compradas al fabricante",
+   "detalle_b": "Nanoesferas de carbono sintetizadas por método hidrotermal; nanopolvo de carbono comprado a Sigma Aldrich"
+  },
+  "nano12071095": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "We performed the synthesis of rGO/Ag nanocomposites as follows.",
+   "pagina": 4,
+   "detalle_a": "rGO/Ag sintetizado por ellos: grafito expandido por microondas, GO por método de Hummers y reducción con ácido ascórbico en presencia de AgNO3 (0.01, 0.1 y 1 M)",
+   "detalle_b": "Nanocompuestos rGO/Ag sintetizados por los autores (grafito expandido, método de Hummers y reducción con ácido ascórbico con AgNO3)"
+  },
+  "nano12121961": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "we have used the ultrasound-assisted co-precipitation method to synthesize Fe3O4 nanoparticles.",
+   "pagina": 3,
+   "detalle_a": "Nanopartículas de Fe3O4 sintetizadas por ellos mismos por coprecipitación asistida por ultrasonido (FeSO4·7H2O y FeCl3 con NaOH).",
+   "detalle_b": "Fe3O4 sintetizada por coprecipitación asistida por ultrasonido (media ~11,7 nm)"
+  },
+  "nano13101596": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "ppch.13285": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "CuO nanoparticles preparation was carried out with the use of the method given by Fule et al. [35]",
+   "pagina": 2,
+   "detalle_a": "CuO sintetizado por ellos (acetato de cobre, NaOH, ácido acético); nanocompuesto CuO–PANI sintetizado por polimerización in situ asistida por ultrasonido",
+   "detalle_b": "Nanopartículas de CuO y nanocompuesto CuO–PANI sintetizados por los autores (polimerización en emulsión in situ asistida por ultrasonido)"
+  },
+  "s41598-017-17444-5": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "The chemical co-precipitation approach40 was implemented to synthesize the manganese ferrite nanoparticles.",
+   "pagina": 3,
+   "detalle_a": "Nanopartículas de MnFe2O4 sintetizadas por coprecipitación química; diámetro medio 20 nm",
+   "detalle_b": "MnFe2O4 sintetizadas por co-precipitación química, diámetro medio 20 nm"
+  },
+  "s41598-018-23174-z": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "CuO nanowires and nanospheres were prepared through thermal oxidation method and chemical method, respectively.",
+   "pagina": 9,
+   "detalle_a": "Nanohilos de CuO sintetizados por oxidación térmica de lámina de cobre; nanoesferas de CuO sintetizadas por método químico (acetato de cobre y urea, autoclave).",
+   "detalle_b": "Nanohilos de CuO por oxidación térmica de láminas de Cu y nanoesferas de CuO por método hidrotermal"
+  },
+  "s41598-020-67418-3": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "A surfactant free nanofluid of Ag nanoparticles anchored onto the 2-D graphene sheets were synthesized using a two-step laser liquid solid interaction approach.",
+   "pagina": 1,
+   "detalle_a": "Nanocompuesto Ag sobre grafeno sintetizado por ablación láser pulsada (LLSI/PLAL) en etilenglicol, en dos pasos",
+   "detalle_b": "Nanoláminas de grafeno y nanopartículas de Ag producidas por ablación láser en etilenglicol a partir de blancos de grafito y plata"
+  },
+  "s41598-020-71740-1": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "by pulsed Nd:YAG laser ablation of a graphite and Au targets in EG and GNs/EG media, respectively",
+   "pagina": 2,
+   "detalle_a": "GNs y AuNPs (~6.3 nm) sintetizados por ablación láser pulsada Nd:YAG en etilenglicol, en dos pasos",
+   "detalle_b": "Nanoláminas de grafeno y AuNPs sintetizadas por ablación láser Nd:YAG en etilenglicol"
+  },
+  "srep04039": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "nota": "Compuesto ND-Ni hecho por ellos sobre nanodiamante comprado."
+  },
+  "srep27805": {
+   "estado": "obligatorio",
+   "valor": "fabricadas",
+   "frase": "The MOHCs with nanoMIL-101(Cr)/GO and AGO were synthesized using the same procedure previously reported by our group",
+   "pagina": 6,
+   "detalle_a": "MIL-101(Cr) sintetizado por ellos mismos con el procedimiento de su grupo (hidrotermal, Cr(NO3)3 y ácido tereftálico), luego combinado con GO o AGO",
+   "detalle_b": "Nanocompuestos nanoMIL-101(Cr) con óxido de grafeno (GO/AGO) sintetizados por los autores"
+  }
+ },
+ "p4": {
+  "1556-276x-6-124": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "We used cationic gemini surfactants (12-3(4,6)-12,2Br-1) to stabilize water-based MWNT nanofluids.",
+   "pagina": 9,
+   "detalle_a": "Surfactantes gemini catiónicos 12-3(4,6)-12, 2Br-1 (nanotubos de carbono en agua); oleilamina (grafeno en parafina líquida); PVP (cobre)",
+   "detalle_b": "Surfactantes gemini catiónicos (12-3(4,6)-12,2Br-1) en MWNT-agua; oleilamina (grafeno en parafina líquida); ácido oleico (Fe3O4-queroseno); PVP (Cu)"
+  },
+  "1556-276x-6-198": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "1556-276x-6-217": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "A dispersing agent, sodium dodecylbenzene sulfonate (SDBS), and subsequent ultrasonication was used to ensure homogenous dispersion of the copper nanopowders in water.",
+   "pagina": 1,
+   "detalle_a": "SDBS (dodecilbencenosulfonato de sodio) como dispersante en el agua, 15 wt.%; además usaron ácido oleico o CTAB en la síntesis del polvo",
+   "detalle_b": "SDBS como dispersante en el nanofluido (además de ácido oleico o CTAB en la síntesis)"
+  },
+  "1556-276x-6-259": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "solution containing CTABr (10 mM)",
+   "pagina": 2,
+   "detalle_a": "CTABr (bromuro de cetiltrimetilamonio) como estabilizante de las Au NPs; en otra comparación usaron 1-metilimidazol",
+   "detalle_b": "Bromuro de cetiltrimetilamonio (CTABr)"
+  },
+  "1556-276x-6-297": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "N-hydroxysuccinimide (NHS) was, however, employed as the dispersant in MWNT-synthetic engine oil suspensions.",
+   "pagina": 2,
+   "detalle_a": "N-hidroxisuccinimida (NHS) como dispersante, solo en las suspensiones MWNT-aceite sintético; en Cu-agua, CuO-etilenglicol y MWNT-etilenglicol no usaron surfactante",
+   "detalle_b": "N-hidroxisuccinimida (NHS) como dispersante en MWNT-aceite sintético; sin surfactante en las demás"
+  },
+  "ma12244217": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "5 mL oleic acid was added",
+   "pagina": 2,
+   "detalle_a": "Ácido oleico (5 mL), que queda adsorbido como capa estabilizante sobre las partículas",
+   "detalle_b": "ácido oleico"
+  },
+  "nano10071258": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "Gum Arabic (Acros Organics, Illkirch, France) have been selected for the nanofluid preparation, because they have been reported to have good ability to disperse carbon nanomaterials",
+   "pagina": 4,
+   "detalle_a": "Triton X-100, Pluronic P-123 y goma arábiga (Gum Arabic)",
+   "detalle_b": "Triton X-100, Pluronic P123 y goma arábiga"
+  },
+  "nano10091834": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "By visual observation, it can be conﬁrmed that the SCMC is the best choice.",
+   "pagina": 7,
+   "detalle_a": "SCMC (carboximetilcelulosa sódica), elegido entre Tween, oleilamina, CTAB, SDBS, goma arábiga y Triton X-100 por potencial zeta y observación visual",
+   "detalle_b": "Varios ensayados (Tween, oleilamina, goma arábiga, CTAB, SDS/SDBS, SCMC); SCMC fue el elegido"
+  },
+  "nano11030608": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "With CNP nanoparticles, the T80 surfactant was used for stabilizing the nanoﬂuids.",
+   "pagina": 14,
+   "detalle_a": "Tween 80 (T80) a 3,3 vol% para estabilizar los nanofluidos de CNP (en la mezcla DI/etilenglicol)",
+   "detalle_b": "Tween 80 (T80), 3.3 vol%, en los nanofluidos con DI/etilenglicol"
+  },
+  "srep04039": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "we used 0.1 ml of an aqueous dispersant NanoSperse AQ",
+   "pagina": 13,
+   "detalle_a": "NanoSperse AQ (dispersante acuoso)",
+   "detalle_b": "Dispersante acuoso NanoSperse AQ"
+  }
+ },
+ "p5": {
+  "01457632.2016.1151297": {
+   "estado": "obligatorio",
+   "valor": "supera",
+   "frase": "They all underpredict the thermal conductivity ratio for MgO nanofluids of volume fractions ranging from 0.5% to 4%",
+   "pagina": 20,
+   "detalle_a": "Sus mediciones superan a Maxwell, Bruggeman, medio efectivo y Corcione, que subpredicen la TCR de sus nanofluidos",
+   "detalle_b": "Sus mediciones superan a Maxwell, Bruggeman, medio efectivo y Corcione"
+  },
+  "1.2360229": {
+   "estado": "dudoso",
+   "valor": "supera",
+   "frase": "We demonstrate that the presence of such fractal aggregates leads to a thermal conductivity enhancement that can be significantly higher than that predicted using homogenization theories of well-dispersed composites.",
+   "pagina": 4,
+   "detalle_a": "Su modelo de agregados predice una mejora mayor que la de Maxwell-Garnett para partículas bien dispersas (Fig. 3)",
+   "detalle_b": "Con agregados fractales sus cálculos dan un aumento claramente mayor que el de Maxwell-Garnett para partículas bien dispersas",
+   "nota": "cálculo, no medición"
+  },
+  "1.4001304": {
+   "estado": "obligatorio",
+   "valor": "coincide",
+   "frase": "all the experimental data collapse on to a single line predicted by the classical Maxwell theory without any interfacial thermal resistance",
+   "pagina": 9,
+   "detalle_a": "Sus datos THW de Ludox y MFA caen sobre la línea de Maxwell sin resistencia interfacial",
+   "detalle_b": "Sus datos de Ludox y MFA caen sobre la línea de Maxwell sin resistencia térmica interfacial"
+  },
+  "1556-276x-6-153": {
+   "estado": "dudoso",
+   "valor": "mixto",
+   "frase": "There are thermal conductivity data that fall outside the H-S bounds (Figures 1 and 2).",
+   "pagina": 2,
+   "detalle_a": "Comparan datos de la literatura con las cotas de Hashin-Shtrikman (la inferior coincide con Maxwell); algunos datos quedan dentro y otros fuera de las cotas",
+   "detalle_b": "Comparan datos recopilados con las cotas H-S del medio efectivo clásico: algunos las respetan y otros quedan fuera",
+   "nota": "compara datos ajenos"
+  },
+  "1556-276x-6-182": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "1556-276x-6-231": {
+   "estado": "obligatorio",
+   "valor": "supera",
+   "nota": "El Hamilton-Crosser clásico subestima sus datos; el modificado para agregados coincide. Vale también «mixto»."
+  },
+  "1556-276x-6-258": {
+   "estado": "obligatorio",
+   "valor": "supera",
+   "frase": "This study convincingly demonstrates that the large enhancements in the thermal conductivities of EG-based ZnO nanofluids tested are beyond the lower and upper bounds calculated using the models of the Maxwell and Nan et al. with and without the interfacial thermal resistance.",
+   "pagina": 1,
+   "detalle_a": "Sus mediciones superan los límites de Maxwell (con y sin resistencia interfacial) y de Nan et al.; el límite superior de Hashin-Shtrikman no lo consideran aplicable.",
+   "detalle_b": "Las mejoras medidas superan las cotas del modelo de Maxwell (y de Nan et al.), con y sin resistencia interfacial"
+  },
+  "1556-276x-6-259": {
+   "estado": "obligatorio",
+   "valor": "mixto",
+   "frase": "The differences of the TC enhancement are negligible when the temperature is lower than 53°C and could be predicted by the Maxwell effective medium theory very well.",
+   "pagina": 7,
+   "detalle_a": "Coincide con Maxwell por debajo de 53 °C; por encima de 60 °C la mejora de conductividad supera ampliamente la predicción de Maxwell",
+   "detalle_b": "Coincide con Maxwell por debajo de 53 °C y lo supera ampliamente por encima de 60 °C"
+  },
+  "1556-276x-6-289": {
+   "estado": "obligatorio",
+   "valor": "mixto",
+   "frase": "in the case of EG based nanofluids the calculated value is very much less than the correlated value",
+   "pagina": 5,
+   "detalle_a": "Comparan con Maxwell-Garnett (MG-EMA, Maxwell con resistencia de Kapitza): en agua coincide a 25 °C y se aleja al subir la temperatura; en EG el valor del modelo queda muy por debajo de sus datos",
+   "detalle_b": "En agua a 25 °C coincide con MG-EMA; al subir la temperatura y en EG se aparta del modelo"
+  },
+  "1556-276x-6-443": {
+   "estado": "obligatorio",
+   "valor": "supera",
+   "frase": "The conventional Maxwell model and Nan's model severely underestimates the enhancement of thermal conductivity for BN/EG nanofluids.",
+   "pagina": 3,
+   "detalle_a": "Sus mediciones de BN/EG superan ampliamente lo que predicen Maxwell y el modelo de Nan (Maxwell subestima severamente la mejora).",
+   "detalle_b": "Los modelos de Maxwell y de Nan subestiman severamente las mejoras medidas"
+  },
+  "1556-276x-6-610": {
+   "estado": "obligatorio",
+   "valor": "supera",
+   "frase": "We observe an anomalous enhancement of the experimental K.",
+   "pagina": 5,
+   "detalle_a": "Para MWNT, la mejora experimental supera el modelo de Hamilton-Crosser con forma n entre 3 y 6 (n = 3 equivale a Maxwell); lo atribuyen a un efecto anómalo.",
+   "detalle_b": "Los MWNT superan la predicción de Hamilton-Crosser (n entre 3, que equivale a Maxwell, y 6)"
+  },
+  "1556-276x-9-15": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "ma11010038": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "ma12244217": {
+   "estado": "obligatorio",
+   "valor": "supera",
+   "frase": "The values predicted by the Maxwell model had the maximal deviation from the experiment data.",
+   "pagina": 5,
+   "detalle_a": "Maxwell es el modelo con mayor desvío respecto de sus datos; HC y Yu quedan por debajo de los datos experimentales",
+   "detalle_b": "Las mediciones superan lo predicho por Maxwell (y HC), con gran desviación"
+  },
+  "nano10071258": {
+   "estado": "obligatorio",
+   "valor": "coincide",
+   "frase": "A relatively good agreement was also achieved with Equation (4), but with higher AAD of 4.11, 0.9, and 3.5%, with TritonX-100, Pluronic® P-123, and Gum Arabic as surfactants.",
+   "pagina": 12,
+   "detalle_a": "Compararon con el modelo de Nan et al. (basado en la EMT de Maxwell, Ec. 4): acuerdo relativamente bueno con AAD de 4,11; 0,9 y 3,5 %; no indican si quedan por encima o por debajo.",
+   "detalle_b": "El modelo de Nan et al. (basado en Maxwell/medio efectivo, con resistencia interfacial) concuerda relativamente bien con sus datos, con AAD de 0,9 a 4,11 %"
+  },
+  "nano11030608": {
+   "estado": "obligatorio",
+   "valor": "mixto",
+   "frase": "Clearly, the results estimated from Pak’s model [75] match with CNP nanoﬂuids, while the Maxwell model [76] is suitable for the CNS nanoﬂuids.",
+   "pagina": 13,
+   "detalle_a": "Su k de nanofluidos de CNS coincide con el modelo de Maxwell; el de CNP coincide con el de Pak y Cho, no con Maxwell",
+   "detalle_b": "Maxwell ajusta a los CNS; los CNP (mayor mejora) se ajustan al modelo de Pak y no a Maxwell"
+  },
+  "nano4040844": {
+   "estado": "dudoso",
+   "valor": "supera",
+   "frase": "In this case, the enhancement of the thermal conductivity of the nanofluid is more than that predicted from the Maxwell equation (Equation (24)), which gives",
+   "pagina": 7,
+   "detalle_a": "En sus simulaciones, la mejora de conductividad térmica supera la que predice la ecuación de Maxwell (Ec. 24)",
+   "detalle_b": "Su análisis de datos ajenos (Cu-EG y TiO2-EG) da conductividad intrínseca muy superior a la de Maxwell",
+   "nota": "simulación, no medición"
+  },
+  "ppch.15382": {
+   "estado": "obligatorio",
+   "valor": "coincide",
+   "frase": "The thermal conductivity enhancement ratio showed a reasonable agreement trend with previous models.",
+   "pagina": 5,
+   "detalle_a": "Comparan con Hamilton-Crosser y Yu-Choi (Maxwell renovado): alúmina con desvío máximo de 1,9 % (levemente por encima de los modelos); CeO2 con H-C, desvío menor a 0,5 % a baja temperatura.",
+   "detalle_b": "Concuerdan razonablemente con Hamilton-Crosser; alúmina apenas por encima (desviación máx. 1,9 %) y ceria muy cercana a baja temperatura"
+  },
+  "s11051-011-0485-x": {
+   "estado": "obligatorio",
+   "valor": "supera",
+   "frase": "Maxwell model underestimates thermal conductivity enhancement for both TiO2 and Al2O3 nanoparticles.",
+   "pagina": 5,
+   "detalle_a": "Maxwell subestima su mejora de conductividad para TiO2 y Al2O3; el mejor ajuste es el modelo de agregación de Chen",
+   "detalle_b": "Maxwell subestima el aumento medido para TiO2 y Al2O3 (aunque un pasaje de la discusión habla de acuerdo con Maxwell)"
+  },
+  "s41598-018-23174-z": {
+   "estado": "obligatorio",
+   "valor": "coincide",
+   "nota": "Nanoesferas: Maxwell concuerda. Nanohilos: Hamilton-Crosser se acerca."
+  },
+  "s41598-022-14204-y": {
+   "estado": "obligatorio",
+   "valor": "coincide",
+   "frase": "good accord was found, within 5% confidence, with the experimental data for the Maxwell [Eq. (1)]",
+   "pagina": 7,
+   "detalle_a": "Sus valores medidos de λ de NF de C60 se compararon con Maxwell (Eq. 1) y otros modelos; Maxwell concuerda dentro del 5 % de confianza con los datos experimentales",
+   "detalle_b": "Maxwell concuerda con sus datos dentro del 5%, aunque λ disminuye al agregar C60"
+  },
+  "srep27805": {
+   "estado": "obligatorio",
+   "valor": "coincide",
+   "frase": "can improve the thermal conductivity of methanol by ∼23% even at a low mass loading of 0.02%, which also agrees with the experimental value of ∼20%.",
+   "pagina": 6,
+   "detalle_a": "Modelo de Maxwell (forma simplificada) predice ~23% de aumento de la conductividad del metanol con MOHC/GO, lo que coincide con el ~20% medido",
+   "detalle_b": "El análisis con Maxwell da ~23% de mejora sobre metanol, acorde con el ~20% experimental (fracción volumétrica efectiva obtenida de los datos)"
+  }
+ },
+ "p6": {
+  "01457632.2016.1151297": {
+   "estado": "obligatorio",
+   "valor": "aumenta_mas",
+   "frase": "For the given volume fraction and temperature, the thermal conductivity ratio decreases with increasing particle size.",
+   "pagina": 14,
+   "detalle_a": "La TCR aumenta al disminuir el diámetro: máximo 19% con 21.1 nm frente a 16% con 123.7 nm a 45 °C",
+   "detalle_b": "21.1 nm da la mayor relación de conductividad, seguida de 103.8 y 123.7 nm"
+  },
+  "1.4001304": {
+   "estado": "obligatorio",
+   "valor": "sin_efecto",
+   "frase": "regardless of the nanoparticle density (or size)",
+   "pagina": 9,
+   "detalle_a": "Sus datos (Ludox 32 nm, MFA 44 nm) siguen Maxwell sin importar la densidad ni el tamaño de la partícula",
+   "detalle_b": "Los datos siguen Maxwell independientemente del tamaño (y la densidad) de la nanopartícula"
+  },
+  "1556-276x-6-124": {
+   "estado": "obligatorio",
+   "valor": "mixto",
+   "frase": "It is seen that the thermal conductivity enhancement increases first, and then decreases with an increase in the SSA, with the largest thermal conductivity at a particle SSA of 25 m2 · g-1.",
+   "pagina": 5,
+   "detalle_a": "Al2O3: la mejora sube y luego baja al aumentar la superficie específica (óptimo cerca de 25 m2/g); en CNT, la mejora aumenta al disminuir el diámetro medio.",
+   "detalle_b": "En Al2O3 hay un tamaño (SSA) óptimo; en CNT la conductividad sube al disminuir el diámetro medio"
+  },
+  "1556-276x-6-153": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "1556-276x-6-182": {
+   "estado": "obligatorio",
+   "valor": "aumenta_menos",
+   "frase": "The overall contribution of the solid/liquid interface to the macroscopic thermal conductivity of nanofluids is negative and was found proportional to the total area of the interface, increasing with decreasing particle sizes",
+   "pagina": 3,
+   "detalle_a": "Concluyen que la contribución de la interfase sólido/líquido a la conductividad es negativa y crece con el área interfacial, o sea con partículas más chicas; por eso recomiendan partículas más grandes para mejorar el calor (es una revisión de sus estudios previos)",
+   "detalle_b": "Concluye que la resistencia interfacial reduce la conductividad más cuanto más chica es la partícula; recomienda partículas más grandes"
+  },
+  "1556-276x-6-198": {
+   "estado": "dudoso",
+   "valor": "mixto",
+   "frase": "at a concentration of 33.3 μM/L, keff is 30% higher than the base fluid for 10-nm spherical nanoparticles whereas a 17% enhancement is observed for 60-nm gold nanoplates.",
+   "pagina": 6,
+   "detalle_a": "A 33,3 µM/L, las esferas de 10 nm dan +30 % y las placas de 60 nm +17 %, lo que sugiere más aumento con partículas chicas, pero confunden tamaño con forma; las placas de 250 nm superan a las esferas de 15 nm y lo atribuyen a la forma",
+   "detalle_b": "Esferas de 10 nm superan a placas de 60 nm, pero placas de 250 nm superan a esferas de 15 nm (efecto de la forma)",
+   "nota": "cambia forma y tamaño a la vez"
+  },
+  "1556-276x-6-217": {
+   "estado": "obligatorio",
+   "valor": "aumenta_mas",
+   "frase": "We attri-bute this directly to our smaller particle/agglomerate size",
+   "pagina": 6,
+   "detalle_a": "Aglomerados de ~80 nm (CTAB) dan 48% de mejora frente a ~120 nm (oleico) con 22%; lo atribuyen al tamaño de aglomerado, no de cristalito",
+   "detalle_b": "Menor tamaño de partícula/aglomerado (polvos con CTAB) da mayor mejora"
+  },
+  "1556-276x-6-247": {
+   "estado": "obligatorio",
+   "valor": "aumenta_menos",
+   "frase": "Figure 3 appears to confirm that the thermal conductivity of the nanofluid decreases with decreasing particle size, although the results are not conclusive.",
+   "pagina": 5,
+   "detalle_a": "Concluyen que la conductividad baja al disminuir el tamaño (plata 80 nm > 20 nm); admiten que no es concluyente porque las de 20 nm estaban aglomeradas.",
+   "detalle_b": "La conductividad del nanofluido de Ag disminuye al reducir el tamaño de partícula, aunque reconocen que no es concluyente"
+  },
+  "1556-276x-6-361": {
+   "estado": "dudoso",
+   "valor": "aumenta_mas",
+   "frase": "for the case of Al2O3 nanoparticles of three different sizes (11 nm, 47 nm, 150 nm diameters)",
+   "pagina": 4,
+   "detalle_a": "Su ecuación (7) da un aumento proporcional a dp^-0.5 (más chica la partícula, más aumento); el texto no lo afirma en palabras y ajustan con Al2O3 de 11, 47 y 150 nm",
+   "detalle_b": "Según su modelo (ec. 7), el aumento de conductividad va como dp^-0,5: partículas más chicas aumentan más",
+   "nota": "modelo teórico"
+  },
+  "1556-276x-6-443": {
+   "estado": "obligatorio",
+   "valor": "aumenta_menos",
+   "frase": "the thermal conductivity enhancement of nanofluids synthesized with large size (140 nm) BN nanoparticles is higher than that synthesized with small size (70 nm) BN nanoparticles.",
+   "pagina": 5,
+   "detalle_a": "Con 70 nm (más chicas) la mejora es menor que con 140 nm, lo contrario de la regla general; a 5,5 % vol.: 24,5 % (70 nm) vs. 30,3 % (140 nm).",
+   "detalle_b": "BN de 70 nm mejora menos que BN de 140 nm (lo atribuyen a área específica y relación de aspecto)"
+  },
+  "1556-276x-6-610": {
+   "estado": "dudoso",
+   "valor": "aumenta_menos",
+   "frase": "while SWNTs present a higher resistance to heat flow at the interface due to its higher SSA",
+   "pagina": 6,
+   "detalle_a": "Los SWNT (diámetro 1,2–1,5 nm) mejoran menos que los MWNT (40 nm): 0,6 % p: 0,180 vs. 0,202 W/mK; lo atribuyen a su mayor área superficial específica y resistencia de interfase.",
+   "detalle_b": "SWNT (menor diámetro, mayor superficie específica) mejoran menos que MWNT; la comparación mezcla diámetro y estructura en capas",
+   "nota": "cambia el tipo de nanotubo y el diámetro a la vez"
+  },
+  "1556-276x-9-15": {
+   "estado": "obligatorio",
+   "valor": "aumenta_mas",
+   "frase": "From the results, it can be seen that the higher thermal conductivity belongs to the GNPs with higher specific surface area as well as for higher particle concentrations.",
+   "pagina": 8,
+   "detalle_a": "Varió el área superficial específica (300, 500 y 750 m2/g); a mayor área (partículas más chicas) mayor conductividad; no midió el tamaño directamente",
+   "detalle_b": "GNP de mayor superficie específica (750 m2/g, de menor tamaño) da mayor conductividad"
+  },
+  "mi14050964": {
+   "estado": "obligatorio",
+   "valor": "aumenta_mas",
+   "frase": "As seen from Figure 4, the thermal conductivity ratio of the nanoﬂuid gradually increases with the decrease in particle size, and the enhancement effect is more obvious at a higher volume fraction.",
+   "pagina": 4,
+   "detalle_a": "Al2O3 en agua: a menor diámetro (5, 50, 100 nm) sube kn/kb, más marcado a mayor fracción volumétrica; el efecto es leve bajo 50 nm",
+   "detalle_b": "Al2O3-agua: la razón de conductividad crece al disminuir el tamaño (100, 50, 5 nm), sobre todo a mayor fracción volumétrica"
+  },
+  "nano10091834": {
+   "estado": "dudoso",
+   "nota": "los dos lectores no coincidieron y el artículo es ambiguo"
+  },
+  "nano11030608": {
+   "estado": "obligatorio",
+   "valor": "aumenta_mas",
+   "frase": "The k enhancement of CNP nanoﬂuids is greater than that of the CNS nanoﬂuids. This occurs due to the smaller sizes and higher crystallinity of the CNP nanoparticle.",
+   "pagina": 13,
+   "detalle_a": "CNP (60 nm) aumenta más la k que CNS (198 nm), pero lo atribuyen al tamaño junto con mayor cristalinidad, sin aislar el efecto del tamaño",
+   "detalle_b": "CNP (60 nm) mejora más que CNS (198 nm); lo atribuyen a tamaño y cristalinidad (son materiales distintos)"
+  },
+  "s11671-010-9638-6": {
+   "estado": "obligatorio",
+   "valor": "mixto",
+   "frase": "there is still no consensus on the effects of some parameters such as particle size, shape, distribution and additives in the nanoﬂuids",
+   "pagina": 5,
+   "detalle_a": "Revisión: concluye que no hay consenso sobre el efecto del tamaño de partícula en la conductividad; dice que un tamaño no uniforme es desfavorable",
+   "detalle_b": "Concluye que no hay consenso sobre el efecto del tamaño de partícula"
+  }
+ },
+ "p7": {
+  "1556-276x-6-258": {
+   "estado": "obligatorio",
+   "valor": true,
+   "frase": "The data analysis shows that the standard errors of the sample mean for the 3.0 and 5.5 vol.% ZnO nanofluids samples are ±1.24 and ±3.95%, respectively.",
+   "pagina": 5,
+   "detalle_a": "",
+   "detalle_b": ""
+  }
+ },
+ "p8": {}
+}
