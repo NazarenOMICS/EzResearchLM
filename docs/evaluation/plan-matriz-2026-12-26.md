@@ -1,8 +1,8 @@
 # Plan: de buscador de pasajes a matriz de evidencia (2026-12-26)
 
-Propuesta para la etapa 2 del encargo del 26 de diciembre. Sigue al
-[diagnóstico](diagnostico-2026-12-26.md) y **no está aprobada**: no se cambió código. Si se aprueba, `docs/roadmap.md`
-la enlaza como plan vigente.
+Plan de la etapa 2 del encargo del 26 de diciembre. Sigue al [diagnóstico](diagnostico-2026-12-26.md). **Aprobado el 26
+de diciembre** en su orden, sus márgenes y el gasto de la primera vuelta, con una objeción que se incorporó en la
+sección 4: un experimento sin el código no sería justo con EZ.
 
 ## 0. El plan en una página
 
@@ -56,6 +56,52 @@ límites declaran. Uno leyó un artículo y los otros dos, por separado, los mis
 
 Alcance: seis artículos, una sola lectura mía como control, sin ciego. Sirve para presupuestar, no para concluir.
 
+## 1 bis. Lo que no estábamos viendo
+
+**Una cita exacta puede sostener una afirmación falsa.** Hasta acá se comparaba quién encuentra más frases y quién las
+ubica mejor. Pero los artículos también se equivocan, y una cita literal copia el error con página y todo. Pasó en las
+dos corridas de la prueba anterior:
+
+1. PMC3172039 dice en el resumen que el 19,2 % de los mutantes en el codón 306 eran sensibles. Su propio texto muestra que
+   19,2 % es $10/52$, los sensibles que tienen la mutación. Los mutantes que son sensibles son $10/57 = 17{,}5\ \%$. El
+   agente común copió el 19,2 %.
+2. PMC4568347 informa una especificidad de 78,8 %. Con sus conteos es $136/153 = 88{,}9\ \%$; 78,8 % es $63/80$, el valor
+   predictivo positivo. EZ copió el 78,8 %.
+3. PMC5895860 cuenta la mutación E378A como un caso de discordancia. PMC4100706, PMC6894303 y PMC12017247, de la misma
+   carpeta, dicen que esa mutación no marca resistencia. Ninguna de las dos corridas lo avisó.
+
+**No es falta de capacidad.** Dos agentes nuevos, con solo los dos primeros artículos y una pregunta sobre esas cifras,
+encontraron los dos errores sin que nadie se lo pidiera, las dos veces. Con 106 artículos y seis preguntas, no los
+encontró nadie. La lectura que sigue es una inferencia: lo que falta no es inteligencia ni búsqueda, es atención por
+artículo. Un agente que contesta sobre una carpeta grande nunca le dedica a cada trabajo la lectura que le dedicaría si
+fuera el único. Hay una salvedad: en el control, la pregunta apuntaba justo a esas cifras.
+
+**La apuesta.** Que EZ haga esa lectura de antemano, una vez por artículo, y guarde un expediente: qué afirma, con qué
+conteos, qué cuentas no cierran y qué dicen de eso los demás artículos de la carpeta. Cada pregunta empieza con todo ya
+leído y revisado. La respuesta no solo cita, también avisa: «esta cifra no la copies, el propio artículo la contradice».
+
+**Qué parte puede hacer el código.** Un programa de prueba recalculó los porcentajes que traen su fracción al lado: 965
+en 56 artículos. No cerraban 29, de los que dos son errores del programa. Quedan 27 en 13 artículos, sin revisar uno por
+uno contra el PDF; varios parecen erratas menores. Los casos 1 y 2 no los detecta: exigen entender qué se divide por qué.
+
+**Lo que probé y no dio.** Buscar citas mal hechas entre los artículos de la carpeta. Hay 111 citas internas, y en las
+que traen una cifra y pude cotejar no encontré ninguna falsa.
+
+**Lo que puede hundirla.** Tres cosas. La primera, que el agente común con método haga lo mismo si se le pide: por eso
+su instrucción va a incluir «revisá las cuentas de cada artículo». La segunda, el costo: los dos controles gastaron
+124.175 y 127.951 tokens para dos artículos, unos 63.000 por artículo. La tercera, los avisos falsos: si alarma de más,
+nadie la lee. Ya hay herramientas que revisan cálculos y otras que revisan citas; en una búsqueda breve no vi una que lo
+haga sobre la bibliografía propia mientras responde, lo que no prueba que no exista.
+
+**Cómo se prueba.** Primero con 10 artículos de desarrollo, unos 0,6 millones de tokens, dentro de lo aprobado. Se mide
+cuántos avisos son ciertos, revisados contra el PDF. Sigue si al menos el 80 % lo son y si aparece alguno que cambie lo
+que una tesis escribiría. Si no, se vuelve a la matriz simple.
+
+**Estado: sin concluir.** La prueba con diez artículos sorteados se empezó y se detuvo el mismo día, porque un filtro de
+seguridad del modelo interrumpió el trabajo dos veces: una en un agente de control y otra en la sesión principal. No se
+sabe qué lo activó. No hay resultado de esa prueba, ni a favor ni en contra. Hasta tenerlo, esta apuesta se apoya solo
+en los casos de arriba, que no salieron de una muestra al azar.
+
 ## 2. Hacia dónde va EZ
 
 **La promesa.** «Leí estos 45 artículos para tu pregunta. Esto dice cada uno, con su frase. Estos seis no lo informan.
@@ -96,7 +142,9 @@ fuentes por cuaderno. Hay que confirmarlo en tu cuenta, y averiguar el tope de C
 
 **Las preguntas.** Seis en desarrollo, diez en la prueba A y ocho tuyas en la B. De cada diez, cuatro recorren todos los
 artículos sin una palabra que los delate, dos los recorren con esa palabra, dos piden quién contradice a quién, una es
-puntual y una no tiene respuesta. En la B las elegís vos.
+puntual y una no tiene respuesta. En la B las elegís vos. Además, en cada corpus se anotan de antemano las cifras que el
+propio artículo contradice y las afirmaciones que otro artículo corrige, y se mide cuántas avisa cada rival y cuántos
+avisos son falsos. Los tres casos de la sección 1 bis quedan para desarrollo.
 
 **La clave.** Es una celda por artículo y dato, con valor, frase y página, o «no lo informa». Se arma así:
 
@@ -110,7 +158,7 @@ puntual y una no tiene respuesta. En la B las elegís vos.
 
 1. **Agente común**, con terminal y los PDFs. Es el mismo de las pruebas anteriores.
 2. **Agente común con método.** Recibe además tres párrafos: leé cada artículo entero con subagentes, armá una tabla con
-   frase y página, comprobá las frases, redactá sobre la tabla. Es el rival que decide si EZ hace falta.
+   frase y página, comprobá las frases, revisá las cuentas de cada artículo, redactá sobre la tabla. Es el rival que decide si EZ hace falta.
 3. **EZ de hoy**, como punto de partida.
 4. **ChatGPT** con los PDFs adjuntos y **NotebookLM**, en chat y con sus tablas de datos. Los corrés vos.
 5. **Elicit**, si querés. Según el buscador, ya hace tablas por artículo con la frase de cada celda. Es el rival más
@@ -132,8 +180,19 @@ clave quedan solo en tu máquina, salvo que digas lo contrario.
 
 ## 4. Fase 2: el experimento que decide
 
-Se hace sobre el corpus de desarrollo, con un prototipo fuera de EZ: los encargos, un script que arma lotes y otro que
-comprueba filas con las funciones que EZ ya tiene.
+Se hace sobre el corpus de desarrollo, con un prototipo en la rama y fuera del paquete `ez`.
+
+**Para que sea justo con EZ.** Probar solo los encargos mediría el método y no lo que agrega el código. El prototipo
+tiene que traer funcionando las cinco piezas que un agente con instrucciones no tiene:
+
+1. Comprobar todas las filas juntas y devolver las que fallan.
+2. Contar por código, y no de memoria.
+3. Garantizar que se leyó cada artículo, con constancia.
+4. Guardar las filas y reutilizarlas en la pregunta siguiente.
+5. Revisar los artículos entre sí y por dentro (sección 1 bis).
+
+Es código descartable, sin página ni instalación. Un empate con este prototipo no se le puede atribuir a que faltaba
+código. Si aun así alguien lo sostiene, tiene que decir qué pieza faltaba y qué medida movería.
 
 1. **Abaratar el lector.** Probar un subagente que solo pueda leer y escribir archivos, y lotes de 1, 6 y 12 artículos.
    Meta: bajar de 37.000 a menos de 20.000 tokens por artículo sin perder exactitud.
@@ -259,6 +318,7 @@ El resultado se publica como salga, con lo que haya costado en tokens y en minut
 | Un «no lo informa» falso, dicho con seguridad | Más de 5 % en desarrollo | Segunda lectura obligatoria en ese estado |
 | La clave favorece a la matriz | Muchos hallazgos ajenos agregados después de las corridas | Se informa cuántos y se recalcula con y sin ellos |
 | Elicit o NotebookLM ya lo hacen igual de bien | La comparación de la fase 6, o antes si querés adelantarla | Se dice, y se revisa si EZ tiene sentido |
+| Un filtro de seguridad del modelo corta la revisión de artículos | Pasó dos veces el 26 de diciembre | Se registra como hueco visible, no se reformula para esquivarlo, y se decide con vos si la apuesta sigue |
 | El agente no puede lanzar subagentes | Pasó en la prueba anterior | EZ entrega los lotes para leerlos de a uno, más lento |
 
 El quinto es el más serio para el proyecto. Recomiendo adelantarlo: cargar los 45 de desarrollo en NotebookLM y pedirle
@@ -282,4 +342,4 @@ la tabla lleva poco, y si sale bien cambia todo lo que sigue.
 5. **Los rivales manuales.** Si corrés ChatGPT y NotebookLM, y si sumamos Elicit.
 6. **La disciplina de la prueba A.** Conviene una que conozcas, para poder revisar la clave.
 
-Para empezar alcanza con las tres primeras.
+Las tres primeras quedaron aceptadas el 26 de diciembre. Faltan la cuarta, la quinta y la sexta.
