@@ -6,6 +6,20 @@ un entorno aparte, con datos propios y sin tocar ninguna instalación ni ninguna
 clave, respuestas y bitácoras) quedó fuera del repositorio, porque este documento era lo único que se podía escribir;
 hay que fijarlo en la etapa 2 si se quiere repuntuar.
 
+**Correcciones hechas al armar el plan, el mismo día.** El texto de abajo ya las incorpora.
+
+1. Decía que el corpus nuevo era de otra disciplina. No lo es: comparte el tema, etambutol, con el banco sobre el que
+   se ajustaron las reglas en diciembre. Son otros artículos y otro foco (resistencia clínica de *M. tuberculosis*),
+   pero no una prueba en un tema independiente.
+2. Decía que EZ no guarda nada por artículo. Existe `ez curate`, que le hace a NotebookLM seis preguntas fijas por
+   fuente (`knowledge.py:119-126`). Deja prosa citada, no campos comparables, y el camino de PDFs propios no la usa.
+3. No miraba si alguien ya vende la tabla por artículo. Según el buscador, Elicit la hace con la frase de cada celda y
+   NotebookLM tiene tablas de datos desde diciembre de 2025. No pude abrir sus páginas desde esta red.
+4. Decía que el sesgo de quien construyó EZ no aplicaba. Sí aplica: EZ lo construyó Claude y esta prueba también.
+5. Estimaba el costo de leer por el largo del texto. Medido, cuesta entre tres y cuatro veces más.
+
+El plan que sigue a este diagnóstico está en [plan-matriz-2026-12-26.md](plan-matriz-2026-12-26.md).
+
 ## 0. El veredicto, antes del detalle
 
 1. En su diseño actual, EZ no puede contestar mejor que el mismo modelo con una terminal y los mismos PDFs. No es un
@@ -14,7 +28,7 @@ hay que fijarlo en la etapa 2 si se quiere repuntuar.
    recorre la carpeta entera. Las garantías de EZ (frase en su página, número dentro de la frase, «no está» con dos
    búsquedas) cuidan errores que ese agente ya no comete. En la prueba nueva, el agente común armó su propio
    verificador de citas sin que nadie se lo pidiera, y sus 184 citas están en su página.
-2. La medición nueva, sobre un corpus y una disciplina distintos de los usados para ajustar EZ, repite el
+2. La medición nueva, sobre artículos distintos de los usados para ajustar EZ aunque del mismo tema, repite el
    resultado del 25 de diciembre y lo empeora. EZ tardó casi el doble (698 s contra 367 s), gastó un 9 % menos de
    tokens y fue menos completo en las preguntas que piden recorrer todos los estudios: 34 de 52 artículos con el
    dato contra 45 de 52. Para no quedarse corto, el operador de EZ tuvo que rodear `ez find` con más de 200 llamadas
@@ -56,7 +70,7 @@ hay que fijarlo en la etapa 2 si se quiere repuntuar.
 
 ## 2. Lo ya medido, verificado y cuestionado
 
-**1. Con 306 PDFs, EZ no contestó mejor que un agente común.** Lo confirma la prueba nueva, en otra disciplina. El
+**1. Con 306 PDFs, EZ no contestó mejor que un agente común.** Lo confirma la prueba nueva, con otros artículos. El
 método anterior tiene cuatro límites que el propio documento reconoce en parte. Las preguntas y la clave las
 escribió el mismo modelo que construyó EZ. El tema fue uno solo. La única medida de completitud fue «calla un
 resultado contrario», no la proporción de hallazgos de la clave que aparecen en la respuesta. Y el material
@@ -249,7 +263,8 @@ carpeta pasan por un filtro de alta exhaustividad y todos los que lo pasan se le
 ### Causa 2. La unidad de conocimiento es la respuesta a una pregunta, no el artículo
 
 **Cadena.** EZ guarda respuestas por pregunta (`answers.py:47`) y, en el camino de NotebookLM, oraciones citadas por
-pregunta (`audit.py:293`). No guarda, por artículo, qué organismo y población estudió, con qué diseño, qué midió, con
+pregunta (`audit.py:293`). La extracción por fuente que existe, `ez curate`, depende de NotebookLM y deja prosa. El
+camino de PDFs propios no guarda, por artículo, qué organismo y población estudió, con qué diseño, qué midió, con
 qué método y dosis, qué encontró y qué declaró como límite, cada cosa con su frase. Sin esa fila, cada pregunta de
 recorrido obliga a releer la carpeta. Las preguntas que más valen en una tesis («quién usó qué», «quién contradice a
 quién», «qué no midió nadie») no tienen dónde apoyarse. Y «qué no se midió» queda prohibido por regla
@@ -260,10 +275,10 @@ legítima sobre lo leído.
 similitud, así que en una pregunta sobre 100 artículos también muestrean. Un agente con terminal recorre si la
 pregunta tiene una palabra ancla («306», «critical concentration»), pero no si el criterio es conceptual: qué estudios
 no confirmaron el fenotipo, cuáles atribuyen la discordancia a otro gen, cuáles no informan la concentración. Una
-tabla por artículo, armada leyendo todo y comprobada frase por frase, es algo que ninguno de los tres hace por
-defecto.
+tabla por artículo, armada leyendo todo y comprobada frase por frase, no es lo que un chat hace por defecto. Sí es lo
+que anuncian Elicit y las tablas de datos de NotebookLM, así que tienen que estar entre los rivales.
 
-**Evidencia y confianza.** La ausencia de la fila por artículo está leída en el código. Que gane es una inferencia,
+**Evidencia y confianza.** La ausencia de la fila por artículo en el camino de PDFs propios está leída en el código. Que gane es una inferencia,
 no una medición. Las seis preguntas de la sección 4 tenían ancla léxica y por eso no prueban esta causa: la
 favorecían al agente común.
 
@@ -285,7 +300,7 @@ más desordenado; las dos bitácoras lo dicen.
 El agente principal escribe la síntesis sobre las filas, y cada oración remite a una fila.
 
 **Riesgos.** El costo: el corpus nuevo tiene unos $1{,}05 \times 10^{6}$ tokens de cuerpo, unos $9{,}9 \times 10^{3}$ (caracteres sobre 4) por
-artículo. Leerlo entero por pregunta con un modelo barato es caro, pero se paga una vez por artículo y campo si las
+artículo. Medido con lectores reales, son unos $37 \times 10^{3}$ por artículo. Leerlo entero por pregunta es caro, pero se paga una vez por artículo y campo si las
 filas se guardan. Otros riesgos son el error de extracción en tablas, la exhaustividad del filtro como techo real y
 que la sobrecarga de la tabla no se justifique en preguntas focalizadas, que hoy ya salen bien.
 
@@ -413,7 +428,7 @@ hacer con el EZ de hoy.
 
 **Validez de las evaluaciones.** Ya dicho en la causa 4. Agrego que las cifras de calidad de diciembre (0,812,
 66,9 %) son de un único corpus, el de etambutol en *C. glutamicum*. Sobre ese corpus se ajustaron las reglas, y la
-única prueba fuera de él (sección 4.3) no las sostiene.
+única prueba con otros artículos (sección 4.3) no las sostiene.
 
 ## 7. Las hipótesis A, B y C
 
@@ -422,7 +437,7 @@ hacer con el EZ de hoy.
 **El mejor argumento en contra.** Un agente con terminal también recorre cuando se lo piden: lo hizo con 54 y 69
 artículos en la prueba nueva. Si la ventaja de EZ es un procedimiento, ese procedimiento cabe en una instrucción de
 tres párrafos, y lo que queda de EZ es empaquetado. Además, leer cada artículo entero por pregunta cuesta del orden de
-$10^{6}$ tokens en una carpeta de 100 artículos. Los valores en tablas son lo que peor se extrae del PDF. Y muchas
+$4 \times 10^{6}$ tokens en una carpeta de 100 artículos. Los valores en tablas son lo que peor se extrae del PDF. Y muchas
 preguntas de una tesis son focalizadas, donde ya hay empate.
 
 **Mi posición.** A es la mejor apuesta que hay, con tres condiciones. Primera, la ventaja está en preguntas de
@@ -487,7 +502,7 @@ no trae: carga con identidad, verificador de citas de un texto, página para la 
 1. **Fijar la evaluación (tu etapa 2, punto 1).** Hacen falta 12 a 18 preguntas de cinco tipos: recorrido con ancla,
    recorrido sin ancla, contradicción, puntual y vecina sin respuesta. Al menos la mitad deberían ser tuyas, de tu
    tesis. La clave lista hallazgos por artículo y se escribe antes de correr nada, sobre dos corpus que no se usaron
-   para ajustar: este de 106 y tu bibliografía real. Los rivales son el agente común, ChatGPT con los PDFs y NotebookLM
+   para ajustar: uno de otra disciplina y tu bibliografía real. El de 106 queda para desarrollo. Los rivales son el agente común, ChatGPT con los PDFs y NotebookLM
    manual, estos dos corridos por vos. Las medidas, con $F$ los hallazgos de la clave y $R$ los que trae la respuesta:
 
    $$\text{exhaustividad} = \frac{\lvert R \cap F \rvert}{\lvert F \rvert}, \qquad
@@ -516,8 +531,8 @@ no trae: carga con identidad, verificador de citas de un texto, página para la 
 1. **Una sola corrida por lado y un solo modelo.** Las diferencias de completitud (11 artículos en la pregunta 1, 15
    en la 6) son grandes para atribuirlas al azar, pero no tengo su variabilidad. Puede ser que el operador de EZ haya
    tardado más por aprender la herramienta y no por EZ. Su bitácora muestra que gastó llamadas en `--help`.
-2. **Escribí yo las preguntas y la clave.** El sesgo de quien construyó EZ no aplica, porque no lo construí yo, pero
-   sí el de quien sabe qué está buscando. La clave léxica favorece al que busca con grep. Por eso digo que las seis
+2. **Escribí yo las preguntas y la clave.** EZ lo construyó Claude, así que el sesgo de quien construye puede estar, y
+   además el de quien sabe qué está buscando. La clave léxica favorece al que busca con grep. Por eso digo que las seis
    preguntas no prueban la hipótesis A: solo prueban que el EZ de hoy no recorre.
 3. **El operador no pudo lanzar subagentes,** así que `ez check` no tuvo un lector independiente. Eso no cambia la
    completitud.
