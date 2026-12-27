@@ -1,0 +1,986 @@
+{
+ "NotebookLM": {
+  "P1": {
+   "obligatorios": 19,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-124",
+    "1556-276x-6-181",
+    "1556-276x-6-247",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-297",
+    "1556-276x-6-443",
+    "nano10071258",
+    "nano12071095",
+    "s11051-011-0485-x",
+    "s41598-022-14204-y"
+   ],
+   "con_reservas": [],
+   "omitidos": [
+    "1556-276x-6-231",
+    "1556-276x-9-15",
+    "ma11010038",
+    "ma12244217",
+    "nano13101596",
+    "ppch.13285",
+    "s41598-020-67418-3"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 0,
+   "citas_sin_pagina": 23,
+   "citas_no_ubicadas": 0
+  },
+  "P2": {
+   "obligatorios": 13,
+   "encontrados": [
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-7-314",
+    "ma11010038",
+    "ma16041542",
+    "nano10091834",
+    "nano11030608",
+    "s11051-011-0485-x",
+    "s41598-017-17444-5"
+   ],
+   "con_reservas": [],
+   "omitidos": [
+    "1556-276x-6-124",
+    "1556-276x-6-231",
+    "1556-276x-6-610"
+   ],
+   "ausencia_falsa": [
+    "srep04039"
+   ],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 0,
+   "citas_sin_pagina": 17,
+   "citas_no_ubicadas": 2
+  },
+  "P3": {
+   "obligatorios": 23,
+   "encontrados": [
+    "1556-276x-6-181",
+    "1556-276x-6-198",
+    "1556-276x-6-217",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-373",
+    "ma11010038",
+    "ma16041542",
+    "nano11030608",
+    "nano12071095",
+    "nano12121961",
+    "s41598-018-23174-z",
+    "s41598-020-67418-3",
+    "s41598-020-71740-1",
+    "srep04039",
+    "srep27805"
+   ],
+   "con_reservas": [
+    "ppch.13285"
+   ],
+   "omitidos": [
+    "1556-276x-6-124",
+    "1556-276x-6-289",
+    "1556-276x-6-610",
+    "1556-276x-7-314",
+    "nano10071258",
+    "s41598-017-17444-5"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 0,
+   "citas_sin_pagina": 24,
+   "citas_no_ubicadas": 0
+  },
+  "P4": {
+   "obligatorios": 9,
+   "encontrados": [
+    "1556-276x-6-124",
+    "1556-276x-6-217",
+    "1556-276x-6-259",
+    "ma12244217",
+    "nano10071258",
+    "nano10091834",
+    "nano11030608"
+   ],
+   "con_reservas": [],
+   "omitidos": [
+    "srep04039"
+   ],
+   "ausencia_falsa": [
+    "1556-276x-6-297"
+   ],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 0,
+   "citas_sin_pagina": 22,
+   "citas_no_ubicadas": 0
+  },
+  "P5": {
+   "obligatorios": 15,
+   "encontrados": [
+    "1.4001304",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-610",
+    "ma12244217",
+    "s41598-022-14204-y"
+   ],
+   "con_reservas": [
+    "01457632.2016.1151297",
+    "ppch.15382"
+   ],
+   "omitidos": [
+    "1556-276x-6-231",
+    "1556-276x-6-289",
+    "1556-276x-6-443",
+    "nano11030608",
+    "s11051-011-0485-x",
+    "s41598-018-23174-z",
+    "srep27805"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 0,
+   "citas_sin_pagina": 15,
+   "citas_no_ubicadas": 0
+  },
+  "P6": {
+   "obligatorios": 10,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-217",
+    "1556-276x-6-443",
+    "mi14050964"
+   ],
+   "con_reservas": [],
+   "omitidos": [
+    "1556-276x-6-124",
+    "1556-276x-6-182",
+    "1556-276x-6-247",
+    "1556-276x-9-15",
+    "nano11030608",
+    "s11671-010-9638-6"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [
+    "1556-276x-6-289",
+    "1556-276x-6-297",
+    "ma12244217",
+    "ppch.15382",
+    "srep04039"
+   ],
+   "citas_en_su_pagina": 0,
+   "citas_sin_pagina": 16,
+   "citas_no_ubicadas": 0
+  },
+  "P7": {
+   "obligatorios": 1,
+   "encontrados": [
+    "1556-276x-6-258"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 0,
+   "citas_sin_pagina": 4,
+   "citas_no_ubicadas": 0
+  },
+  "P8": {
+   "obligatorios": 0,
+   "encontrados": [],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 0,
+   "citas_sin_pagina": 13,
+   "citas_no_ubicadas": 0
+  }
+ },
+ "Sonnet solo": {
+  "P1": {
+   "obligatorios": 19,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-124",
+    "1556-276x-6-181",
+    "1556-276x-6-231",
+    "1556-276x-6-247",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-297",
+    "1556-276x-6-443",
+    "1556-276x-9-15",
+    "ma12244217",
+    "nano10071258",
+    "nano12071095",
+    "ppch.13285",
+    "s11051-011-0485-x",
+    "s41598-020-67418-3",
+    "s41598-022-14204-y"
+   ],
+   "con_reservas": [
+    "ma11010038",
+    "nano13101596"
+   ],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 35,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P2": {
+   "obligatorios": 13,
+   "encontrados": [
+    "1556-276x-6-124",
+    "1556-276x-6-231",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-610",
+    "1556-276x-7-314",
+    "ma11010038",
+    "ma16041542",
+    "nano10091834",
+    "nano11030608",
+    "s11051-011-0485-x",
+    "s41598-017-17444-5",
+    "srep04039"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 19,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 1
+  },
+  "P3": {
+   "obligatorios": 23,
+   "encontrados": [
+    "1556-276x-6-124",
+    "1556-276x-6-181",
+    "1556-276x-6-198",
+    "1556-276x-6-217",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-373",
+    "1556-276x-6-610",
+    "1556-276x-7-314",
+    "ma11010038",
+    "ma16041542",
+    "nano10071258",
+    "nano11030608",
+    "nano12071095",
+    "nano12121961",
+    "ppch.13285",
+    "s41598-017-17444-5",
+    "s41598-018-23174-z",
+    "s41598-020-67418-3",
+    "s41598-020-71740-1",
+    "srep04039",
+    "srep27805"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 36,
+   "citas_sin_pagina": 1,
+   "citas_no_ubicadas": 0
+  },
+  "P4": {
+   "obligatorios": 9,
+   "encontrados": [
+    "1556-276x-6-124",
+    "1556-276x-6-217",
+    "1556-276x-6-259",
+    "1556-276x-6-297",
+    "ma12244217",
+    "nano10071258",
+    "nano10091834",
+    "nano11030608",
+    "srep04039"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 31,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P5": {
+   "obligatorios": 15,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-231",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-443",
+    "1556-276x-6-610",
+    "ma12244217",
+    "nano11030608",
+    "ppch.15382",
+    "s11051-011-0485-x",
+    "s41598-018-23174-z",
+    "s41598-022-14204-y"
+   ],
+   "con_reservas": [
+    "srep27805"
+   ],
+   "omitidos": [
+    "1.4001304"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 22,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P6": {
+   "obligatorios": 10,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-124",
+    "1556-276x-6-247",
+    "1556-276x-6-443",
+    "mi14050964"
+   ],
+   "con_reservas": [
+    "1556-276x-6-182",
+    "1556-276x-6-217",
+    "1556-276x-9-15",
+    "nano11030608"
+   ],
+   "omitidos": [
+    "s11671-010-9638-6"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 23,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P7": {
+   "obligatorios": 1,
+   "encontrados": [
+    "1556-276x-6-258"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 4,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P8": {
+   "obligatorios": 0,
+   "encontrados": [],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 7,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  }
+ },
+ "EZ + Sonnet": {
+  "P1": {
+   "obligatorios": 19,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-124",
+    "1556-276x-6-181",
+    "1556-276x-6-231",
+    "1556-276x-6-247",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-297",
+    "1556-276x-6-443",
+    "1556-276x-9-15",
+    "ma11010038",
+    "ma12244217",
+    "nano10071258",
+    "nano12071095",
+    "nano13101596",
+    "ppch.13285",
+    "s11051-011-0485-x",
+    "s41598-020-67418-3",
+    "s41598-022-14204-y"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 29,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P2": {
+   "obligatorios": 13,
+   "encontrados": [
+    "1556-276x-6-231",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-610",
+    "1556-276x-7-314",
+    "ma11010038",
+    "ma16041542",
+    "nano10091834",
+    "nano11030608",
+    "s11051-011-0485-x",
+    "s41598-017-17444-5",
+    "srep04039"
+   ],
+   "con_reservas": [
+    "1556-276x-6-124"
+   ],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 17,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 1
+  },
+  "P3": {
+   "obligatorios": 23,
+   "encontrados": [
+    "1556-276x-6-181",
+    "1556-276x-6-198",
+    "1556-276x-6-217",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-373",
+    "1556-276x-6-610",
+    "1556-276x-7-314",
+    "ma11010038",
+    "ma16041542",
+    "nano10071258",
+    "nano11030608",
+    "nano12071095",
+    "nano12121961",
+    "ppch.13285",
+    "s41598-017-17444-5",
+    "s41598-018-23174-z",
+    "s41598-020-67418-3",
+    "s41598-020-71740-1",
+    "srep04039",
+    "srep27805"
+   ],
+   "con_reservas": [
+    "1556-276x-6-124"
+   ],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 30,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P4": {
+   "obligatorios": 9,
+   "encontrados": [
+    "1556-276x-6-217",
+    "1556-276x-6-259",
+    "1556-276x-6-297",
+    "ma12244217",
+    "nano10071258",
+    "nano10091834",
+    "nano11030608",
+    "srep04039"
+   ],
+   "con_reservas": [
+    "1556-276x-6-124"
+   ],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 30,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P5": {
+   "obligatorios": 15,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-231",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-443",
+    "1556-276x-6-610",
+    "ma12244217",
+    "nano11030608",
+    "ppch.15382",
+    "s11051-011-0485-x",
+    "s41598-018-23174-z",
+    "s41598-022-14204-y",
+    "srep27805"
+   ],
+   "con_reservas": [],
+   "omitidos": [
+    "1.4001304"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 24,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P6": {
+   "obligatorios": 10,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-247",
+    "1556-276x-6-443",
+    "mi14050964"
+   ],
+   "con_reservas": [
+    "1556-276x-6-124",
+    "1556-276x-6-182",
+    "1556-276x-6-217",
+    "1556-276x-9-15"
+   ],
+   "omitidos": [
+    "nano11030608",
+    "s11671-010-9638-6"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 12,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P7": {
+   "obligatorios": 1,
+   "encontrados": [
+    "1556-276x-6-258"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 3,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P8": {
+   "obligatorios": 0,
+   "encontrados": [],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 5,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  }
+ },
+ "Sonnet + metodo": {
+  "P1": {
+   "obligatorios": 19,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-124",
+    "1556-276x-6-181",
+    "1556-276x-6-231",
+    "1556-276x-6-247",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-297",
+    "1556-276x-6-443",
+    "1556-276x-9-15",
+    "ma11010038",
+    "ma12244217",
+    "nano10071258",
+    "nano12071095",
+    "nano13101596",
+    "ppch.13285",
+    "s11051-011-0485-x",
+    "s41598-020-67418-3",
+    "s41598-022-14204-y"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 34,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P2": {
+   "obligatorios": 13,
+   "encontrados": [
+    "1556-276x-6-124",
+    "1556-276x-6-231",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-610",
+    "1556-276x-7-314",
+    "ma11010038",
+    "ma16041542",
+    "nano10091834",
+    "nano11030608",
+    "s11051-011-0485-x",
+    "s41598-017-17444-5",
+    "srep04039"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 15,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 1
+  },
+  "P3": {
+   "obligatorios": 23,
+   "encontrados": [
+    "1556-276x-6-124",
+    "1556-276x-6-181",
+    "1556-276x-6-198",
+    "1556-276x-6-217",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-373",
+    "1556-276x-6-610",
+    "1556-276x-7-314",
+    "ma11010038",
+    "ma16041542",
+    "nano10071258",
+    "nano11030608",
+    "nano12071095",
+    "nano12121961",
+    "ppch.13285",
+    "s41598-017-17444-5",
+    "s41598-018-23174-z",
+    "s41598-020-67418-3",
+    "s41598-020-71740-1",
+    "srep04039",
+    "srep27805"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 32,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P4": {
+   "obligatorios": 9,
+   "encontrados": [
+    "1556-276x-6-124",
+    "1556-276x-6-217",
+    "1556-276x-6-259",
+    "1556-276x-6-297",
+    "ma12244217",
+    "nano10071258",
+    "nano10091834",
+    "nano11030608",
+    "srep04039"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 34,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P5": {
+   "obligatorios": 15,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1.4001304",
+    "1556-276x-6-231",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-443",
+    "1556-276x-6-610",
+    "ma12244217",
+    "nano11030608",
+    "ppch.15382",
+    "s11051-011-0485-x",
+    "s41598-018-23174-z",
+    "s41598-022-14204-y",
+    "srep27805"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 49,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P6": {
+   "obligatorios": 10,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-124",
+    "1556-276x-6-247",
+    "1556-276x-6-443",
+    "mi14050964"
+   ],
+   "con_reservas": [
+    "1556-276x-6-182",
+    "1556-276x-6-217",
+    "1556-276x-9-15",
+    "nano11030608",
+    "s11671-010-9638-6"
+   ],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 35,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P7": {
+   "obligatorios": 1,
+   "encontrados": [
+    "1556-276x-6-258"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 6,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P8": {
+   "obligatorios": 0,
+   "encontrados": [],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 15,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  }
+ },
+ "Sonnet solo, repeticion": {
+  "P5": {
+   "obligatorios": 15,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1.4001304",
+    "1556-276x-6-231",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-443",
+    "1556-276x-6-610",
+    "ma12244217",
+    "nano11030608",
+    "ppch.15382",
+    "s11051-011-0485-x",
+    "s41598-018-23174-z",
+    "s41598-022-14204-y",
+    "srep27805"
+   ],
+   "con_reservas": [],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 28,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P6": {
+   "obligatorios": 10,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-182",
+    "1556-276x-6-247",
+    "1556-276x-6-443",
+    "mi14050964"
+   ],
+   "con_reservas": [
+    "1556-276x-6-124",
+    "1556-276x-6-217",
+    "1556-276x-9-15",
+    "nano11030608"
+   ],
+   "omitidos": [
+    "s11671-010-9638-6"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 20,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  }
+ },
+ "EZ + Sonnet, otro dia": {
+  "P5": {
+   "obligatorios": 15,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1.4001304",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-443",
+    "ma12244217",
+    "s41598-018-23174-z",
+    "s41598-022-14204-y"
+   ],
+   "con_reservas": [
+    "1556-276x-6-231",
+    "1556-276x-6-610",
+    "ppch.15382",
+    "srep27805"
+   ],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [
+    [
+     "nano11030608",
+     "coincide",
+     "mixto"
+    ],
+    [
+     "s11051-011-0485-x",
+     "mixto",
+     "supera"
+    ]
+   ],
+   "de_mas": [],
+   "citas_en_su_pagina": 27,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P6": {
+   "obligatorios": 10,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-124",
+    "1556-276x-6-217",
+    "1556-276x-6-247",
+    "1556-276x-6-443",
+    "mi14050964",
+    "nano11030608"
+   ],
+   "con_reservas": [
+    "1556-276x-6-182",
+    "1556-276x-9-15"
+   ],
+   "omitidos": [
+    "s11671-010-9638-6"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 20,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  }
+ },
+ "EZ + Sonnet, repeticion": {
+  "P5": {
+   "obligatorios": 15,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1.4001304",
+    "1556-276x-6-231",
+    "1556-276x-6-258",
+    "1556-276x-6-259",
+    "1556-276x-6-289",
+    "1556-276x-6-443",
+    "1556-276x-6-610",
+    "ma12244217",
+    "nano11030608",
+    "ppch.15382",
+    "s11051-011-0485-x",
+    "s41598-018-23174-z",
+    "s41598-022-14204-y"
+   ],
+   "con_reservas": [
+    "srep27805"
+   ],
+   "omitidos": [],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 23,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  },
+  "P6": {
+   "obligatorios": 10,
+   "encontrados": [
+    "01457632.2016.1151297",
+    "1556-276x-6-124",
+    "1556-276x-6-182",
+    "1556-276x-6-217",
+    "1556-276x-6-247",
+    "1556-276x-6-443",
+    "1556-276x-9-15",
+    "mi14050964"
+   ],
+   "con_reservas": [
+    "s11671-010-9638-6"
+   ],
+   "omitidos": [
+    "nano11030608"
+   ],
+   "ausencia_falsa": [],
+   "valor_mal": [],
+   "de_mas": [],
+   "citas_en_su_pagina": 16,
+   "citas_sin_pagina": 0,
+   "citas_no_ubicadas": 0
+  }
+ }
+}

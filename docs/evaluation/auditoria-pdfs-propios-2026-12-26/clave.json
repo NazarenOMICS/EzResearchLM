@@ -9,12 +9,14 @@
    "detalle_b": "Hilo caliente transitorio; analizador Decagon KD2 Pro con sensor de aguja KS-1"
   },
   "1.4001304": {
-   "estado": "obligatorio",
+   "estado": "dudoso",
    "valor": true,
    "frase": "explicitly tested this prediction with transient hot-wire (THW) technique on nanofluids with silica and",
    "pagina": 8,
    "detalle_a": "Hilo caliente transitorio (THW) sobre suspensiones de Ludox y MFA, según trabajo previo de los autores [84]; equipo no detallado",
-   "detalle_b": "técnica de hilo caliente transitorio (THW); equipo no detallado"
+   "detalle_b": "técnica de hilo caliente transitorio (THW); equipo no detallado",
+   "nota": "la medición la hicieron en un artículo anterior",
+   "v2": true
   },
   "1556-276x-6-124": {
    "estado": "obligatorio",
@@ -81,12 +83,14 @@
    "detalle_b": "Aparato de hilo caliente transitorio (ref 40) y aparato de hilo caliente transitorio mejorado (ref 41) para bajas fracciones"
   },
   "1556-276x-6-610": {
-   "estado": "obligatorio",
+   "estado": "dudoso",
    "valor": true,
    "frase": "measured with a KD2 probe (Decagon Devices Inc., Pullman, WA, USA), based on the hot wire technique",
    "pagina": 2,
    "detalle_a": "Sonda KD2 (Decagon Devices Inc., EE. UU.), técnica de hilo caliente, para los nanofluidos líquidos sin curar; placa caliente (hot disk) para los compuestos curados",
-   "detalle_b": "Sonda KD2 (Decagon Devices), técnica de hilo caliente, para nanofluidos (disco caliente para los sólidos curados)"
+   "detalle_b": "Sonda KD2 (Decagon Devices), técnica de hilo caliente, para nanofluidos (disco caliente para los sólidos curados)",
+   "nota": "dice «hot wire», no «transitorio»",
+   "v2": true
   },
   "1556-276x-9-15": {
    "estado": "obligatorio",
@@ -113,12 +117,14 @@
    "detalle_b": "hilo caliente transitorio, medidor KD2-Pro (Decagon, Pullman, WA, EE. UU.)"
   },
   "ma16041542": {
-   "estado": "obligatorio",
+   "estado": "dudoso",
    "valor": true,
    "frase": "The hotwire method was used for measuring the thermal conductivity of the nanoﬂuid samples according to the standard ASTM D 2717.",
    "pagina": 5,
    "detalle_a": "Método de hilo caliente según ASTM D 2717; equipo System Lambda 01/L (Flucon-PLS), alambre de platino de 0,1 mm de diámetro y 35 mm de largo, con termocupla",
-   "detalle_b": "método de hilo caliente (ASTM D 2717), equipo System Lambda 01/L (Flucon-PLS Systemtechnik)"
+   "detalle_b": "método de hilo caliente (ASTM D 2717), equipo System Lambda 01/L (Flucon-PLS Systemtechnik)",
+   "nota": "dice «hotwire method», no «transitorio»",
+   "v2": true
   },
   "nano10071258": {
    "estado": "obligatorio",
@@ -181,12 +187,19 @@
    "detalle_b": "Hilo caliente transitorio multicorriente, equipo propio con alambre de platino de 50 µm y fuente-medidor Keithley 2400"
   },
   "srep04039": {
-   "estado": "obligatorio",
+   "estado": "dudoso",
    "valor": true,
    "frase": "We performed the thermal conductivity measurements with the KD-2 pro instrument (Decagon Devices, USA).",
    "pagina": 13,
    "detalle_a": "Hilo caliente transitorio (sonda de aguja KS-1 de acero inoxidable, equipo KD-2 pro, Decagon Devices, EE. UU.)",
-   "detalle_b": "Método de sonda de hilo caliente, equipo KD-2 Pro (Decagon Devices) con sensor de aguja KS-1"
+   "detalle_b": "Método de sonda de hilo caliente, equipo KD-2 Pro (Decagon Devices) con sensor de aguja KS-1",
+   "nota": "la frase nombra el equipo KD2, no el método",
+   "v2": true
+  },
+  "nano10081487": {
+   "estado": "dudoso",
+   "nota": "la frase nombra el equipo KD2, no el método",
+   "v2": true
   }
  },
  "p2": {
@@ -196,7 +209,11 @@
    "frase": "When the temperature is increased to 60°C, the enhancement reaches as large as 46.0%.",
    "pagina": 5,
    "detalle_a": "",
-   "detalle_b": ""
+   "detalle_b": "",
+   "tambien": [
+    60,
+    65
+   ]
   },
   "1556-276x-6-231": {
    "estado": "obligatorio",
@@ -357,12 +374,14 @@
    "detalle_b": "Grafeno exfoliado con hidrógeno (HEG) sintetizado desde óxido de grafito y funcionalizado con ácidos"
   },
   "1556-276x-6-297": {
-   "estado": "obligatorio",
+   "estado": "dudoso",
    "valor": "ambas",
    "frase": "Nonmetal CuO nanoparticles were produced by a physical vapor synthesis method (Nanophase Technologies Corp., Romeoville, Illinois, USA).",
    "pagina": 2,
    "detalle_a": "CuO comprado (Nanophase Technologies) y MWNT comprados (Nanotech Port Co.); Cu sintetizado por ellos mediante reducción química con hidrazina",
-   "detalle_b": "CuO (Nanophase Technologies) y MWNT (Nanotech Port Co.) de proveedores; Cu sintetizado por reducción química"
+   "detalle_b": "CuO (Nanophase Technologies) y MWNT (Nanotech Port Co.) de proveedores; Cu sintetizado por reducción química",
+   "nota": "el cobre lo sintetizaron en un estudio previo; el CuO es de fabricante",
+   "v2": true
   },
   "1556-276x-6-373": {
    "estado": "obligatorio",
@@ -614,7 +633,10 @@
   "1556-276x-6-231": {
    "estado": "obligatorio",
    "valor": "supera",
-   "nota": "El Hamilton-Crosser clásico subestima sus datos; el modificado para agregados coincide. Vale también «mixto»."
+   "nota": "El Hamilton-Crosser clásico subestima sus datos; el modificado para agregados coincide. Vale también «mixto».",
+   "tambien": [
+    "mixto"
+   ]
   },
   "1556-276x-6-258": {
    "estado": "obligatorio",
@@ -673,12 +695,14 @@
    "detalle_b": "Las mediciones superan lo predicho por Maxwell (y HC), con gran desviación"
   },
   "nano10071258": {
-   "estado": "obligatorio",
+   "estado": "dudoso",
    "valor": "coincide",
    "frase": "A relatively good agreement was also achieved with Equation (4), but with higher AAD of 4.11, 0.9, and 3.5%, with TritonX-100, Pluronic® P-123, and Gum Arabic as surfactants.",
    "pagina": 12,
    "detalle_a": "Compararon con el modelo de Nan et al. (basado en la EMT de Maxwell, Ec. 4): acuerdo relativamente bueno con AAD de 4,11; 0,9 y 3,5 %; no indican si quedan por encima o por debajo.",
-   "detalle_b": "El modelo de Nan et al. (basado en Maxwell/medio efectivo, con resistencia interfacial) concuerda relativamente bien con sus datos, con AAD de 0,9 a 4,11 %"
+   "detalle_b": "El modelo de Nan et al. (basado en Maxwell/medio efectivo, con resistencia interfacial) concuerda relativamente bien con sus datos, con AAD de 0,9 a 4,11 %",
+   "nota": "compara con el modelo de Nan, que parte de Maxwell",
+   "v2": true
   },
   "nano11030608": {
    "estado": "obligatorio",
@@ -703,7 +727,11 @@
    "frase": "The thermal conductivity enhancement ratio showed a reasonable agreement trend with previous models.",
    "pagina": 5,
    "detalle_a": "Comparan con Hamilton-Crosser y Yu-Choi (Maxwell renovado): alúmina con desvío máximo de 1,9 % (levemente por encima de los modelos); CeO2 con H-C, desvío menor a 0,5 % a baja temperatura.",
-   "detalle_b": "Concuerdan razonablemente con Hamilton-Crosser; alúmina apenas por encima (desviación máx. 1,9 %) y ceria muy cercana a baja temperatura"
+   "detalle_b": "Concuerdan razonablemente con Hamilton-Crosser; alúmina apenas por encima (desviación máx. 1,9 %) y ceria muy cercana a baja temperatura",
+   "tambien": [
+    "mixto",
+    "supera"
+   ]
   },
   "s11051-011-0485-x": {
    "estado": "obligatorio",
@@ -716,7 +744,10 @@
   "s41598-018-23174-z": {
    "estado": "obligatorio",
    "valor": "coincide",
-   "nota": "Nanoesferas: Maxwell concuerda. Nanohilos: Hamilton-Crosser se acerca."
+   "nota": "Nanoesferas: Maxwell concuerda. Nanohilos: Hamilton-Crosser se acerca.",
+   "tambien": [
+    "mixto"
+   ]
   },
   "s41598-022-14204-y": {
    "estado": "obligatorio",
@@ -724,7 +755,10 @@
    "frase": "good accord was found, within 5% confidence, with the experimental data for the Maxwell [Eq. (1)]",
    "pagina": 7,
    "detalle_a": "Sus valores medidos de λ de NF de C60 se compararon con Maxwell (Eq. 1) y otros modelos; Maxwell concuerda dentro del 5 % de confianza con los datos experimentales",
-   "detalle_b": "Maxwell concuerda con sus datos dentro del 5%, aunque λ disminuye al agregar C60"
+   "detalle_b": "Maxwell concuerda con sus datos dentro del 5%, aunque λ disminuye al agregar C60",
+   "tambien": [
+    "por_debajo"
+   ]
   },
   "srep27805": {
    "estado": "obligatorio",
@@ -745,12 +779,17 @@
    "detalle_b": "21.1 nm da la mayor relación de conductividad, seguida de 103.8 y 123.7 nm"
   },
   "1.4001304": {
-   "estado": "obligatorio",
+   "estado": "dudoso",
    "valor": "sin_efecto",
    "frase": "regardless of the nanoparticle density (or size)",
    "pagina": 9,
    "detalle_a": "Sus datos (Ludox 32 nm, MFA 44 nm) siguen Maxwell sin importar la densidad ni el tamaño de la partícula",
-   "detalle_b": "Los datos siguen Maxwell independientemente del tamaño (y la densidad) de la nanopartícula"
+   "detalle_b": "Los datos siguen Maxwell independientemente del tamaño (y la densidad) de la nanopartícula",
+   "nota": "lo dice al pasar, sin medir el efecto del tamaño",
+   "v2": true,
+   "tambien": [
+    "mixto"
+   ]
   },
   "1556-276x-6-124": {
    "estado": "obligatorio",

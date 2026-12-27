@@ -2455,3 +2455,10 @@ Cuidado al leer estos números junto a los de más arriba: el 66,9 % mide si el 
 mientras que el 47,9 % de hoy a la mañana era más exigente, porque además descartaba las afirmaciones de ausencia
 y las que traen números sin respaldo.
 
+## 2026-12-27 — Auditoría con PDFs propios: EZ empata con el agente solo
+
+47 artículos de nanofluidos, 8 preguntas, clave commiteada antes de correr, corrección a ciegas. De 90 datos, EZ con Sonnet entregó 87; Sonnet solo,
+88; Sonnet con una página de método, 90 a cinco veces el costo; NotebookLM, 58. En las preguntas que recorren toda la bibliografía el agente no
+usa lo que trae `ez find`: escribe scripts. Leída entera, esa búsqueda mostraba un pasaje de 31 de los 90. La segunda lectura (`ez check`) es lo que
+parece mejorar algo, y se puede saltear. Causas, qué sacar y recomendación en
+`docs/evaluation/auditoria-pdfs-propios-2026-12-26/diagnostico.md`. No cambió código: falta la decisión.
