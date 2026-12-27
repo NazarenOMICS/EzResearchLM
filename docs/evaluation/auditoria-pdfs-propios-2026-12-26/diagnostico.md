@@ -58,7 +58,7 @@ entregarla. El agente la ignoró las dos veces y rehízo todo: 320 y 245 segundo
 | Lo recibió y no lo abrió | 1 |
 | Lo leyó y no lo usó / `ez answer` lo rechazó / se perdió al redactar | 0 |
 
-Ausencias falsas y afirmaciones que dicen otra cosa que su frase: 0 en EZ. Las 7 «parciales» son frases a las que les falta un pedazo de
+Ausencias falsas y afirmaciones que dicen otra cosa que su frase: 0 en esta corrida (en la repetición sin segunda lectura hubo 1). Las 7 «parciales» son frases a las que les falta un pedazo de
 lo afirmado.
 
 El número chico engaña: **no se perdió más porque el agente no usó EZ para buscar**. En las seis preguntas que recorren todo hizo un
