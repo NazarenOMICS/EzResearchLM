@@ -145,16 +145,12 @@ def add(root, project, given, lookup=crossref):
             store.commit(state, {'sources.json': sources})
     from .answers import write_page
     if held:
-        result['page_link'], chart = write_page(root, project)
-        result['map'] = {'common': chart['common'][:4], 'themes': {t['name']: len(t['articles']) for t in chart['themes'][:12]},
-                         'designs': {d['name']: len(d['articles']) for d in chart['designs']},
-                         'cited_but_not_here': [{'title': w['title'], 'year': w['year'], 'cited_by': len(w['cited_by'])}
-                                                for w in chart['absent'][:5]]}
+        result['page_link'], _ = write_page(root, project)
     result['must_do'] = ('Dile cuántos artículos quedaron para preguntar y nombra los de problems, without_text (escaneados: '
                          'EZ no puede buscar adentro) y without_record (entran con el nombre del archivo, sin autor ni año: '
                          'no les pongas ninguno de memoria; al repetir el comando con conexión EZ vuelve a buscar su ficha). '
-                         'Cuéntale el mapa en tres o cuatro líneas y dale page_link: los temas son palabras clave impresas y '
-                         'cited_but_not_here son obras que varios de sus artículos citan y no están en la carpeta. El mapa cuenta '
-                         'palabras: no es evidencia de lo que halló ningún artículo.')
-    result['next_action'] = f'Pregúntale qué quiere saber de sus artículos y busca con ez find "<pregunta>" --project {project}.'
+                         'Dale page_link: ahí tiene sus artículos por tema y las obras que varios citan y no están en la carpeta. Los '
+                         'temas cuentan palabras: no son evidencia de lo que halló ningún artículo.')
+    result['next_action'] = ('Pregúntale qué quiere saber de sus artículos y lee docs/agent/pdfs-propios.md antes de buscar: es todo lo que '
+                             f'necesitas para responderle con ez find "<pregunta>" --project {project}.')
     return result

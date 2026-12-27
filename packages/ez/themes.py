@@ -42,13 +42,6 @@ def printed_keywords(pages):
 INTRODUCTION = re.compile(r'\n\s*(?:\d+\.?\s+)?(?:introduction|introducci[oó]n|background)\s*\r?\n', re.I)
 
 
-def abstract_end(pages, limit=700):
-    """The last lines of the abstract, where a work says what it found itself: what comes before its keywords."""
-    text = '\n'.join(page or '' for page in pages[:2]).replace('\r', '')
-    match = KEYWORDS.search(text) or INTRODUCTION.search(text)
-    return ' '.join(text[:match.start()].split())[-limit:] if match and 300 < match.start() < 6000 else None
-
-
 def front(pages, limit=2600):
     """Title and abstract as printed, or the start of the first page when nothing says where they end."""
     text = '\n'.join(page or '' for page in pages[:2]).replace('\r', '')

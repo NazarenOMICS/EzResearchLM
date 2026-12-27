@@ -2462,3 +2462,22 @@ y las que traen números sin respaldo.
 usa lo que trae `ez find`: escribe scripts. Leída entera, esa búsqueda mostraba un pasaje de 31 de los 90. La segunda lectura (`ez check`) es lo que
 parece mejorar algo, y se puede saltear. Causas, qué sacar y recomendación en
 `docs/evaluation/auditoria-pdfs-propios-2026-12-26/diagnostico.md`. No cambió código: falta la decisión.
+
+## 2026-12-27 — Los PDFs propios: EZ rinde cuentas de cada artículo
+
+Lo que pedía el diagnóstico de la auditoría, construido en `answers.py`:
+
+- `ez find` da una fila por artículo que coincide, con sus tres mejores fragmentos, en tandas que avisan cuántos faltan. Con las búsquedas que
+  había hecho el agente, muestra 89 de los 90 artículos con el dato (antes 31 con pasaje) y la página correcta en 81 (antes 21), en 1,4 s. El
+  piso de coincidencia (`MATCH`) se eligió con estos mismos datos: falta verlo con otra bibliografía.
+- Los artículos sin ficha se nombran por cómo empiezan, y `texts` deja el texto por página para que el agente busque a su manera.
+- `ez answer` lleva la cuenta: cada artículo que coincide queda citado o descartado con motivo (`--set-aside`). No acepta un «no está» con
+  artículos sin decidir, y ese «no está» puede traer lo más cercano con su frase. Dice todos los errores juntos y admite `--file`.
+- La segunda lectura es parte de entregar: `next_action` no dice «Entrega» sin ella, la página dice quién leyó y lo que no cambia la conserva.
+- Se sacaron `about_it`, `abstract_ends` y `not_cited`, el mapa del JSON de `ez add` (sigue en la página) y las reglas de NotebookLM en estos
+  comandos. La guía es una página: `docs/agent/pdfs-propios.md`.
+
+Probado con un agente Sonnet en dos preguntas de la auditoría: leyó solo esa guía, decidió sobre los 47 artículos, citó los 15 obligatorios de la
+pregunta de Maxwell (antes omitió uno) y registró el «no está» como tal. Tardó 309 s, más que antes, y mostró tres defectos ya corregidos
+(rechazaba «TiO2» por el 2, repetía 25 KB antes de poder entregar, y el agente escribía mal los marcadores). Es una corrida sobre preguntas ya
+conocidas: dice que el camino funciona, no que EZ gane. Falta probar con un agente esos arreglos y volver otro día.

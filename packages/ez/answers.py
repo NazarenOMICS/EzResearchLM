@@ -2,18 +2,20 @@
 
 Retrieval compares words and cannot tell a page that answers from one that only talks about the subject: every
 lexical measure tried read neighbouring questions as covered (docs/evaluation/recall-v3-2026-12-24.md). So the
-verdict is not computed here. The host agent reads the candidates and commits to one of three outcomes, and EZ
-refuses the ones it can prove wrong:
+verdict is not computed here. find() gives one row per article, every one of them, and answer() keeps an account of
+what was decided about each: cited, or set aside with a reason. It was built after an audit in which the agent threw
+away a search that showed ten passages without saying that there were more, and in which EZ registered a false «it is
+not there» that nobody had read for (docs/evaluation/auditoria-pdfs-propios-2026-12-26/diagnostico.md).
 
     answered    every sentence quoted is on the page it names, outside the reference list, and every number of
                 the answer is in a quoted sentence
     partial     the same, plus what the articles do not say
-    not_found   only after searching with at least two formulations of its own, and always with a search to get
-                what is missing, one of them in English
+    not_found   only after at least two formulations and a decision on every article that matches them, with the
+                nearest thing found if there is one, and a search in English to get what is missing
 
 Each statement of the answer names the quotation it comes from, and its numbers have to be in that one. Whether it
-says the same as the quotation takes a reader: check() hands the pairs to a second one, without the question, and
-until somebody reads them the page says that nobody did.
+says the same as the quotation takes a reader: check() hands the pairs to a second one, without the question, and no
+answer is ready to deliver until somebody has read them.
 
 What EZ does not check is said in every answer: that the sentence is there does not prove that it answers.
 """
@@ -32,10 +34,17 @@ STATUSES = {'answered': 'Respondida', 'partial': 'Respondida en parte', 'not_fou
 # Every source is a published work today. A protocol of the person's own will be another kind, and an answer must
 # never show one as if it were the other, so the kind travels with each quotation from the start.
 SOURCE_KINDS = {'article': 'Artículo', 'protocol': 'Protocolo propio'}
-PER_FORMULATION, PER_ARTICLE, CANDIDATES, CLAIMS, ABOUT_IT = 5, 2, 10, 4, 15
-MARKER = re.compile(r'\s*\[?(?:EZ:)?pdf-([0-9a-f]{12})-p(\d+)\]?\s*:\s*(.+)', re.S)
+# Passages shown per article, their length in words, and the characters of a batch: a terminal cuts at 30.000.
+PASSAGES, PASSAGE_WORDS, BATCH, CLAIMS = 3, 34, 24000, 4
+# How much of one formulation, weighing each word by how rare it is, a passage holds for its article to need a decision.
+# On 90 facts of 47 articles 0,30 misses 1 and leaves out seven in ten articles about something else (2026-12-27).
+MATCH = 0.30
+MARKER = re.compile(r'\s*\[?(?:EZ:)?(?:pdf-)?([0-9a-f]{6,12})[\s-]*p(\d+)\]?\s*:\s*(.+)', re.S)
+SET_ASIDE = re.compile(r'\s*(\S.*?)\s*:\s*((?:[0-9a-f]{6,12}\b[\s,;]*)+)', re.S)
 REFERENCE = re.compile(r'\s*((?:\[\d+\]\s*)+)([.;,:]?)')
 STATEMENT_WORDS = 60
+# The digits of «TiO2», «C60» or «MIL-101» are part of a name: an answer about them was refused for a loose 2 (2026-12-27).
+NAME = re.compile(r'\b(?=[^\W\d_]*[A-Z])[^\W\d_]+-?\d\w*')
 OTHER_WORK = re.compile(r'\([^()]*\b(?:19|20)\d{2}[a-z]?\b[^()]*\)|\b[A-Z][\w\'’-]+(?: et al\.?| and [A-Z][\w\'’-]+)?,? \((?:19|20)\d{2}')
 SPANISH = set('de del la el los las en para con que una un sobre entre por como y o'.split())
 
@@ -98,152 +107,200 @@ def body_pages(pages):
     return kept
 
 
-def asked_before(root, project, question, about_it):
-    """Saved questions that may be this one in other words, with what was answered: they share half of their words, or half
-    of the articles on their subject. «Adultos mayores» and «viejos» have no word in common (2026-12-25). In a small
-    folder every question has the same articles near, so there only the words count."""
+def ids(sources):
+    """{content hash: the short name the agent writes for that article}, as long as it needs to be to be only one."""
+    hashes = [s['content_sha256'] for s in sources]
+    size = next(n for n in range(6, 65) if len({h[:n] for h in hashes}) == len(set(hashes)))
+    return {h: h[:size] for h in hashes}
+
+
+def start_of(root, source, limit=160):
+    """How the article begins, for one that has no confirmed record and would otherwise be called like its file: an agent
+    passed over «1.4001304», whose first line was the answer to the question (2026-12-27)."""
+    from .vault import page_cache
+    if source.get('identity_basis') != 'user_file' and source.get('title'):
+        return None
+    try:
+        return ' '.join((page_cache(root, source) or [''])[0].split())[:limit] or None
+    except ContractError:
+        return None
+
+
+def names(root, source):
+    """What an article is called in a list: its citation and title, or its file and how it begins."""
+    start = start_of(root, source)
+    return {'citation': about(source)['citation'], **({'starts_with': start} if start else {'title': source.get('title')})}
+
+
+def texts(root, project, sources):
+    """A folder with the text of every article, page by page, as EZ reads it: an agent that wants to look for something its
+    own way searches here, and what it copies from here is what check_quote compares with."""
+    from .vault import page_cache
+    target, held = Path(root) / 'answers' / f'texts-{digest(project)[:16]}', ids(sources)
+    target.mkdir(parents=True, exist_ok=True)
+    kept = set()
+    for source in sources:
+        try:
+            pages = page_cache(root, source)
+        except ContractError:
+            continue
+        name, body = held[source['content_sha256']], body_pages(pages)
+        lines = [f'{name} | {about(source)["citation"]} | {source.get("title") or ""}']
+        for number, page in enumerate(pages, 1):
+            lines += [f'\n===== {name}-p{number}' + ('' if body[number].strip() or not (page or '').strip() else ' (lista de referencias)')
+                      + ' =====', page or '']
+        path, content = target / f'{name}.txt', '\n'.join(lines).replace('\r\n', '\n').replace('\r', '\n').encode('utf-8', 'replace')
+        kept.add(path.name)
+        if not path.exists() or path.read_bytes() != content:
+            path.write_bytes(content)
+    for path in target.glob('*.txt'):
+        if path.name not in kept:
+            path.unlink()
+    return str(target)
+
+
+def alike(one, other):
+    """Two questions that share half of their words."""
     from .words import plain_words
-    def content(text):
-        return {word for word in plain_words(text) if len(word) > 3}
-    def alike(one, other):
-        return bool(one and other) and len(one & other) * 2 >= len(one | other)
-    found = []
-    for path in sorted(folder(root, project).glob('*.json')):
+    one, other = ({word for word in plain_words(text) if len(word) > 3} for text in (one, other))
+    return bool(one and other) and len(one & other) * 2 >= len(one | other)
+
+
+def asked(root, project, question):
+    """Every other question already answered here, the last ones first. Whether one is this same question in other words is for
+    the agent to see: «adultos mayores» and «viejos» have no word in common (2026-12-25)."""
+    rows = []
+    for path in folder(root, project).glob('*.json'):
         try:
             record = load(path)
         except (ContractError, OSError, ValueError):
             continue
-        if record.get('status') and record['question'] != question and (
-                alike(content(question), content(record['question'])) or
-                len(record.get('corpus', [])) >= 2 * ABOUT_IT and alike(set(about_it), set(record.get('about_it', [])))):
-            found.append({'question': record['question'], 'status': record['status'],
-                          **({'text': record['text']} if record.get('text') else {})})
-    return found[:3]
+        if record.get('status') and record['question'] != question:
+            rows.append((record['answered_at'], record['question']))
+    return [text for _, text in sorted(rows, reverse=True)][:40]
 
 
-def is_review(root, source):
-    """A systematic review or meta-analysis by its own title, which gathers what the single studies left apart."""
-    from .themes import DESIGNS
-    from .vault import page_cache
-    start = str(source.get('title') or '') + ' ' + ' '.join((page_cache(root, source) or [''])[0][:400].split())
-    return bool(re.search(DESIGNS[0][1], start, re.I))
-
-
-def find(root, project, question, formulations=(), again=False):
-    """Candidate passages for a question, searched as asked and in each formulation given. Records what was searched."""
-    from .themes import abstract_end
-    from .vault import bm25, page_cache, pdf_chunks, pdf_marker, records, verified, words
-    path = record_path(root, project, question)
-    formulations = [' '.join(f.split()) for f in formulations or () if f and f.strip()]
-    sources = library(root, project)
-    earlier = load(path) if path.exists() else {}
-    if earlier.get('status') and not again:
-        previous = served(root, sources, earlier)
-        if previous['status'] != 'broken' and not previous['articles_added_since']:
-            return {'kind': 'find', 'project': project, 'question': question, 'already_answered': previous,
-                    'must_do': 'Ya la preguntó sobre estos mismos artículos y EZ volvió a comprobar cada frase en su página. Dale '
-                               'esa respuesta con sus frases, y dile que es la guardada.',
-                    'next_action': 'Solo si la persona pide buscarla de nuevo: ez find con --again y --terms.'}
+def rank(root, project, sources, formulations):
+    """[(match, source, {page: (match, passage)})] of every article with some word of a formulation, best first, and what could
+    not be read. The match of an article is its best passage with its best formulation, from 0 to 1."""
+    from collections import Counter
+    from math import log
+    from .vault import pdf_chunks, words
     chunks, issues = [], []
     for source in sources:
         try:
-            chunks += [c for c in pdf_chunks(root, project, [source]) if not c['in_references']]
+            chunks += [(source, c) for c in pdf_chunks(root, project, [source]) if not c['in_references']]
         except ContractError as exc:
             issues.append({'source_id': source['source_id'], 'problem': str(exc)})
-    bags = [c['words'] if 'words' in c else words(c['text']) for c in chunks]
-    ranked = []
-    for text in [question, *formulations]:
-        rows, seen, per_article = [], set(), {}
-        for score, index in sorted(((s, i) for i, s in enumerate(bm25(set(words(text)), bags)) if s > 0),
-                                   key=lambda row: (-row[0], row[1])):
-            # One long article on the subject would otherwise fill the list by itself and hide the ones that disagree.
-            article = chunks[index]['source']['source_id']
-            if chunks[index]['marker'] not in seen and per_article.get(article, 0) < PER_ARTICLE:
-                seen.add(chunks[index]['marker'])
-                per_article[article] = per_article.get(article, 0) + 1
-                rows.append((index, text))
-            if len(rows) == PER_FORMULATION:
-                break
-        ranked.append(rows)
-    # In turns, one formulation at a time: the question in Spanish over articles in English matches little more than
-    # proper names, and its passages would otherwise push out the ones its translation found.
-    ranked = ranked[1:] + ranked[:1]
-    chosen, taken = [], {}
-    for position in range(PER_FORMULATION):
-        for rows in ranked:
-            if position < len(rows):
-                index, text = rows[position]
-                marker = chunks[index]['marker']
-                if marker in taken:
-                    if text not in taken[marker]['found_with']:
-                        taken[marker]['found_with'].append(text)
-                elif len(chosen) < CANDIDATES:
-                    chunk = chunks[index]
-                    taken[marker] = {'marker': marker, 'citation': chunk['source']['citation'] or chunk['source']['title'], 'page': chunk['page'],
-                                     'title': chunk['source']['title'], 'text': chunk['text'], 'found_with': [text]}
-                    chosen.append(taken[marker])
-    rows = records(root, project, verify=False)
-    query = set(words(' '.join([question, *formulations])))
-    scores = bm25(query, [words(' '.join([r['text'], r['context'] or ''])) for r in rows])
-    claims = []
-    for score, row in sorted(zip(scores, rows), key=lambda pair: -pair[0]):
+    bags = [set(c['words'] if 'words' in c else words(c['text'])) for _, c in chunks]
+    frequency = Counter(word for bag in bags for word in bag)
+    weight = {word: log(1 + (len(bags) - n + 0.5) / (n + 0.5)) for word, n in frequency.items()}
+    wanted = [{word: weight[word] for word in words(text) if word in weight} for text in formulations]
+    best = {}
+    for (source, chunk), bag in zip(chunks, bags):
+        match, query = max(((sum(w for word, w in query.items() if word in bag) / sum(query.values()), number)
+                            for number, query in enumerate(wanted) if query), default=(0, 0))
+        if match > 0:
+            pages = best.setdefault(source['source_id'], (source, {}))[1]
+            if match > pages.get(chunk['page'], (0,))[0]:
+                pages[chunk['page']] = (match, chunk['text'], wanted[query])
+    rows = [(max(match for match, *_ in pages.values()), source, pages) for source, pages in best.values()]
+    return sorted(rows, key=lambda row: (-row[0], row[1]['source_id'])), issues
+
+
+def excerpt(text, query):
+    """The part of a passage that holds most of what was searched: rows for every article leave no room for all of it."""
+    from .vault import words
+    tokens = text.split()
+    if len(tokens) <= PASSAGE_WORDS:
+        return text
+    held = [{word for word in words(token) if word in query} for token in tokens]
+    start = max(range(len(tokens) - PASSAGE_WORDS + 1),
+                key=lambda n: sum(query[word] for word in set().union(*held[n:n + PASSAGE_WORDS])))
+    return ' '.join(tokens[start:start + PASSAGE_WORDS])
+
+
+def find(root, project, question, formulations=(), again=False, start=0):
+    """One row per article for a question, searched in each formulation given. Records which articles need a decision."""
+    from .vault import bm25, records, verified, words
+    path = record_path(root, project, question)
+    formulations = [' '.join(f.split()) for f in formulations or () if f and f.strip()]
+    sources = library(root, project)
+    earlier, previous = load(path) if path.exists() else {}, None
+    if earlier.get('status') and not again:
+        previous = served(root, sources, earlier)
+        if previous['ready'] and not previous['articles_added_since']:
+            return {'kind': 'find', 'project': project, 'question': question, 'already_answered': delivery(root, sources, previous),
+                    'must_do': 'Ya la preguntó sobre estos mismos artículos: account dice qué se decidió sobre cada uno, y EZ volvió a '
+                               'comprobar cada frase en su página. Dale esa respuesta con sus frases, y dile que es la guardada.',
+                    'next_action': 'Entrégala. Solo si la persona pide buscarla de nuevo: ez find con --again y --terms.'}
+    rows, issues = rank(root, project, sources, formulations or [question])
+    held = ids(sources)
+    matched = [row for row in rows if row[0] >= MATCH]
+    with lock(folder(root, project)):
+        record = load(path) if path.exists() else {'project': project, 'question': question, 'searched': []}
+        if formulations or 'matched' not in record:
+            record['matched'] = sorted({*(record.get('matched') or [] if record.get('by_terms') else []),
+                                        *(source['content_sha256'] for _, source, _ in matched)})
+            record['by_terms'] = bool(formulations)
+        record['searched'] = list(dict.fromkeys([*record['searched'], *formulations]))
+        record['searched_at'] = now()
+        save(path, record)
+    # What was already decided is not listed again, unless the person asked to search anew.
+    decided = set() if again else {*record.get('set_aside', {}), *(q['source']['content_sha256'] for q in record.get('quotes', []))}
+    listed = [row for row in matched if row[1]['content_sha256'] not in decided]
+    articles, size = [], 0
+    for match, source, pages in listed[start:]:
+        best = sorted(pages, key=lambda page: (-pages[page][0], page))[:PASSAGES]
+        row = {'id': held[source['content_sha256']], **names(root, source),
+               'passages': [f'p{page}: {excerpt(*pages[page][1:])}' for page in best]}
+        size += len(str(row))
+        if articles and size > BATCH:
+            break
+        articles.append(row)
+    left = len(listed) - start - len(articles)
+    claims, known = [], records(root, project, verify=False)
+    scores = bm25(set(words(' '.join([question, *formulations]))), [words(' '.join([r['text'], r['context'] or ''])) for r in known])
+    for score, row in sorted(zip(scores, known), key=lambda pair: -pair[0]):
         if score <= 0 or len(claims) == CLAIMS:
             break
         if verified(row, root):
             claims.append({'marker': row['marker'], 'citation': row['citation'], 'text': row['text'],
                            'passages': [{'page': p['page'], 'text': p['text'],
                                          'source_id': (p['source'] or {}).get('source_id')} for p in row['passages'][:2]]})
-    # A passage of the introduction tells what others found, and may say the opposite of the article that carries it.
-    own, by_id = {}, {source['source_id']: source for source in sources}
-    for index in dict.fromkeys(i for rows_ in ranked for i, _ in rows_ if chunks[i]['marker'] in taken):
-        source = by_id[chunks[index]['source']['source_id']]
-        name = about(source)['citation']
-        if name not in own and (ending := abstract_end(page_cache(root, source))):
-            own[name] = ending
-    # A passage is found by its words and an article by its subject: the study that contradicts the others may say it in
-    # words nobody searched for. First pages, title and abstract, are ranked apart and by all the formulations together
-    # (docs/evaluation/bibliografia-propia-2026-12-25.md: 59 of 117 articles on the question reached, 98 with these).
-    fronts = {source['source_id']: words((page_cache(root, source) or [''])[0][:4000]) for source in sources
-              if source['source_id'] not in {issue['source_id'] for issue in issues}}
-    reach = dict.fromkeys(fronts, 0)
-    for text in formulations or [question]:
-        for source_id, score in zip(fronts, bm25(set(words(text)), list(fronts.values()))):
-            reach[source_id] += score
-    about_it = []
-    for source_id in sorted((s for s in reach if reach[s] > 0), key=lambda s: -reach[s])[:ABOUT_IT]:
-        source, name = by_id[source_id], about(by_id[source_id])
-        ending = None if name['citation'] in own else abstract_end(page_cache(root, source), 500)
-        about_it.append({'marker': pdf_marker(source['content_sha256'], 1), 'citation': name['citation'], 'title': name['title'],
-                         **({'review': True} if is_review(root, source) else {}), **({'abstract_end': ending} if ending else {})})
-    with lock(folder(root, project)):
-        record = load(path) if path.exists() else {'project': project, 'question': question, 'searched': []}
-        if formulations or 'about_it' not in record:
-            record['about_it'] = [row['marker'][8:20] for row in about_it]
-        record['searched'] = list(dict.fromkeys([*record['searched'], *formulations]))
-        record['searched_at'] = now()
-        save(path, record)
-    previous = served(root, sources, record) if record.get('status') else None
+    others = [] if start else [f'{held[s["content_sha256"]]} {names(root, s).get("starts_with") or about(s)["citation"]}'[:90] for s in sources
+                               if s['content_sha256'] not in {*record['matched'], *decided}]
+    earlier_questions = [] if start else asked(root, project, question)
+    same = ' '.join(f'--terms "{text}"' for text in formulations)
+    batch = f'ez find "{question}" --project {project} {same} --from {start + len(articles)}' + (' --again' if again else '')
     return {'kind': 'find', 'project': project, 'question': question, 'articles_searched': len(sources) - len(issues),
-            'formulations': record['searched'], 'candidates': chosen, 'abstract_ends': own, 'about_it': about_it, 'claims': claims,
-            **({'already_answered': previous} if previous else {}),
-            **({'asked_before': alike} if (alike := asked_before(root, project, question, record.get('about_it', []))) else {}), **({'integrity_issues': issues} if issues else {}),
-            'must_do': ('Lee los pasajes: que coincidan palabras no quiere decir que respondan. Distingue lo que el '
-                        'artículo halló de lo que cuenta de otros trabajos, y no pases por respuesta un pasaje vecino '
-                        '(otra población, otra medida, otro tema parecido). abstract_ends trae el final del resumen de cada '
-                        'uno, donde dice qué halló él mismo. about_it trae los artículos cuyo título y resumen tratan el tema, aunque '
-                        'ninguna página suya haya salido entre los pasajes: recórrelos todos. Si alguno halló lo contrario, va en '
-                        'la respuesta con su frase. '
-                        'Para ver la página entera: ez pdf '
-                        '--source <id> --pages N. No le contestes a la persona todavía: registra el resultado con ez '
-                        'answer, que comprueba las frases.'),
-            'next_action': (('Busca otra vez con --terms "<la pregunta en el idioma de los artículos>", al menos dos '
-                             'formulaciones con otras palabras (sinónimos, el término técnico). '
-                             if len(record['searched']) < 2 else '')
-                            + f'Si responden: ez answer "<la misma pregunta>" --project {project} --text "<afirmación '
-                            'corta> [1]. <otra> [2]." --quote "[EZ:pdf-…-pN]: <frase exacta>" (una por artículo que responda, también '
-                            'los que no coinciden entre sí). Si responden en parte, suma --missing "<lo que falta>" y '
-                            '--search. Si no responden: --not-found --missing "<lo que falta>" --search "<búsqueda en '
-                            'inglés>".')}
+            'matching': len(listed), 'shown': f'{start + 1}-{start + len(articles)}' if articles else '0',
+            **({'next_batch': batch} if left else {}), 'texts': texts(root, project, sources),
+            **({'already_answered': delivery(root, sources, previous)} if previous else {}), **({'asked_before': earlier_questions} if earlier_questions else {}),
+            'articles': articles, **({'barely_match': others} if others else {}), **({'claims': claims} if claims else {}),
+            **({'integrity_issues': issues} if issues else {}),
+            'must_do': ('Cada fila es un artículo que coincide con lo buscado, con sus mejores fragmentos: coincidir no es responder. '
+                        'Decide sobre todos: o va en la respuesta con su frase, también si contradice a los demás, o queda descartado con '
+                        'su motivo. Distingue lo que el artículo halló de lo que cuenta de otros. Para leer las páginas o buscar a tu '
+                        'manera, texts tiene un archivo por artículo (<id>.txt, con cada página marcada). barely_match casi no '
+                        'coinciden: mira si alguno te suena por el título.'
+                        + (' asked_before son las preguntas ya respondidas: si una es esta misma con otras palabras, pide ez find con '
+                           'ese texto y entrega lo guardado.' if earlier_questions else '')),
+            'next_action': ((f'Quedan {left} artículos sin mostrar: sigue con next_batch antes de responder. ' if left else '')
+                            + ('Busca otra vez con --terms, al menos dos formulaciones en el idioma de los artículos, con sinónimos y el '
+                               'término técnico. ' if len(record['searched']) < 2 else '')
+                            + f'Registra: ez answer "<la misma pregunta>" --project {project} --text "<afirmación corta> [1]. <otra> [2]." '
+                            '--quote "<id>-p<página>: <frase exacta>" (una por artículo que responda) --set-aside "<motivo>: <id>, <id>" '
+                            '(los demás de articles). Si falta algo, suma --missing "<qué>" y --search "<búsqueda en inglés>"; si no está, '
+                            'también --not-found.')}
+
+
+def named(sources, name):
+    """The article an id names, or a refusal."""
+    found = [s for s in sources if s['content_sha256'].startswith(name)]
+    if len(found) != 1:
+        raise ContractError(f'{name} ' + ('nombra a más de un artículo: escribe más letras.' if found else 'no es un artículo de este proyecto.'))
+    return found[0]
 
 
 def check_quote(root, sources, given):
@@ -253,13 +310,11 @@ def check_quote(root, sources, given):
     from .vault import page_cache, pdf_marker
     match = MARKER.fullmatch(given)
     if not match:
-        raise ContractError('Cada --quote es "[EZ:pdf-<12 caracteres>-p<página>]: <frase exacta>", con el marcador que dio ez find.')
+        raise ContractError(f'«{given[:60]}» no tiene la forma "<id>-p<página>: <frase exacta>", con el id que dio ez find.')
     sha12, page, text = match[1], int(match[2]), ' '.join(match[3].strip().strip('«»"“”').split())
-    source = next((s for s in sources if s['content_sha256'].startswith(sha12)), None)
-    if source is None:
-        raise ContractError(f'[EZ:pdf-{sha12}-p{page}] no es un artículo de este proyecto.')
+    source = named(sources, sha12)
     if len(text.split()) < 6:
-        raise ContractError('La frase citada necesita al menos seis palabras para poder ubicarse sin dudas.')
+        raise ContractError(f'«{text}» necesita al menos seis palabras para poder ubicarse sin dudas.')
     pages = page_cache(root, source)
     if not 1 <= page <= len(pages):
         raise ContractError(f'Ese artículo tiene {len(pages)} páginas; no existe la {page}.')
@@ -267,9 +322,10 @@ def check_quote(root, sources, given):
     if found['level'] not in CHECKED:
         name = about(source)['citation']
         if locate(text, dict(enumerate(pages, 1)), page)['level'] in CHECKED:
-            raise ContractError(f'Esa frase está en la lista de referencias de {name}: prueba que cita otro trabajo, no lo que halló.')
+            raise ContractError(f'«{text[:60]}…» está después del título de la lista de referencias de {name}: una entrada de esa lista '
+                                'prueba que cita otro trabajo, no lo que halló.')
         where = f' Está en la página {found["page"]}.' if found['level'] == 'another_page' else ''
-        raise ContractError(f'Esa frase no está tal cual en la página {page} de {name}.{where} Cópiala sin resumir ni '
+        raise ContractError(f'«{text[:60]}…» no está tal cual en la página {page} de {name}.{where} Cópiala de texts sin resumir ni '
                             'traducir ni saltear palabras.')
     return {'quote': text, 'page': page, 'marker': pdf_marker(source['content_sha256'], page), 'level': found['level'],
             'source': about(source), 'numbers': sorted(numbers(text)),
@@ -288,140 +344,268 @@ def searches(texts):
     return kept
 
 
-def statements(text, count):
+def statements(text, count, problems):
     """[{text, quotes}] of «One thing [1]. Another [2][3].»; every statement with its quotation and none left over."""
     if count == 1 and '[EZ:' not in text and not REFERENCE.search(text):
         text += ' [1]'
     if '[EZ:' in text:
-        raise ContractError('En --text cada afirmación termina en [1], [2]… según el orden de los --quote; el marcador [EZ:…] va solo '
-                            'en --quote.')
+        problems.append('En --text cada afirmación termina en [1], [2]… según el orden de los --quote; el marcador va solo en --quote.')
+        return []
     parts, start = [], 0
     for match in REFERENCE.finditer(text):
         written = text[start:match.start()].strip()
-        if not written:
-            raise ContractError('Hay una referencia sin frase delante. Escribe la afirmación y después su [n].')
-        if len(written.split()) > STATEMENT_WORDS:
-            raise ContractError(f'Una afirmación pasa de {STATEMENT_WORDS} palabras: pártela, cada una con su [n].')
-        parts.append({'text': written + match[2], 'quotes': sorted({int(n) for n in re.findall(r'\d+', match[1])})})
         start = match.end()
+        if not written:
+            problems.append('Hay una referencia sin frase delante. Escribe la afirmación y después su [n].')
+            continue
+        if len(written.split()) > STATEMENT_WORDS:
+            problems.append(f'«{written[:60]}…» pasa de {STATEMENT_WORDS} palabras: pártela, cada una con su [n].')
+        parts.append({'text': written + match[2], 'quotes': sorted({int(n) for n in re.findall(r'\d+', match[1])})})
     if re.search(r'\w', text[start:]):
-        raise ContractError(f'«{text[start:].strip()[:80]}» no dice de qué frase sale. Termina cada afirmación con [1], [2]… según '
-                            'el orden de los --quote, o quítala.')
-    named = {n for part in parts for n in part['quotes']}
-    if named != set(range(1, count + 1)):
-        raise ContractError(f'Las referencias del texto deben ser exactamente de [1] a [{count}], una por cada --quote.')
+        problems.append(f'«{text[start:].strip()[:80]}» no dice de qué frase sale. Termina cada afirmación con [1], [2]… según '
+                        'el orden de los --quote, o quítala.')
+    if {n for part in parts for n in part['quotes']} != set(range(1, count + 1)):
+        problems.append(f'Las referencias del texto deben ser exactamente de [1] a [{count}], una por cada --quote.')
     return parts
 
 
-def answer(root, project, question, text=None, quotes=(), missing=None, search=(), not_found=False):
+def discarded(sources, given, problems):
+    """{content hash: why} of «reason: id, id»."""
+    found = {}
+    for text in given or ():
+        match = SET_ASIDE.fullmatch(text)
+        if not match or len(match[1].split()) < 2:
+            problems.append(f'«{text[:60]}» no tiene la forma "<motivo en dos palabras o más>: <id>, <id>".')
+            continue
+        for name in re.findall(r'[0-9a-f]{6,12}', match[2]):
+            try:
+                found[named(sources, name)['content_sha256']] = ' '.join(match[1].split())
+            except ContractError as exc:
+                problems.append(str(exc))
+    return found
+
+
+def undecided(record, sources):
+    """The articles that match the question and are neither quoted nor set aside with a reason."""
+    settled = {*record.get('set_aside', {}), *(q['source']['content_sha256'] for q in record.get('quotes', []))}
+    return [s for s in sources if s['content_sha256'] in set(record.get('matched', [])) - settled]
+
+
+def pair_id(question, part, quotes):
+    """The id is of what is read: another wording or another quotation is another pair, still unread."""
+    return digest([question, part['text'], [quotes[n - 1]['quote'] for n in part['quotes']]])[:8]
+
+
+def from_file(path):
+    """(text, quotes, set_aside, missing, search, not_found) of an answer written in a file, each statement beside its sentences.
+    With thirty sentences the agent wrote a program just to pass them through the terminal (2026-12-27)."""
+    import json
+    try:
+        given = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+        pieces, quotes = [], []
+        for statement in given.get('statements') or []:
+            mine = statement['quotes'] if isinstance(statement['quotes'], list) else [statement['quotes']]
+            quotes += [quote for quote in mine if quote not in quotes]
+            pieces.append(statement['text'].strip() + ' ' + ''.join(f'[{quotes.index(quote) + 1}]' for quote in mine))
+        aside = [f'{why}: {", ".join(names_ if isinstance(names_, list) else [names_])}' for why, names_ in (given.get('set_aside') or {}).items()]
+        search = given.get('search') or []
+        return (' '.join(pieces), quotes, aside, given.get('missing'), search if isinstance(search, list) else [search],
+                bool(given.get('not_found')))
+    except OSError:
+        raise ContractError(f'No se puede leer {path}.') from None
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ContractError(f'{path} no se entiende ({type(exc).__name__}: {exc}). Es {{"statements": [{{"text": "<afirmación>", "quotes": '
+                            '["<id>-p<página>: <frase>"]}], "set_aside": {"<motivo>": ["<id>"]}, "missing": "", "search": [], '
+                            '"not_found": false}.') from None
+
+
+def refuse(problems):
+    if problems:
+        problems = list(dict.fromkeys(problems))
+        raise ContractError(problems[0] if len(problems) == 1 else f'Hay {len(problems)} cosas para corregir, y no se registró nada: '
+                            + ' '.join(f'{n}) {problem}' for n, problem in enumerate(problems, 1)))
+
+
+def answer(root, project, question, text=None, quotes=(), missing=None, search=(), not_found=False, set_aside=()):
     from .knowledge import numbers
     path = record_path(root, project, question)
     if not path.exists():
         raise ContractError('Primero busca esta misma pregunta con ez find: una respuesta sale de lo leído, no de memoria.')
-    sources = library(root, project)
+    sources, problems = library(root, project), []
     quotes, missing, text = list(quotes or ()), (missing or '').strip(), (text or '').strip()
-    if not_found and (quotes or text):
-        raise ContractError('--not-found va sin --text ni --quote. Si una parte sí está, usa --text, --quote y --missing.')
-    if not not_found and not (quotes and text):
-        raise ContractError('Una respuesta lleva --text y al menos un --quote. Si los artículos no lo dicen, usa --not-found.')
-    suggested = searches(search)
-    if not_found or missing:
-        if not missing:
-            raise ContractError('Di qué falta con --missing, en las palabras de la persona.')
-        if not any(s['english'] for s in suggested):
-            raise ContractError('Suma una búsqueda para conseguir lo que falta con --search, al menos una en inglés: casi '
-                                'toda la bibliografía está en ese idioma.')
-    checked = [check_quote(root, sources, given) for given in quotes]
-    if checked:
-        parts, years = statements(text, len(checked)), {s['content_sha256']: str(s.get('year')) for s in sources}
+    aside, suggested = discarded(sources, set_aside, problems), searches(search)
+    only_aside = bool(set_aside) and not (quotes or text or missing or suggested or not_found)
+    checked, parts = [], []
+    if not only_aside:
+        if bool(quotes) != bool(text) or not (quotes or not_found):
+            problems.append('Una respuesta lleva --text y al menos un --quote. Si los artículos no lo dicen, usa --not-found; lo más '
+                            'cercano que hallaste puede ir con --text y --quote.')
+        if not_found or missing:
+            if not missing:
+                problems.append('Di qué falta con --missing, en las palabras de la persona.')
+            if not any(s['english'] for s in suggested):
+                problems.append('Suma una búsqueda para conseguir lo que falta con --search, al menos una en inglés: casi toda la '
+                                'bibliografía está en ese idioma.')
+        for given in quotes:
+            try:
+                checked.append(check_quote(root, sources, given))
+            except ContractError as exc:
+                checked.append(None)
+                problems.append(str(exc))
+        parts = statements(text, len(checked), problems) if text and quotes else []
+        years = {s['content_sha256']: str(s.get('year')) for s in sources}
         for part in parts:
             # The year of a cited work may appear in the text; every other number has to come from its own quotation.
-            mine = [checked[n - 1] for n in part['quotes']]
+            mine = [checked[n - 1] for n in part['quotes'] if 0 < n <= len(checked)]
+            if not all(mine):
+                continue  # The quotation itself was refused: its numbers are not known.
             held = {n for q in mine for n in q['numbers']} | numbers(question) | {years[q['source']['content_sha256']] for q in mine}
-            loose = sorted(numbers(part['text']) - held)
+            loose = sorted(numbers(NAME.sub(' ', part['text'])) - held)
             if loose:
-                raise ContractError('Estos números no están en la frase que cita su afirmación: ' + ', '.join(loose) + '. Cita la '
-                                    'frase que los trae, o escríbelos como los escribe el artículo.')
+                problems.append(f'En «{part["text"][:60]}…» estos números no están en la frase que cita su afirmación: ' + ', '.join(loose)
+                                + '. Cita la frase que los trae, o escríbelos como los escribe el artículo.')
     with lock(folder(root, project)):
         record = load(path)
-        if not_found and len(record['searched']) < 2:
-            raise ContractError('Antes de decir que no está, busca con al menos dos formulaciones en el idioma de los '
-                                'artículos: ez find con --terms, una por formulación.')
-        for key in ('text', 'parts', 'quotes', 'missing', 'suggested'):
-            record.pop(key, None)
-        record.update(question=question, status='not_found' if not_found else 'partial' if missing else 'answered',
-                      answered_at=now(), corpus=sorted(s['content_sha256'] for s in sources))
-        if checked:
-            record.update(text=text, parts=parts, quotes=checked)
-        if missing:
-            record.update(missing=missing, suggested=suggested)
+        if not only_aside and not_found:
+            if len(record['searched']) < 2:
+                problems.append('Antes de decir que no está, busca con al menos dos formulaciones en el idioma de los artículos: ez find '
+                                'con --terms, una por formulación.')
+            settled = dict(record, quotes=[q for q in checked if q], set_aside={**record.get('set_aside', {}), **aside})
+            if left := undecided(settled, sources):
+                held = ids(sources)
+                problems.append(f'No se puede decir que no está con {len(left)} artículos que coinciden y nadie decidió: '
+                                + '; '.join(f'{held[s["content_sha256"]]} ({(start_of(root, s) or about(s)["citation"])[:70]})' for s in left[:40])
+                                + (f' y {len(left) - 40} más' if len(left) > 40 else '')
+                                + '. Léelos y descártalos con --set-aside "<motivo>: <id>, <id>", o cítalos.')
+        refuse(problems)
+        record['set_aside'] = {**record.get('set_aside', {}), **aside}
+        if not only_aside:
+            read = {pair_id(record['question'], part, record['quotes']): part['reading'] for part in record.get('parts', []) if part.get('reading')}
+            for key in ('text', 'parts', 'quotes', 'missing', 'suggested'):
+                record.pop(key, None)
+            record.update(question=question, status='not_found' if not_found else 'partial' if missing else 'answered',
+                          answered_at=now(), corpus=sorted(s['content_sha256'] for s in sources))
+            if checked:
+                for part in parts:
+                    if held := read.get(pair_id(question, part, checked)):
+                        part['reading'] = held
+                record.update(text=text, parts=parts, quotes=checked)
+                for quote in checked:
+                    record['set_aside'].pop(quote['source']['content_sha256'], None)
+            if missing:
+                record.update(missing=missing, suggested=suggested)
         save(path, record)
+    if not record.get('status'):
+        left = undecided(record, sources)
+        return {'kind': 'answer', 'project': project, 'question': question, 'status': 'searching', 'set_aside': len(record['set_aside']),
+                'undecided': listed(root, left, sources), 'next_action': (f'Quedan {len(left)} artículos por decidir. ' if left else '')
+                + 'Registra la respuesta con ez answer.'}
     page, _ = write_page(root, project)
     result, left = served(root, sources, record), unrecorded(root, project)
-    reviews = [near['citation'] for near in result.get('not_cited', []) if near.get('review')]
-    return dict(result, kind='answer', project=project, page_link=page, **({'searched_without_outcome': left} if left else {}),
-                must_do=(('Antes de entregarla: ' + '; '.join(reviews) + ' reúne varios estudios sobre este tema y tu respuesta no lo '
-                          'cita. Léelo y, si dice algo distinto, regístrala de nuevo con su frase. ' if reviews else '')
-                         + 'Dile a la persona la respuesta con cada artículo, su página y la frase exacta, y su marcador. '
-                         if checked else 'Dile a la persona, sin rodeos, que no lo encontraste en sus artículos y qué falta. ')
-                + ('Ofrécele la búsqueda de suggested para conseguirlo. ' if missing else '')
-                + 'No agregues nada de memoria.'
-                + (' not_cited son artículos cercanos al tema que la respuesta no usa: si alguno halló algo distinto de lo que '
-                   'dice, regístrala de nuevo con su frase antes de entregarla.' if result.get('not_cited') else '')
-                + (' searched_without_outcome son preguntas buscadas sin resultado registrado: si la persona las hizo, regístralas.'
-                   if left else '')
-                + (' Antes, haz leer lo que escribiste contra sus frases: ez check --project ' + project + ' (sección «Preguntarle '
-                   'a la bibliografía propia»).' if checked else ''),
-                next_action=(f'Si quiere sumar lo que falta: ez research "{question}" --project {project} --plan-only, y arma '
-                             'el plan con las búsquedas de suggested: '
-                             + ' '.join(f'--query openalex:"{s["query"]}"' for s in suggested if s['english'])
-                             if missing else 'Entrega la respuesta y ofrécele la página con todas sus preguntas (page_link).'))
+    return dict(delivery(root, sources, result), kind='answer', project=project, page_link=page,
+                **({'searched_without_outcome': left} if left else {}), **steps(root, project, sources, result),
+                **({'to_get_it': f'Si quiere sumar lo que falta: ez research "{question}" --project {project} --plan-only, y arma el plan con '
+                    'las búsquedas de suggested: ' + ' '.join(f'--query openalex:"{s["query"]}"' for s in suggested if s['english'])}
+                   if missing else {}))
+
+
+def delivery(root, sources, value):
+    """An answer as the agent gets it: whole when it can be delivered, each statement beside its sentences with their marker,
+    because one that had to put the markers together wrote them wrong; and before that, only what is missing."""
+    if not value['ready']:
+        objected = [{'text': part['text'], 'reason': part['reading']['reason']} for part in value.get('parts', []) if part['reading']['state'] == 'differs']
+        account = dict(value.get('account') or {}, set_aside=sum(map(len, (value.get('account') or {}).get('set_aside', {}).values())))
+        return {**{k: value[k] for k in ('question', 'status', 'ready', 'problem', 'articles_added_since', 'undecided') if k in value},
+                'account': account, **({'objected': objected} if objected else {})}
+    by_hash = {s['content_sha256']: s for s in sources}
+
+    def sentence(quote):
+        source = by_hash[quote['source']['content_sha256']]
+        file = (source.get('provenance') or {}).get('original_filename')
+        return {'quote': quote['quote'], 'page': quote['page'], 'marker': quote['marker'], **names(root, source), **({'file': file} if file else {}),
+                **({'names_other_work': True} if quote.get('names_other_work') else {})}
+    return {**{k: v for k, v in value.items() if k not in ('text', 'parts', 'quotes')},
+            'statements': [{'text': part['text'], 'quotes': [sentence(value['quotes'][n - 1]) for n in part['quotes']],
+                            'read_by': part['reading'].get('reader')} for part in value.get('parts', [])]}
+
+
+def listed(root, chosen, sources, limit=40):
+    held = ids(sources)
+    rows = [{'id': held[s['content_sha256']], **names(root, s)} for s in chosen[:limit]]
+    return rows + ([f'y {len(chosen) - limit} más'] if len(chosen) > limit else [])
+
+
+def steps(root, project, sources, value):
+    """What is left before the person may hear it, one thing at a time and in order; only then, how to say it."""
+    if value['status'] == 'broken':
+        return {'next_action': 'Vuelve a buscarla con ez find: una frase ya no está en su PDF.'}
+    if value.get('undecided'):
+        return {'next_action': f'Todavía no la entregues: hay {value["account"]["undecided"]} artículos que coinciden y no decidiste. Mira sus '
+                               'páginas en texts. Descarta con ez answer "<la misma pregunta>" --project ' + project + ' --set-aside "<motivo>: <id>, <id>", '
+                               'sin repetir el texto; si alguno responde o contradice, regístrala de nuevo con su frase.'}
+    if any(part['reading']['state'] == 'differs' for part in value.get('parts', [])):
+        return {'next_action': 'Todavía no la entregues: una segunda lectura objetó lo de objected. Regístrala de nuevo con '
+                               'ez answer, con otra redacción u otra frase; lo que no cambies conserva su lectura.'}
+    if not value['ready']:
+        _, sheet, verdicts = reading_sheet(root, project, sources)
+        return {'next_action': 'Todavía no la entregues: falta la segunda lectura. Si vas a responder más preguntas ahora, hazla una vez al '
+                               f'final, para todas. Dale a un subagente económico solo esto: «Lee {sheet} y haz lo que dice al comienzo». '
+                               f'Después: ez check --project {project} --reader "<quién leyó>" --verdicts "{verdicts}". Sin subagentes, '
+                               'léelo tú y dilo en --reader.'}
+    return {'must_do': ('Dile a la persona, sin rodeos, que no lo encontraste en sus artículos y qué falta'
+                        + (', y lo más cercano con su página y su frase. ' if value.get('quotes') else '. ') if value['status'] == 'not_found' else
+                        'Dile a la persona la respuesta con cada artículo, su página, la frase exacta y su marcador. ')
+            + ('Ofrécele la búsqueda de suggested para conseguir lo que falta. ' if value.get('missing') else '') + 'No agregues nada de memoria.',
+            'next_action': 'Entrega la respuesta y ofrécele la página con todas sus preguntas (page_link).'}
 
 
 def served(root, sources, record):
-    """A saved answer, its sentences looked for again in the PDFs as they are today."""
+    """A saved answer, its sentences looked for again in the PDFs as they are today, and what was decided on each article."""
     kept, lost = [], 0
     for quote in record.get('quotes', []):
         try:
             kept.append(check_quote(root, sources, f'{quote["marker"]}: {quote["quote"]}'))
         except ContractError:
             lost += 1
-    corpus = {s['content_sha256'] for s in sources}
-    value = {'question': record['question'], 'status': record['status'], 'answered_at': record['answered_at'],
+    corpus, by_hash = {s['content_sha256'] for s in sources}, {s['content_sha256']: s for s in sources}
+    value = {'question': record['question'], 'status': record['status'], 'answered_at': record['answered_at'], 'ready': False,
              'searched': record['searched'], 'articles_searched': len(record['corpus']),
              'articles_added_since': len(corpus - set(record['corpus']))}
-    if record['status'] != 'not_found':
-        if not kept or lost:
-            # Without all its sentences the text may say more than what is left supports.
-            return dict(value, status='broken', problem='Una frase citada ya no se encuentra en su PDF: vuelve a preguntar.')
+    if lost:
+        # Without all its sentences the text may say more than what is left supports.
+        return dict(value, status='broken', problem='Una frase citada ya no se encuentra en su PDF: vuelve a preguntar.')
+    if kept:
         value.update(text=record['text'], parts=[dict(part, reading=part.get('reading') or {'state': 'pending'}) for part in record['parts']],
-                     quotes=[{k: v for k, v in q.items() if k != 'numbers'} for q in kept], must_tell=LIMITATION)
-    else:
-        value['must_tell'] = (f'No encontrado en lo buscado: {len(record["corpus"])} artículos, '
-                              f'{len(record["searched"])} formulaciones. No prueba que ningún artículo lo diga.')
+                     quotes=[{k: v for k, v in q.items() if k != 'numbers'} for q in kept])
+    value['must_tell'] = LIMITATION if record['status'] != 'not_found' else (
+        f'No encontrado en lo buscado: {len(record["corpus"])} artículos, {len(record["searched"])} formulaciones. No prueba que ningún '
+        'artículo lo diga.')
     if record.get('missing'):
         value.update(missing=record['missing'], suggested=record['suggested'])
-    cited, held = {q['source']['content_sha256'][:12] for q in record.get('quotes', [])}, {s['content_sha256'][:12]: s for s in sources}
-    named = {key: about(source) for key, source in held.items()}
-    near = [(named[key], held[key]) for key in record.get('about_it', []) if key in named and key not in cited]
-    if near and record['status'] != 'not_found':
-        value['not_cited'] = [{'citation': name['citation'], 'title': name['title'],
-                               **({'review': True} if is_review(root, source) else {})} for name, source in near]
+    if 'matched' in record:
+        held, left, reasons = ids(sources), undecided(record, sources), {}
+        for sha, why in record.get('set_aside', {}).items():
+            if sha in by_hash:
+                reasons.setdefault(why, []).append(f'{held[sha]} {about(by_hash[sha])["citation"]}')
+        cited = {q['source']['content_sha256'] for q in kept}
+        value['account'] = {'cited': len(cited), 'set_aside': reasons, 'undecided': len(left),
+                            'barely_match': len(corpus - cited - set(record['matched']) - set(record.get('set_aside', {})))}
+        if left:
+            value['undecided'] = listed(root, left, sources)
+    value['ready'] = not value.get('undecided') and all(part['reading']['state'] == 'faithful' for part in value.get('parts', []))
     return value
 
 
 def unrecorded(root, project):
     """Questions searched whose outcome nobody registered: an agent answering several can drop one without noticing."""
-    left = []
+    records = []
     for path in sorted(folder(root, project).glob('*.json')):
         try:
-            record = load(path)
+            records.append(load(path))
         except (ContractError, OSError, ValueError):
             continue
-        if record.get('project') == project and record.get('question') and not record.get('status') and not asked_before(
-                root, project, record['question'], record.get('about_it', [])):
-            left.append(record['question'])
-    return left
+    done = [r['question'] for r in records if r.get('status')]
+    return [r['question'] for r in records if not r.get('status') and not any(alike(r['question'], other) for other in done)]
 
 
 def saved(root, project, sources):
@@ -439,68 +623,102 @@ def saved(root, project, sources):
 
 READINGS = {'pending': 'Redacción del agente, sin segunda lectura', 'faithful': 'Una segunda lectura la halló fiel a su frase',
             'differs': 'Una segunda lectura la objeta'}
+READER = '''Encargo: compara cada afirmación con las frases que cita. No uses nada que sepas del tema ni abras otros archivos.
+
+Es «fiel» si lo que la afirmación dice que se halló está en sus frases: misma relación y sentido, medida, excepciones y cautela.
+El contexto (quiénes, material, diseño, autores) puede venir del comienzo del artículo, que también dice en qué sentido usa cada
+palabra. Resumir está bien.
+Es «no» si agrega un hallazgo, lo invierte, lo generaliza, lo afirma con más seguridad, traduce mal o da un contexto que el
+comienzo contradice. Si el contexto solo no aparece ahí, es fiel.
+
+Escribe en {verdicts} una línea por afirmación, con todas, y nada más:
+<id>: fiel
+<id>: no: <qué dice de más, de menos o distinto>
+Después responde solo cuántas leíste y cuántas son «no».
+'''
 
 
-def check(root, project, verdicts=()):
-    """What the answers say beside the sentences they quote, for a second reader, and what that reader found.
+def pairs(root, project, sources):
+    """(path, record, part, id, quotes) of every statement of every answer whose sentences are still there."""
+    for path in sorted(folder(root, project).glob('*.json')):
+        record = load(path)
+        if record.get('parts') and served(root, sources, record)['status'] != 'broken':
+            for part in record['parts']:
+                yield path, record, part, pair_id(record['question'], part, record['quotes']), [record['quotes'][n - 1] for n in part['quotes']]
 
-    The question is left out on purpose: the reader judges whether one says what the other does, and knowing what the
-    person wanted to hear only gets in the way. The start of the article goes in because a word on its own can be read in two
-    ways («terms» are not the school's when the article is about definitions), and because who took part and how is
-    usually there and not in the sentence: without it a reader objected 16 of 39 true statements (2026-12-25).
-    """
+
+def reading_sheet(root, project, sources):
+    """(How many statements nobody has read, the file for whoever reads them, the file where they write.) The question is left
+    out on purpose: knowing what the person wanted to hear only gets in the way. The start of the article goes in because a word
+    on its own can be read in two ways, and because who took part and how is usually there and not in the sentence: without it a
+    reader objected 16 of 39 true statements (2026-12-25). It is a file so that the agent hands it over without reading it."""
     from .themes import front
     from .vault import page_cache
-    sources = library(root, project)
-    by_hash = {s['content_sha256']: s for s in sources}
-    given = {}
-    for verdict in verdicts or ():
-        match = re.fullmatch(r'\s*([0-9a-f]{16})\s*:\s*(?:(fiel)|no\s*:\s*(\S.*))\s*', verdict, re.S)
-        if not match:
-            raise ContractError('Cada --verdict es "<id>: fiel" o "<id>: no: <qué dice de más, de menos o distinto>".')
-        given[match[1]] = {'state': 'faithful', 'read_at': now()} if match[2] else {
-            'state': 'differs', 'reason': ' '.join(match[3].split()), 'read_at': now()}
-    pending, objected, known, starts = [], [], set(), {}
+    held, by_hash, starts, lines = ids(sources), {s['content_sha256']: s for s in sources}, {}, []
+    for _, _, part, name, quotes in pairs(root, project, sources):
+        if not part.get('reading'):
+            for q in quotes:
+                sha = q['source']['content_sha256']
+                starts.setdefault(held[sha], front(page_cache(root, by_hash[sha])))
+            lines.append('\n'.join([f'{name}', f'  afirma: {part["text"]}',
+                                    *(f'  frase, del artículo {held[q["source"]["content_sha256"]]}: {q["quote"]}' for q in quotes)]))
+    base = Path(root) / 'answers'
+    sheet, verdicts = (base / f'{name}-{digest(project)[:16]}.txt' for name in ('lectura', 'veredictos'))
+    if lines:
+        sheet.write_text(READER.format(verdicts=verdicts) + '\nAFIRMACIONES\n\n' + '\n\n'.join(lines) + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n'
+                         + '\n\n'.join(f'[{name}]\n{text}' for name, text in starts.items()) + '\n', encoding='utf-8')
+    return len(lines), str(sheet), str(verdicts)
+
+
+def check(root, project, verdicts=(), reader=None, file=None, show=False):
+    """The second reading: what is left to read, or what a reader found."""
+    sources, given, problems = library(root, project), {}, []
+    lines = list(verdicts or ())
+    if file:
+        try:
+            lines += [line for line in Path(file).read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+        except (OSError, UnicodeDecodeError):
+            raise ContractError(f'No se puede leer {file}: ¿el lector lo escribió?') from None
+    for verdict in lines:
+        match = re.fullmatch(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(fiel)\.?|no\s*:\s*(\S.*))\s*', verdict, re.S)
+        if match:
+            given[match[1]] = {'state': 'faithful' if match[2] else 'differs', **({} if match[2] else {'reason': ' '.join(match[3].split())})}
+        else:
+            problems.append(f'«{verdict[:60]}» no tiene la forma "<id>: fiel" o "<id>: no: <qué dice de más, de menos o distinto>".')
+    if lines and not (reader or '').strip():
+        problems.append('Di quién leyó con --reader (por ejemplo «subagente Haiku», o «el mismo agente que escribió»): la página lo muestra.')
+    refuse(problems)
     with lock(folder(root, project)):
-        for path in sorted(folder(root, project).glob('*.json')):
-            record = load(path)
-            if not record.get('parts') or served(root, sources, record)['status'] == 'broken':
-                continue
-            changed = False
-            for number, part in enumerate(record['parts']):
-                quotes = [record['quotes'][n - 1] for n in part['quotes']]
-                # The id is of what is read: another wording or another quotation is another pair, still unread.
-                pair = digest([record['question'], number, part['text'], [q['quote'] for q in quotes]])[:16]
-                known.add(pair)
-                if pair in given:
-                    part['reading'], changed = given[pair], True
-                reading = part.get('reading') or {'state': 'pending'}
-                if reading['state'] == 'differs':
-                    objected.append({'question': record['question'], 'text': part['text'], 'reason': reading['reason']})
-                elif reading['state'] == 'pending':
-                    for q in quotes:
-                        sha = q['source']['content_sha256']
-                        starts.setdefault(sha[:12], front(page_cache(root, by_hash[sha])))
-                    pending.append({'id': pair, 'text': part['text'], 'quotes': [
-                        {'quote': q['quote'], 'article': q['source']['content_sha256'][:12]} for q in quotes]})
-            if changed:
-                save(path, record)
-    unknown = sorted(set(given) - known)
-    if unknown:
-        raise ContractError('Estos pares ya no existen, quizá la respuesta cambió: ' + ', '.join(unknown) + '. Pide la lista otra vez.')
+        held = list(pairs(root, project, sources))
+        unknown = sorted(set(given) - {name for _, _, _, name, _ in held})
+        if unknown:
+            raise ContractError('Estos pares ya no existen, quizá la respuesta cambió: ' + ', '.join(unknown) + '. Pide la lista otra vez.')
+        changed = {}
+        for path, record, part, name, _ in held:
+            if name in given:
+                part['reading'] = dict(given[name], reader=' '.join(reader.split()), read_at=now())
+                changed[path] = record
+        for path, record in changed.items():
+            save(path, record)
+        if file and given:
+            Path(file).unlink()
+    left, sheet, target = reading_sheet(root, project, sources)
+    objected = [{'question': record['question'], 'text': part['text'], 'reason': part['reading']['reason']}
+                for _, record, part, _, _ in held if (part.get('reading') or {}).get('state') == 'differs']
     page, _ = write_page(root, project)
-    return {'kind': 'check', 'project': project, 'pending': pending, 'article_starts': starts, 'objected': objected, 'page_link': page,
-            'must_do': ('Que los lea otro lector si puedes iniciar uno (un subagente, sin la pregunta ni tu conversación); si no, '
-                        'léelos tú. Para cada par, lo que text dice que se halló tiene que estar en sus quotes: misma relación y '
-                        'sentido, medida, excepciones y cautela. El contexto (quiénes, material, diseño, autores) puede venir de '
-                        'article_starts, el comienzo de ese artículo, que también dice en qué sentido usa cada palabra. Resumir está '
-                        'bien. Es «no» si agrega un hallazgo, lo invierte, lo generaliza, lo afirma con más seguridad, traduce mal o '
-                        'da un contexto que el comienzo contradice; si el contexto solo no aparece ahí, es fiel.' if pending else
-                        'Todo lo escrito tiene segunda lectura.')
-            + (' Lo de objected no se lo cuentes a la persona como hallazgo: corrígelo con ez answer.' if objected else ''),
-            'next_action': (f'ez check --project {project} --verdict "<id>: fiel" --verdict "<id>: no: <motivo>"' if pending else
-                            f'Corrige con ez answer "<question>" --project {project}, con las mismas frases y otra redacción.'
-                            if objected else 'Entrega la respuesta.')}
+    rows, _ = saved(root, project, sources)
+    touched = {record['question'] for record in changed.values()}
+    deliver = [delivery(root, sources, row) for row in rows if row['ready'] and row['question'] in touched]
+    return {'kind': 'check', 'project': project, 'unread': left, 'objected': objected, **({'deliver': deliver} if deliver else {}),
+            'ready': [r['question'] for r in rows if r['ready']], 'not_ready': [r['question'] for r in rows if not r['ready']],
+            'page_link': page, **({'sheet': Path(sheet).read_text(encoding='utf-8') if show else sheet} if left else {}),
+            'next_action': (f'Dale a un subagente económico solo esto: «Lee {sheet} y haz lo que dice al comienzo». Después: ez check --project '
+                            f'{project} --reader "<quién leyó>" --verdicts "{target}". Sin subagentes, léelo tú y dilo en --reader.' if left else
+                            f'No cuentes lo de objected como hallazgo: corrígelo con ez answer "<question>" --project {project}, con otra '
+                            'redacción u otra frase; lo que no cambies conserva su lectura.' if objected else
+                            'En not_ready quedan artículos sin decidir: pide cada una con ez find.' if any(not r['ready'] for r in rows) else
+                            'Entrega lo de deliver: cada afirmación con su artículo, la página, la frase exacta y su marcador, copiados de ahí.' if deliver else
+                            'Todo tiene segunda lectura. Para entregar una respuesta, pídela con ez find y la misma pregunta.')}
 
 
 def reference_list(pages):
@@ -599,7 +817,9 @@ def write_page(root, project):
                         for p in parts if p['reading']['state'] == 'differs')
         states = {p['reading']['state'] for p in parts}
         if states and not notes:
-            notes = f'<p class="where soft">{READINGS["pending" if "pending" in states else "faithful"]}.</p>'
+            readers = sorted({p['reading'].get('reader') or 'sin decir quién' for p in parts if p['reading']['state'] == 'faithful'})
+            notes = (f'<p class="where soft">{READINGS["pending" if "pending" in states else "faithful"]}'
+                     + (f' ({escape(", ".join(readers))})' if readers and 'pending' not in states else '') + '.</p>')
         return (f'<p>{text}</p>' if text else '') + notes
 
     used, answered, gaps = {}, [], []
@@ -625,10 +845,13 @@ def write_page(root, project):
             missing += f'<p class="where">Sumaste {since} artículo{"s" if since > 1 else ""} desde entonces: vuelve a preguntarlo.</p>'
         state = STATUSES.get(row['status'], 'Hay que volver a preguntarla')
         css = 'gap' if row['status'] == 'not_found' else 'broken' if row['status'] == 'broken' else 'ok'
-        if row.get('not_cited'):
-            missing += ('<details class="where"><summary>Otros artículos tuyos cercanos al tema, que esta respuesta no cita</summary><ul>'
-                        + ''.join(f'<li>{escape(near["citation"])}: {escape(near["title"] or "")}</li>' for near in row['not_cited'])
-                        + '</ul></details>')
+        account = row.get('account') or {}
+        if account.get('undecided'):
+            missing += (f'<p class="where objected">Sin terminar: {account["undecided"]} artículos que coinciden con la pregunta y nadie revisó.</p>')
+        if account.get('set_aside'):
+            missing += ('<details class="where"><summary>Artículos que coinciden con la pregunta y esta respuesta no usa</summary><ul>'
+                        + ''.join(f'<li>{escape(why)}: {escape(", ".join(name.split(" ", 1)[1] for name in names_))}</li>'
+                                  for why, names_ in account['set_aside'].items()) + '</ul></details>')
         note = row.get('problem') or (row['must_tell'] if row['status'] == 'not_found' else '')
         (gaps if css != 'ok' else answered).append(
             f'<article class="{css}" data-row><p class="state">{state}</p><h3>{escape(row["question"])}</h3>'
@@ -657,6 +880,8 @@ def write_page(root, project):
         name, times, cites = about(source), used.get(source['source_id'], 0), inside[source['source_id']]
         mine = member[source['source_id']]
         notes = [name['citation']] if name['citation'] != source.get('title') else ['sin autor ni año confirmados']
+        if start := start_of(root, source):
+            notes.append(f'empieza: {start}')
         if cites:
             notes.append(f'citado por {cites} de tus otros artículos')
         if times:

@@ -29,6 +29,10 @@ OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:�
                      'cierres el turno: espera con ez wait, y si podés, delegá esa espera a un subagente barato que no lea nada.')
 
 
+# For the commands that ask a person's own PDFs: the rules above are about NotebookLM, which has no part in them, and in an
+# audit every one of those answers carried them (2026-12-27).
+OWN_REMINDER = ('Reglas EZ: lo que digas de estos artículos sale de una frase registrada con ez answer, con su artículo y su página; '
+                'nada de memoria ni de la web, y nada se entrega hasta que next_action lo diga.')
 FULL = False  # --full: every detail in JSON answers; set by main() for each call
 # Details a host agent does not need to decide its next step. Every check re-sends the agent's whole context, and a 56 KB
 # status (mostly the works excluded at screening) cost thousands of tokens per check in a live run (2026-10-11).
@@ -304,7 +308,7 @@ def emit(value, machine=False, reminder=True, complete_claims=False, claim_acces
             value = dict(value, read=section)
         value = value if FULL else compact(value, complete_claims=complete_claims, claim_access=claim_access)
         if reminder:
-            value = dict(value, operator_reminder=OPERATOR_REMINDER)
+            value = dict(value, operator_reminder=reminder if isinstance(reminder, str) else OPERATOR_REMINDER)
     # No indentation: an agent reads compact JSON as well, and indentation added about a third more tokens.
     print(json.dumps(value, ensure_ascii=False, separators=(',', ':')) if machine else render(value))
 
@@ -1182,14 +1186,20 @@ def main(argv=None):
     p.add_argument('question'); p.add_argument('--project', required=True)
     p.add_argument('--terms', action='append', metavar='FORMULACIÓN', help='La pregunta con las palabras y el idioma de los artículos (repetible).')
     p.add_argument('--again', action='store_true', help='Buscar de nuevo una pregunta ya respondida.')
+    p.add_argument('--from', type=int, default=0, dest='start', metavar='N', help='Seguir la lista de artículos desde el número N (lo da next_batch).')
     p = sub.add_parser('answer', help='Registrar la respuesta a una pregunta ya buscada: EZ comprueba cada frase en su página.')
     p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--text')
-    p.add_argument('--quote', action='append', metavar='"MARCADOR: FRASE"', help='Frase exacta con el marcador de ez find (repetible).')
+    p.add_argument('--quote', action='append', metavar='"MARCADOR: FRASE"', help='"<id>-p<página>: <frase exacta>", con el id de ez find (repetible).')
+    p.add_argument('--set-aside', action='append', metavar='"MOTIVO: ID, ID"', help='Artículos que coinciden y no responden, con el motivo (repetible; también solo, sin --text).')
+    p.add_argument('--file', metavar='ARCHIVO', help='La respuesta escrita en un archivo JSON, cada afirmación junto a sus frases, en lugar de --text y --quote.')
     p.add_argument('--missing', help='Lo que los artículos no dicen.'); p.add_argument('--not-found', action='store_true')
     p.add_argument('--search', action='append', metavar='BÚSQUEDA', help='Búsqueda para conseguir lo que falta, al menos una en inglés (repetible).')
     p = sub.add_parser('check', help='Comparar lo escrito en cada respuesta con las frases que cita, para una segunda lectura.')
     p.add_argument('--project', required=True)
     p.add_argument('--verdict', action='append', metavar='"ID: fiel"', help='Lo que halló el lector: "<id>: fiel" o "<id>: no: <motivo>" (repetible).')
+    p.add_argument('--verdicts', metavar='ARCHIVO', help='El archivo donde el lector escribió una línea por afirmación.')
+    p.add_argument('--reader', metavar='QUIÉN', help='Quién leyó; la página lo muestra.')
+    p.add_argument('--show', action='store_true', help='Devolver lo que hay que leer en la respuesta, además de en el archivo.')
     p = sub.add_parser('recall', help='Recuperar afirmaciones entregadas y pasajes; la coincidencia no prueba suficiencia.')
     p.add_argument('question', nargs='+', help='Pregunta completa; no se consume una palabra como proyecto.'); p.add_argument('--project', help='Proyecto explícito; se elige automáticamente sólo si hay uno.')
     p.add_argument('--limit', type=int, default=8, help='Afirmaciones a devolver (8 por defecto).')
@@ -1288,17 +1298,24 @@ def main(argv=None):
             return 4 if result.get('valid') is False else 0
         if args.command == 'add':
             from .adding import add
-            emit(add(root, args.project, args.path), args.json)
+            emit(add(root, args.project, args.path), args.json, reminder=OWN_REMINDER)
             return 0
         if args.command == 'check':
             from .answers import check
-            emit(check(root, args.project, args.verdict), args.json)
+            emit(check(root, args.project, args.verdict, args.reader, args.verdicts, args.show), args.json, reminder=OWN_REMINDER)
             return 0
         if args.command in ('find', 'answer'):
             from . import answers
-            emit(answers.find(root, args.project, args.question, args.terms, args.again) if args.command == 'find' else
-                 answers.answer(root, args.project, args.question, args.text, args.quote, args.missing, args.search,
-                                args.not_found), args.json)
+            if args.command == 'find':
+                emit(answers.find(root, args.project, args.question, args.terms, args.again, args.start), args.json, reminder=OWN_REMINDER)
+                return 0
+            text, quotes, aside, missing, search, absent = args.text, args.quote or [], args.set_aside or [], args.missing, args.search, args.not_found
+            if args.file:
+                if text or quotes:
+                    raise ContractError('La respuesta va en --file o en --text y --quote, no en los dos.')
+                text, quotes, more, held, wanted, none = answers.from_file(args.file)
+                aside, missing, search, absent = [*aside, *more], missing or held, search or wanted, absent or none
+            emit(answers.answer(root, args.project, args.question, text, quotes, missing, search, absent, aside), args.json, reminder=OWN_REMINDER)
             return 0
         if args.command == 'curate':
             from .knowledge import extract, extraction_plan
@@ -1497,7 +1514,8 @@ def main(argv=None):
             emit(engine.state, args.json)
             return result
     except (ContractError, ValueError, OSError, KeyError) as exc:
-        emit({'error': type(exc).__name__, 'next_action': str(exc), 'answer': {'status': 'unavailable'}}, args.json)
+        emit({'error': type(exc).__name__, 'next_action': str(exc), 'answer': {'status': 'unavailable'}}, args.json,
+             reminder=OWN_REMINDER if args.command in ('add', 'find', 'answer', 'check') else True)
         return 4 if isinstance(exc, ContractError) else 1
 
 

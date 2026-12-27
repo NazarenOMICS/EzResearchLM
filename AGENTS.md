@@ -11,9 +11,9 @@ repeats them in `operator_reminder`.
 
 1. Every statement about the literature comes from EZ, with its author-year `citation` and
    its `[EZ:…]` marker.
-2. When the person has their own PDFs, `ez add <folder> --project <project>` takes them all without
-   NotebookLM, and their questions go through `ez find` and `ez answer` («Preguntarle a la
-   bibliografía propia» in `docs/agent/entrega.md`). Follow-ups, in this order: claims already delivered; `ez recall "<question>" --project
+2. When the person has their own PDFs, read `docs/agent/pdfs-propios.md`, one page, and nothing else:
+   `ez add`, `ez find`, `ez answer` and `ez check` do it without NotebookLM. Of these rules only 1, 3
+   and 6 apply there. For a research run, follow-ups go in this order: claims already delivered; `ez recall "<question>" --project
    <project>` (delivered claims and the full text of the project's PDFs, in seconds).
    For one identified existing PDF, use `ez pdf "<question>" --project <project> --source
    <id-or-DOI-or-hash>` to read pages and `ez pdf-claim` to preserve a host proposal with its
@@ -101,6 +101,7 @@ summary of a summary is how a withheld claim gets told as confirmed.
 
 | When | Read |
 |---|---|
+| The person has a folder of PDFs and asks about them | `docs/agent/pdfs-propios.md` |
 | Talking to a new person, follow-ups, your own reasoning | `docs/ez-host-operator.md` |
 | Plan, screening, PDFs, inbox, identity | `docs/agent/corpus.md` |
 | Verification, drafting, export, updates | `docs/agent/entrega.md` |

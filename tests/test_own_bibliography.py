@@ -1,6 +1,7 @@
 """Pointing at a folder, reading its map, and asking it. Every PDF here is synthetic."""
 from pathlib import Path
 import json
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -8,7 +9,7 @@ from unittest.mock import patch
 from ez import answers
 from ez.adding import add
 from ez.contracts import ContractError
-from ez.themes import absent_works, abstract_end, printed_keywords, survey
+from ez.themes import absent_works, printed_keywords, survey
 from local_pdf_fixture import make_pdf
 
 RESULT = 'The blue counter rose from 12 to 30 units after the second week of trials.'
@@ -39,10 +40,28 @@ class OwnBibliographyTests(unittest.TestCase):
     def load(self, lookup=None):
         return add(self.root, 'p', self.folder, lookup=lookup or self.lookup)
 
-    def marker(self, page=2):
-        found = answers.find(self.root, 'p', QUESTION, TERMS, again=True)
-        first = next(c for c in found['candidates'] if RESULT in ' '.join(c['text'].split()))
-        return first['marker'].rsplit('-p', 1)[0] + f'-p{page}]: '
+    def marker(self, page=2, name='one.pdf'):
+        """How the agent names a page: the short id of the article, as find gives it."""
+        from hashlib import sha256
+        return answers.ids(answers.library(self.root, 'p'))[sha256((self.folder / name).read_bytes()).hexdigest()] + f'-p{page}: '
+
+    def search(self, terms=TERMS, question=QUESTION, **more):
+        return answers.find(self.root, 'p', question, terms, **more)
+
+    def settle(self, question=QUESTION):
+        """Set aside whatever an answer left undecided, and read what it wrote."""
+        left = answers.answer(self.root, 'p', question, set_aside=['nombra el tema: ' + self.marker().split('-')[0]]).get('undecided', [])
+        if left:
+            answers.answer(self.root, 'p', question, set_aside=['nombra el tema: ' + ', '.join(row['id'] for row in left)])
+        return self.read()
+
+    def read(self, verdict='fiel'):
+        sheet = answers.check(self.root, 'p', show=True).get('sheet', '')
+        names = re.findall(r'^([0-9a-f]{8})$', sheet, re.M)
+        return answers.check(self.root, 'p', [f'{name}: {verdict}' for name in names], reader='otro lector') if names else None
+
+    def page(self):
+        return (self.root.parent / 'projects' / 'p' / 'bibliografia.html').read_text(encoding='utf-8')
 
     def refuses(self, words, *args, **kwargs):
         with self.assertRaises(ContractError) as caught:
@@ -94,79 +113,126 @@ class OwnBibliographyTests(unittest.TestCase):
             del item['published-print']
             self.assertEqual(crossref('10.0000/one')['year'], 2016)
 
-    def test_an_article_on_the_subject_is_shown_even_if_no_passage_of_it_was(self):
+    def test_every_article_that_matches_has_a_row_and_none_is_left_out_in_silence(self):
         for n in range(12):
             make_pdf(self.folder / f'near{n}.pdf', article(f'Imaginary note number {n} on towns', 'Blue counter increase, blue counter units after two weeks. ' * 4))
-        make_pdf(self.folder / 'against.pdf', ['Blue counter increase after two weeks was not found\n' + 'Towns were visited by nobody. ' * 14 + '\nNothing changed in this imaginary trial.\n'
-                                              'Keywords: towns\nIntroduction\n' + 'filler words here ' * 40, 'Results\nNo change.'])
+        make_pdf(self.folder / 'apart.pdf', article('A town with nothing in it', 'Nobody measured anything here. ' * 4))
         self.load()
-        found = answers.find(self.root, 'p', QUESTION, TERMS)
-        near = {row['citation']: row for row in found['about_it']}
-        self.assertIn('against', near)
-        self.assertIn('Nothing changed', near['against']['abstract_end'])
-        one = next(s for s in answers.library(self.root, 'p') if s.get('doi'))
-        marker = f'[EZ:pdf-{one["content_sha256"][:12]}-p2]: '
-        # What is near the subject and the answer leaves out is said to the agent and shown to the person.
-        given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 unidades.', [marker + RESULT])
-        self.assertIn('against', [row['citation'] for row in given['not_cited']])
-        self.assertIn('not_cited', given['must_do'])
-        page = (self.root.parent / 'projects' / 'p' / 'bibliografia.html').read_text(encoding='utf-8')
-        self.assertIn('cercanos al tema, que esta respuesta no cita', page)
+        whole = self.search()
+        self.assertEqual((whole['matching'], len(whole['articles']), 'next_batch' in whole), (13, 13, False))
+        self.assertEqual(len(whole['barely_match']), 3)
+        self.assertTrue(all(row['passages'] for row in whole['articles']))
+        # What does not fit in one answer is announced, with the command that brings it, until there is none.
+        with patch.object(answers, 'BATCH', 2500):
+            seen, start = [], 0
+            while True:
+                part = self.search(start=start)
+                seen += [row['id'] for row in part['articles']]
+                start += len(part['articles'])
+                if 'next_batch' not in part:
+                    break
+                self.assertIn(f'--from {start}', part['next_batch'])
+                self.assertIn('sin mostrar', part['next_action'])
+        self.assertGreater(start, len(part['articles']))
+        self.assertEqual(seen, [row['id'] for row in whole['articles']])
 
-    def test_a_review_left_out_is_read_before_delivering(self):
-        make_pdf(self.folder / 'review.pdf', article('A systematic review of blue counter increase', 'Blue counter units. ' * 3))
+    def test_an_article_about_something_else_is_only_named(self):
+        make_pdf(self.folder / 'apart.pdf', ['A town with nothing in it\nNobody measured anything here. ' + 'Streets were empty again. ' * 6])
         self.load()
-        one = next(s for s in answers.library(self.root, 'p') if s.get('doi'))
-        answers.find(self.root, 'p', QUESTION, TERMS)
-        given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [f'[EZ:pdf-{one["content_sha256"][:12]}-p2]: ' + RESULT])
-        self.assertEqual([row['citation'] for row in given['not_cited'] if row.get('review')], ['review'])
-        self.assertTrue(given['must_do'].startswith('Antes de entregarla: review'))
+        found = self.search()
+        self.assertEqual(found['matching'], 3)
+        self.assertEqual([name[7:] for name in found['barely_match']], ['A town with nothing in it Nobody measured anything here. Streets were empty again. '[:83]])
+
+    def test_an_article_without_a_record_shows_how_it_begins(self):
+        self.load()
+        rows = {row['citation']: row for row in self.search()['articles']}
+        self.assertTrue(rows['two']['starts_with'].startswith('Second imaginary study'))
+        self.assertIn('First imaginary study', next(row['title'] for name, row in rows.items() if 'Example' in name))
+        self.assertIn('empieza: Second imaginary study', self.page())
+
+    def test_the_text_folder_holds_what_the_check_compares_with(self):
+        self.load()
+        folder = Path(self.search()['texts'])
+        self.assertEqual(len(list(folder.glob('*.txt'))), 3)
+        name = self.marker().split('-')[0]
+        text = (folder / f'{name}.txt').read_text(encoding='utf-8')
+        self.assertIn(f'===== {name}-p2 =====', text)
+        self.assertIn(f'===== {name}-p3 (lista de referencias) =====', text)
+        self.assertIn(RESULT, ' '.join(text.split()))
+        (folder / 'gone.txt').write_text('an article that is no longer here', encoding='utf-8')
+        self.search()
+        self.assertFalse((folder / 'gone.txt').exists())
+
+    def test_an_answer_waits_until_every_matching_article_is_decided(self):
+        self.load()
+        self.search()
+        given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 unidades.', [self.marker() + RESULT])
+        self.assertEqual((given['ready'], sorted(row['citation'] for row in given['undecided'])), (False, ['three', 'two']))
+        self.assertIn('no la entregues', given['next_action'])
+        self.assertIn('Sin terminar: 2 artículos', self.page())
+        # Asked again in another conversation, it says what is missing instead of passing for finished.
+        again = self.search()
+        self.assertEqual((again['already_answered']['ready'], sorted(row['citation'] for row in again['articles'])), (False, ['three', 'two']))
+        two, three = (self.marker(name=name).split('-')[0] for name in ('two.pdf', 'more/three.pdf'))
+        given = answers.answer(self.root, 'p', QUESTION, set_aside=[f'solo nombra el contador: {two}, {three}'])
+        self.assertEqual((given['ready'], given['account']['undecided'], given['account']['set_aside']), (False, 0, 2))
+        self.assertIn('segunda lectura', given['next_action'])
+        # Read, it comes whole and ready to be told, with the marker written by EZ.
+        read = self.read()
+        self.assertEqual(read['ready'], [QUESTION])
+        told = read['deliver'][0]
+        quote = told['statements'][0]['quotes'][0]
+        self.assertEqual((told['statements'][0]['text'], quote['quote'], quote['page'], quote['file']), ('Subió de 12 a 30 unidades.', RESULT, 2, 'one.pdf'))
+        self.assertRegex(quote['marker'], r'^\[EZ:pdf-[0-9a-f]{12}-p2\]$')
+        self.assertEqual(told['account']['set_aside'], {'solo nombra el contador': [f'{two} two', f'{three} three']})
+        self.assertIn('solo nombra el contador: two, three', self.page())
+        self.refuses('motivo en dos palabras', set_aside=[f'no: {two}'])
+        self.refuses('no es un artículo', set_aside=['habla de otra cosa: 000000'])
+
+    def test_articles_can_be_set_aside_while_reading(self):
+        self.load()
+        self.search()
+        given = answers.answer(self.root, 'p', QUESTION, set_aside=['solo lo nombra: ' + self.marker(name='two.pdf').split('-')[0]])
+        self.assertEqual((given['status'], len(given['undecided'])), ('searching', 2))
+        self.assertEqual(len(self.search()['articles']), 2)
 
     def test_a_question_searched_and_never_registered_is_named(self):
         self.load()
         answers.find(self.root, 'p', '¿Bajó el contador rojo?', ['red counter fell'])
+        self.search()
         given = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 unidades.', [self.marker() + RESULT])
         self.assertEqual(given['searched_without_outcome'], ['¿Bajó el contador rojo?'])
 
     def test_a_marker_inside_the_text_is_explained(self):
         self.load()
+        self.search()
         self.refuses('solo en --quote', 'Subió de 12 a 30 unidades [EZ:pdf-000000000000-p2].', [self.marker() + RESULT])
 
     def test_an_answer_needs_its_sentence_on_its_page_and_survives_a_new_conversation(self):
         self.load()
-        marker = self.marker()
-        saved = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [marker + RESULT])
-        self.assertEqual((saved['status'], saved['quotes'][0]['page']), ('answered', 2))
-        self.assertIn('Example', saved['quotes'][0]['source']['citation'])
+        self.search()
+        saved = answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [self.marker() + RESULT])
+        self.assertEqual((saved['status'], saved['ready'], 'statements' in saved), ('answered', False, False))
+        self.assertIn('Example', self.settle()['deliver'][0]['statements'][0]['quotes'][0]['citation'])
         # An agent that follows the instructions brings its formulations; that is not asking for a new search.
-        later = answers.find(self.root, 'p', QUESTION, TERMS)
-        self.assertEqual(later['already_answered']['text'], 'Subió de 12 a 30.')
-        self.assertNotIn('candidates', later)
-        self.assertIn('candidates', answers.find(self.root, 'p', QUESTION, TERMS, again=True))
-        # The same question with no word in common is recognised by the articles on its subject.
-        self.assertNotIn('asked_before', answers.find(self.root, 'p', '¿Creció aquel medidor celeste?', TERMS))
-        with patch.object(answers, 'ABOUT_IT', 1):
-            other = answers.find(self.root, 'p', '¿Creció aquel medidor celeste?', TERMS)
-            self.assertNotIn('asked_before', other)
-            answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [self.marker() + RESULT])
-            other = answers.find(self.root, 'p', '¿Creció aquel medidor celeste?', TERMS)
-            self.assertEqual([row['text'] for row in other['asked_before']], ['Subió de 12 a 30.'])
-            # What was asked in other words and answered is not left over.
-            self.assertEqual(answers.unrecorded(self.root, 'p'), [])
-        # Nothing changed, so it is served at once; searching again is asked for with --terms.
-        self.assertNotIn('candidates', later)
-        self.assertEqual(answers.find(self.root, 'p', '¿Cuánto subió ese contador azul?', TERMS)['asked_before'][0]['question'], QUESTION)
+        later = self.search()
+        self.assertEqual(later['already_answered']['statements'][0]['text'], 'Subió de 12 a 30.')
+        self.assertNotIn('articles', later)
+        self.assertEqual(len(self.search(again=True)['articles']), 3)
+        # Whether another question is this one in other words is for the agent to see: it gets the ones already answered.
+        self.assertEqual(self.search(question='¿Creció aquel medidor celeste?')['asked_before'], [QUESTION])
         make_pdf(self.folder / 'four.pdf', article('Fourth imaginary study', 'A blue counter that never moved at all.'))
         self.load()
-        later = answers.find(self.root, 'p', QUESTION)
-        self.assertEqual((later['already_answered']['articles_added_since'], 'candidates' in later), (1, True))
-        page = (self.root.parent / 'projects' / 'p' / 'bibliografia.html').read_text(encoding='utf-8')
-        self.assertIn(RESULT, page)
-        self.assertIn('#page=2', page)
+        # Of the articles added since, only the ones that match and nobody has decided on.
+        later = self.search()
+        self.assertEqual((later['already_answered']['articles_added_since'], [row['citation'] for row in later['articles']]), (1, ['four']))
+        self.assertIn(RESULT, self.page())
+        self.assertIn('#page=2', self.page())
 
     def test_what_can_be_proved_wrong_is_refused(self):
         self.load()
-        self.refuses('Primero busca', 'Subió.', ['[EZ:pdf-000000000000-p1]: ' + RESULT])
+        self.refuses('Primero busca', 'Subió.', ['000000-p1: ' + RESULT])
+        self.search()
         marker = self.marker()
         self.refuses('no está tal cual', 'Bajó.', [marker + RESULT.replace('rose', 'fell')])
         self.refuses('Está en la página', 'Subió.', [self.marker(3) + RESULT])
@@ -175,52 +241,108 @@ class OwnBibliographyTests(unittest.TestCase):
         self.refuses('no es un artículo', 'Subió.', ['[EZ:pdf-000000000000-p1]: ' + RESULT])
         self.refuses('al menos seis palabras', 'Subió.', [marker + 'The blue counter rose'])
         self.refuses('al menos un --quote', 'Subió.')
+        # The marker as EZ prints it names the same page as the short id.
+        def kept():
+            return answers.load(answers.record_path(self.root, 'p', QUESTION))['quotes'][0]['marker']
+        answers.answer(self.root, 'p', QUESTION, 'Subió.', [marker + RESULT])
+        whole = kept()
+        answers.answer(self.root, 'p', QUESTION, 'Subió.', [f'{whole}: {RESULT}'])
+        self.assertEqual((kept(), whole[-4:]), (whole, '-p2]'))
+
+    def test_the_digits_of_a_name_are_not_a_number(self):
+        self.load()
+        self.search()
+        self.refuses('cita su afirmación: 5.', 'El contador TiO2 (nanoMIL-101, C60) subió 5.', [self.marker() + RESULT])
+        given = answers.answer(self.root, 'p', QUESTION, 'El contador TiO2 (nanoMIL-101, C60) subió a 30.', [self.marker() + RESULT])
+        self.assertEqual(given['status'], 'answered')
+
+    def test_an_answer_can_come_in_a_file(self):
+        self.load()
+        self.search()
+        path = self.root.parent / 'answer.json'
+        path.write_text(json.dumps({'statements': [{'text': 'Subió de 12 a 30.', 'quotes': [self.marker() + RESULT]},
+                                                   {'text': 'La mejora fue de 12 a 30.', 'quotes': self.marker() + RESULT}],
+                                    'set_aside': {'solo nombra el contador': [self.marker(name='two.pdf').split('-')[0]]}}), encoding='utf-8')
+        text, quotes, aside, missing, search, absent = answers.from_file(path)
+        self.assertEqual((text, len(quotes)), ('Subió de 12 a 30. [1] La mejora fue de 12 a 30. [1]', 1))
+        given = answers.answer(self.root, 'p', QUESTION, text, quotes, missing, search, absent, aside)
+        self.assertEqual([row['citation'] for row in given['undecided']], ['three'])
+        path.write_text('{"statements": [{"text": "Subió."}]}', encoding='utf-8')
+        with self.assertRaisesRegex(ContractError, 'no se entiende'):
+            answers.from_file(path)
+
+    def test_everything_wrong_is_said_at_once_and_nothing_is_registered(self):
+        self.load()
+        self.search()
+        with self.assertRaises(ContractError) as caught:
+            answers.answer(self.root, 'p', QUESTION, 'Subió a 31 [1]. Bajó [2]. Y algo más.',
+                           [self.marker() + RESULT, self.marker() + 'The blue counter never moved in any of the trials.'], missing='El rojo')
+        said = str(caught.exception)
+        for words in ('Hay 4 cosas', '31', 'no está tal cual', '«Y algo más.» no dice', 'al menos una en inglés'):
+            self.assertIn(words, said)
+        self.assertNotIn('status', answers.load(answers.record_path(self.root, 'p', QUESTION)))
 
     def test_every_statement_names_its_sentence_and_waits_for_a_second_reader(self):
-        self.load()
         other = 'This is a second sentence with the number 7 in it.'
         make_pdf(self.folder / 'five.pdf', article('Fifth imaginary study', other))
         self.load()
-        one = self.marker() + RESULT
-        two = next(c['marker'] for c in answers.find(self.root, 'p', QUESTION, ['second sentence number'])['candidates']
-                   if other in ' '.join(c['text'].split())).rsplit('-p', 1)[0] + '-p2]: ' + other
+        self.search()
+        one, two = self.marker() + RESULT, self.marker(name='five.pdf') + other
         self.refuses('no dice de qué frase sale', 'Subió de 12 a 30 [1]. Y siete [2]. Además, baja.', [one, two])
         self.refuses('exactamente de [1] a [2]', 'Subió de 12 a 30 [1].', [one, two])
         # The 7 is quoted, but not in the sentence this statement names.
         self.refuses('cita su afirmación: 7', 'Subió 7 [1]. Hay otra frase [2].', [one, two])
         answers.answer(self.root, 'p', QUESTION, 'Bajó de 30 a 12 [1]. Hay un 7 [2].', [one, two])
         given = answers.check(self.root, 'p')
-        pending = given['pending']
-        self.assertIn('Fifth imaginary study', given['article_starts'][pending[1]['quotes'][0]['article']])
-        self.assertEqual([p['quotes'][0]['quote'] for p in pending], [RESULT, other])
-        self.assertNotIn(QUESTION, json.dumps(pending, ensure_ascii=False))
-        page = self.root.parent / 'projects' / 'p' / 'bibliografia.html'
-        self.assertIn('sin segunda lectura', page.read_text(encoding='utf-8'))
-        read = answers.check(self.root, 'p', [pending[0]['id'] + ': no: dice bajó y la frase dice subió', pending[1]['id'] + ': fiel'])
-        self.assertEqual((read['pending'], read['objected'][0]['reason']), ([], 'dice bajó y la frase dice subió'))
-        self.assertIn('la objeta', page.read_text(encoding='utf-8'))
-        # Another wording is another pair: it has not been read by anybody.
+        sheet = Path(given['sheet']).read_text(encoding='utf-8')
+        self.assertEqual(given['unread'], 2)
+        for words in ('Fifth imaginary study', RESULT, other, 'afirma: Bajó de 30 a 12'):
+            self.assertIn(words, sheet)
+        self.assertNotIn(QUESTION, sheet)
+        self.assertIn('sin segunda lectura', self.page())
+        # The reader writes a file; the agent hands over who read and where.
+        first, second = re.findall(r'^([0-9a-f]{8})$', sheet, re.M)
+        verdicts = Path(re.search(r'Escribe en (.+?) una línea', sheet)[1])
+        verdicts.write_text(f'{first}: no: dice bajó y la frase dice subió\n\n{second}: fiel\n', encoding='utf-8')
+        with self.assertRaisesRegex(ContractError, '--reader'):
+            answers.check(self.root, 'p', file=verdicts)
+        read = answers.check(self.root, 'p', reader='subagente económico', file=verdicts)
+        self.assertEqual((read['unread'], read['objected'][0]['reason'], verdicts.exists()), (0, 'dice bajó y la frase dice subió', False))
+        self.assertIn('la objeta', self.page())
+        # Said the same again, the objection stays; in other words it is another pair, and the one that did not change keeps its reading.
+        answers.answer(self.root, 'p', QUESTION, 'Bajó de 30 a 12 [1]. Hay un 7 [2].', [one, two])
+        self.assertEqual(len(answers.check(self.root, 'p')['objected']), 1)
         answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30 [1]. Hay un 7 [2].', [one, two])
-        self.assertEqual(len(answers.check(self.root, 'p')['pending']), 2)
-        with self.assertRaises(ContractError):
-            answers.check(self.root, 'p', [pending[0]['id'] + ': fiel'])
+        self.assertEqual((answers.check(self.root, 'p')['unread'], answers.check(self.root, 'p')['objected']), (1, []))
+        with self.assertRaisesRegex(ContractError, 'ya no existen'):
+            answers.check(self.root, 'p', [first + ': fiel'], reader='yo')
+        self.assertEqual(self.settle()['ready'], [QUESTION])
+        self.assertIn('fiel a su frase (otro lector, subagente económico)', self.page())
 
-    def test_not_found_needs_two_searches_and_a_way_to_get_it(self):
+    def test_not_found_needs_every_matching_article_decided_and_a_way_to_get_it(self):
         self.load()
-        answers.find(self.root, 'p', QUESTION, TERMS[:1])
+        self.search(TERMS[:1])
         gap = {'not_found': True, 'missing': 'El contador en otra ciudad.'}
         self.refuses('dos formulaciones', **gap, search=['blue counter other town'])
-        answers.find(self.root, 'p', QUESTION, TERMS[1:])
+        self.search(TERMS[1:])
         self.refuses('al menos una en inglés', **gap, search=['contador azul en otra ciudad'])
         self.refuses('Di qué falta', not_found=True, search=['blue counter other town'])
-        self.refuses('sin --text', 'Subió.', **gap)
-        saved = answers.answer(self.root, 'p', QUESTION, **gap, search=['blue counter other town'])
-        self.assertEqual(saved['status'], 'not_found')
+        # A false «it is not there» was registered with nobody having read anything (2026-12-27).
+        self.refuses('3 artículos que coinciden y nadie decidió', **gap, search=['blue counter other town'])
+        every = 'no nombra otra ciudad: ' + ', '.join(self.marker(name=name).split('-')[0] for name in ('one.pdf', 'two.pdf', 'more/three.pdf'))
+        saved = answers.answer(self.root, 'p', QUESTION, **gap, search=['blue counter other town'], set_aside=[every])
+        self.assertEqual((saved['status'], saved['ready']), ('not_found', True))
         self.assertIn('No prueba', saved['must_tell'])
-        self.assertIn('--query openalex:"blue counter other town"', saved['next_action'])
+        self.assertIn('--query openalex:"blue counter other town"', saved['to_get_it'])
+        # The nearest thing goes with its sentence, and it is still a «not found».
+        near = answers.answer(self.root, 'p', QUESTION, 'Lo más cercano: subió de 12 a 30.', [self.marker() + RESULT], **gap, search=['blue counter town'])
+        self.assertEqual((near['status'], near['ready']), ('not_found', False))
+        told = self.read()['deliver'][0]
+        self.assertEqual((told['status'], told['statements'][0]['quotes'][0]['page']), ('not_found', 2))
 
     def test_an_edited_record_is_not_served(self):
         self.load()
+        self.search()
         answers.answer(self.root, 'p', QUESTION, 'Subió de 12 a 30.', [self.marker() + RESULT])
         path = answers.record_path(self.root, 'p', QUESTION)
         record = json.loads(path.read_text(encoding='utf-8'))
@@ -228,11 +350,11 @@ class OwnBibliographyTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             answers.find(self.root, 'p', QUESTION)
 
-    def test_the_map_groups_by_printed_keywords_and_names_what_they_all_cite(self):
-        chart = self.load()['map']
-        self.assertEqual(chart['themes'], {'blue counter': 3, 'imaginary trials': 2})
-        self.assertEqual([(w['title'], w['cited_by']) for w in chart['cited_but_not_here']][:1],
-                         [('A fictional classic about counters of every colour', 3)])
+    def test_the_page_groups_by_printed_keywords_and_names_what_they_all_cite(self):
+        self.assertNotIn('map', self.load())
+        page = self.page()
+        self.assertIn('blue counter (3)', page)
+        self.assertIn('A fictional classic about counters of every colour', page)
 
 
 class MapTests(unittest.TestCase):
@@ -240,11 +362,6 @@ class MapTests(unittest.TestCase):
         self.assertEqual(printed_keywords(['Title\nKeywords: the blue effect, green counter, Volume 9, A et al\nIntroduction\nText, more']),
                          ['blue effect', 'green counter'])
         self.assertEqual(printed_keywords(['No list here.']), [])
-
-    def test_the_end_of_the_abstract_says_what_the_work_itself_found(self):
-        page = 'Title\n' + 'Earlier reports saw a rise. ' * 15 + 'Contrary to them, we saw no rise.\nKeywords: blue counter, trials\nIntroduction\nMore'
-        self.assertTrue(abstract_end([page]).endswith('Contrary to them, we saw no rise.'))
-        self.assertIsNone(abstract_end(['A page without the list.']))
 
     def test_a_subject_of_almost_every_article_is_not_a_group(self):
         page = 'Keywords: blue counter, {}\nIntroduction\n' + 'blue counter {} ' * 4

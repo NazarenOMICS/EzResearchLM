@@ -183,33 +183,37 @@ def ez_pdf_claims(project: str, claim: str | None = None, check_text: str | None
 
 def ez_add(path: str, project: str):
     """Agrega a un proyecto todos los PDFs de una carpeta de esta computadora (o uno solo), sin NotebookLM.
-    Devuelve qué entró, qué falló y por qué, y un mapa de la bibliografía con su página local."""
+    Devuelve qué entró, qué falló y por qué, y la página local con sus artículos por tema."""
     return ez('add', path, '--project', project, seconds=900)
 
 
-def ez_find(question: str, project: str, terms: list[str] | None = None, again: bool = False):
+def ez_find(question: str, project: str, terms: list[str] | None = None, again: bool = False, start: int = 0):
     """Busca en los artículos del proyecto los pasajes que podrían responder. Que coincidan palabras no es responder:
     léelos y registra el resultado con ez_answer. terms: la pregunta en el idioma de los artículos, dos formulaciones.
+    Trae una fila por artículo que coincide; si hay next_batch, sigue con start=N hasta verlos todos.
     Una pregunta ya respondida vuelve con lo guardado; again=True la busca de nuevo."""
     return ez('find', question, '--project', project, *(x for t in terms or [] for x in ('--terms', t)),
-              *(['--again'] if again else []), seconds=300)
+              *(['--again'] if again else []), *(['--from', str(start)] if start else []), seconds=300)
 
 
 def ez_answer(question: str, project: str, text: str | None = None, quotes: list[str] | None = None,
-              missing: str | None = None, search: list[str] | None = None, not_found: bool = False):
+              missing: str | None = None, search: list[str] | None = None, not_found: bool = False,
+              set_aside: list[str] | None = None):
     """Registra la respuesta a una pregunta ya buscada con ez_find. EZ rechaza la frase que no está en su página y el
-    número que ninguna frase trae. quotes: "[EZ:pdf-…-pN]: frase exacta"; cada afirmación de text termina
+    número que ninguna frase trae. quotes: "<id>-p<página>: frase exacta"; cada afirmación de text termina
     con el [n] de su frase. Si falta algo: missing y search (en inglés);
-    si no está nada, not_found=True."""
+    si no está nada, not_found=True. set_aside: "<motivo>: <id>, <id>", los artículos que coinciden y no responden;
+    va también solo. Mientras quede alguno sin decidir, o sin segunda lectura, la respuesta no se entrega."""
     return ez('answer', question, '--project', project, *(['--text', text] if text else []),
               *(x for q in quotes or [] for x in ('--quote', q)), *(['--missing', missing] if missing else []),
-              *(x for q in search or [] for x in ('--search', q)), *(['--not-found'] if not_found else []), seconds=300)
+              *(x for q in search or [] for x in ('--search', q)), *(['--not-found'] if not_found else []),
+              *(x for t in set_aside or [] for x in ('--set-aside', t)), seconds=300)
 
 
-def ez_check(project: str, verdicts: list[str] | None = None):
-    """Compara lo escrito en cada respuesta con las frases que cita. Sin verdicts devuelve los pares sin leer; que los
-    lea otro lector, sin la pregunta. verdicts: "<id>: fiel" o "<id>: no: <motivo>"."""
-    return ez('check', '--project', project, *(x for v in verdicts or [] for x in ('--verdict', v)), seconds=300)
+def ez_check(project: str, verdicts: list[str] | None = None, reader: str | None = None):
+    """Compara lo escrito en cada respuesta con las frases que cita. Sin verdicts devuelve en sheet los pares sin
+    leer; que los lea otro lector, sin la pregunta. verdicts: "<id>: fiel" o "<id>: no: <motivo>"; reader: quién leyó."""
+    return ez('check', '--project', project, '--show', *(['--reader', reader] if reader else []), *(x for v in verdicts or [] for x in ('--verdict', v)), seconds=300)
 
 
 def ez_knowledge(project: str, limit: int = 20):
