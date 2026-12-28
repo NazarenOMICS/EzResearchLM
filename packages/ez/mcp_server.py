@@ -351,7 +351,8 @@ def ez_support(run: str | None = None, project: str | None = None, statements: l
                reader: str | None = None):
     """Qué se puede afirmar para responder y con qué estudios: quién lo halló, quién lo toma de otro, quién halló lo contrario y
     quién solo lo menciona. Va antes de responder. 1) statements: "<afirmación> | <búsqueda>; <otra> | <ids de la entrega>".
-    2) Que otro lector lea cada texto de sheets. 3) Pasa sus líneas en verdicts, con reader. Con run, o con project para los PDFs propios."""
+    2) Que otro lector lea cada texto de sheets. 3) Pasa sus líneas en verdicts, con reader. Con run, o con project para los PDFs propios.
+    Si entraron artículos nuevos, los compara con lo afirmado otros días: lo que cambia viene en changes y se dice primero."""
     target = [str(run_folder(run))] if run else ['--project', project or 'general']
     base = run_folder(run).parent if run else root()
     arguments = ['support', *target, '--show']

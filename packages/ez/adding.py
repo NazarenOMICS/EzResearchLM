@@ -174,6 +174,11 @@ def add(root, project, given, lookup=crossref, separate=False):
                          'no les pongas ninguno de memoria; al repetir el comando con conexión EZ vuelve a buscar su ficha). '
                          'Dale page_link: ahí tiene sus artículos por tema y las obras que varios citan y no están en la carpeta. Los '
                          'temas cuentan palabras: no son evidencia de lo que halló ningún artículo.')
-    result['next_action'] = ('Pregúntale qué quiere saber de sus artículos y lee docs/agent/pdfs-propios.md antes de buscar: es todo lo que '
+    from .support import outdated
+    late = outdated(root, project) if fresh else {}
+    if late:
+        result['affirmed_before'] = len(late)
+    result['next_action'] = ((f'Este proyecto ya tiene {len(late)} cosas afirmadas con sus estudios: antes de seguir, ez support --project {project} compara los '
+                              'artículos nuevos con cada una y dice si alguno la apoya o la contradice. Después: ' if late else '') + 'Pregúntale qué quiere saber de sus artículos y lee docs/agent/pdfs-propios.md antes de buscar: es todo lo que '
                              f'necesitas para responderle con ez find "<pregunta>" --project {project}.')
     return result

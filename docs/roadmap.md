@@ -2521,5 +2521,12 @@ afirmación con los mismos estudios.
 **También:** una carga que se corta porque el programa escribe de más (`output_limit`) se retoma sola. Frenó la corrida dos veces en 25 artículos, con el
 artículo ya en NotebookLM. El journal guarda ahora lo último que dijo un programa que falló; la causa del exceso no se conoce.
 
+**Los artículos que entran después** (mismo día): cada uno se compara solo con lo que ya estaba afirmado, venga de otra investigación o de `ez add`. La
+afirmación guarda cuánto valía (`settled`) y cada cambio con su fecha (`changes`); `ez support` lo dice antes que nada, los informes de los otros días se
+reescriben salvo que la persona los haya editado, y `ez add`, `ez recall` y `ez research --plan-only` avisan cuando falta comparar o cuando la pregunta ya
+tiene algo afirmado. Los estudios que una afirmación ya tenía no se van porque entren otros: el peso de las palabras cambia con cada artículo, y antes
+eso podía sacarlos. **Caso real:** 5 artículos nuevos contra 7 afirmaciones, 27 pares en 2 lectores y unos 2 minutos. Una que estaba «con respaldo propio»
+pasó a discutida: un artículo de 2018 halló que no hay efecto medible; se confirmó en su página. Otras tres siguieron discutidas con estudios nuevos.
+
 **Falta:** el párrafo citado que sale de estas afirmaciones; medir contra una clave cuántos juicios son correctos (hoy los leyó solo quien cambió el
 código); y que un artículo sin ficha no llegue a la cita con el nombre de su archivo («1.4001304, p. 5»).

@@ -96,8 +96,17 @@ Los de `mentions` no se citan aunque NotebookLM los haya puesto; `cites_against`
 corregir la lista, edita el archivo y repite desde el paso 3: lo ya leído no se lee otra vez.
 
 Las afirmaciones quedan en el proyecto, no en la corrida. Si la persona vuelve otro día con algo parecido, `ez recall` las trae
-en `statements`: responde con esas y con los mismos estudios. Si entraron artículos nuevos, `ez support` da a leer solo esos. El
-informe las muestra al comienzo y `ez draft` las da como material para redactar. También sirve sin investigación, con los
+en `statements`: responde con esas y con los mismos estudios.
+
+**Cuando entran artículos nuevos**, por una investigación o con `ez add`, se comparan con todo lo que ya estaba afirmado.
+`ez support <corrida>` los suma a la lectura de lo nuevo; sin corrida, `ez support --project <proyecto>` lee solo eso. Mientras falte,
+`ez recall` lo dice en `articles_not_compared`: hazlo antes de responder. Lo que cambie viene en `changes`, con lo que valía
+(`was`), lo que vale (`now`) y la frase del artículo. **Dilo antes que nada**: la persona puede haberlo escrito en su tesis como estaba. Si es un
+estudio en contra, lee primero esa página con `ez pdf` y confirma que hable de las mismas condiciones; si no, corrige el juicio
+como dice `next_action`. El cambio queda fechado en la afirmación y en los informes de los otros días que la usan, salvo los que la
+persona haya editado (`reports_edited_by_hand`).
+
+El informe las muestra al comienzo y `ez draft` las da como material para redactar. También sirve sin investigación, con los
 PDFs que cargó la persona: `ez support --project <proyecto>`. En MCP: `ez_support`, con las líneas en `statements` y `verdicts`.
 
 ## Preguntarle a la bibliografía propia

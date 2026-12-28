@@ -7,8 +7,9 @@ panorama as it would go in a thesis. EZ looks for it in every article of the pro
 a second reader who does not know the question says article by article what it does with it. EZ checks what a program can
 check: that the sentence the reader chose is on that page, and that a finding is not read off a sentence that cites others.
 
-Statements and readings belong to the project and not to the run: asked another day, the same statement keeps its studies, and
-an article that arrived since is the only one left to read.
+Statements and readings belong to the project and not to the run: asked another day, the same statement keeps its studies. An
+article that arrives later is compared with everything already affirmed, and what it changes is dated and kept with the
+statement, because somebody may have written it down as it was.
 """
 from pathlib import Path
 import re
@@ -30,6 +31,8 @@ USE = {'supported': 'afírmala y cita a los de found; si hay cites_against, dilo
        'unsure': 'no la uses sin que la persona lea el pasaje', 'mentioned_only': 'no la uses',
        'absent': 'no la uses; ofrece buscar artículos sobre eso', 'unread': 'no la uses hasta que se lea lo que falta'}
 # MATCH: how much of a search a passage has to hold for its article to be read, the same as in ez find. The rest is size.
+# What an article can bring to a statement that is worth telling, the most serious first.
+NEWS = ['contradicts', 'cites_against', 'found', 'partly']
 MATCH, PAGES, BEFORE, AFTER, SHEET = 0.30, 2, 350, 250, 45000
 VERDICT = re.compile(r'\W*([0-9a-f]{8})\W*:\s*(hall[oó]|cita en contra|cita|contradice|en parte|menciona|dudoso)\b\s*(?:a\b)?\s*:?\s*(.*?)\s*'
                      r'(?:\|\s*p\.?\s*(\d+)\s*:\s*(\S.*?))?\s*', re.S | re.I)
@@ -146,17 +149,19 @@ def cited_passages(answer, names):
 
 
 def search(root, project, sources, record, names):
-    """({statement: articles that speak of it}, {(statement, article): passages}) over every article of the project."""
+    """({statement: articles that speak of it}, {(statement, article): passages}) over the articles each one has not been looked for in.
+    The ones it already had stay: what a word weighs changes with every article that enters, and a study must not leave for that."""
     from .answers import index, ranked
     held, speak, passages = index(root, project, sources), {}, {}
     by_hash = {s['content_sha256'] for s in sources}
     for name in names:
         row = record['statements'][name]
         cited = {sha: given for sha, given in row['cited'].items() if sha in by_hash}
-        speak[name] = set(cited)
+        had, looked = set(row.get('speak', [])) & by_hash, set(row.get('searched', []))
+        speak[name] = had | set(cited)
         for match, source, pages in ranked(held, row['terms']):
             sha = source['content_sha256']
-            if match >= MATCH or sha in cited:
+            if sha in speak[name] or (match >= MATCH and sha not in looked):
                 speak[name].add(sha)
                 best = sorted(pages, key=lambda page: (-pages[page][0], page))[:PAGES]
                 passages[name, sha] = [(page, pages[page][1]) for page in best]
@@ -233,11 +238,11 @@ def sheets(root, project, sources, record, names, label):
             batches.append([])
         batches[-1].append(block)
     files, folder = [], shelf(root, project).parent
+    for old in folder.glob(f'lectura-{label}-*.txt'):
+        old.unlink()
     library = texts(root, project, sources) if batches else ''
     for number, batch in enumerate(batches, 1):
         sheet, verdicts = (folder / f'{name}-{label}-{number}.txt' for name in ('lectura', 'veredictos'))
-        # What a reader wrote for the previous sheet would pass for what this one is going to write.
-        verdicts.unlink(missing_ok=True)
         sheet.write_text(READER.format(verdicts=verdicts, texts=library) + '\n\n' + '\n\n\n'.join(batch) + '\n', encoding='utf-8')
         files.append((str(sheet), str(verdicts)))
     return record, left, files, unreadable
@@ -301,7 +306,8 @@ def standing(record, name):
     if 'mentions' in kinds:
         kinds['mentions'] = [row['citation'] for row in kinds['mentions']]
     waiting = len(rows) - len(list(filter(None, rows)))
-    if waiting or 'speak' not in statement:
+    # Once settled it keeps its worth while a newer article waits to be read.
+    if 'settled' not in statement and (waiting or 'speak' not in statement):
         state = 'unread'
     elif 'found' in kinds:
         state = 'disputed' if 'contradicts' in kinds else 'supported'
@@ -309,7 +315,45 @@ def standing(record, name):
         state = next(found for kind, found in (('contradicts', 'contradicted'), ('partly', 'partial'), ('cites', 'second_hand'), ('cites_against', 'mentioned_only'), ('unsure', 'unsure'),
                                                ('mentions', 'mentioned_only'), (None, 'absent')) if kind in kinds or kind is None)
     return {'id': name, 'text': statement['text'], 'state': state, **kinds, **({'waiting': waiting} if waiting else {}),
+            **({'changes': statement['changes']} if statement.get('changes') else {}),
             'articles_that_do_not_speak_of_it': len(statement.get('searched', [])) - len(rows)}
+
+
+def settle(root, project):
+    """Date what each statement is worth once everything about it is read, and return what changed in the ones that already had
+    a worth: a study that says the opposite of something already written matters more than the statement itself."""
+    changed = []
+
+    def apply(record):
+        for name, statement in record['statements'].items():
+            found = standing(record, name)
+            if 'speak' not in statement or found.get('waiting'):
+                continue
+            before, at = statement.get('settled'), now()
+            if before:
+                rows = {pair_key(name, sha): record['pairs'].get(pair_key(name, sha)) for sha in statement['speak']}
+                news = [{'pair': key, **{k: row[k] for k in ('kind', 'citation', 'page', 'marker', 'quote', 'who', 'reason') if row.get(k)}}
+                        for key, row in rows.items() if row and row['read_at'] > before['at'] and row['kind'] in NEWS]
+                if not news and found['state'] == before['state']:
+                    continue
+                change = {'at': at, 'was': before['state'], 'now': found['state'], 'articles': sorted(news, key=lambda row: NEWS.index(row['kind']))}
+                statement.setdefault('changes', []).append(change)
+                changed.append({'id': name, 'text': statement['text'], **change, 'runs': list(statement['runs'])})
+            statement['settled'] = {'at': at, 'state': found['state']}
+    if shelf(root, project).exists():
+        save(root, project, apply)
+    return sorted(changed, key=lambda row: (row['was'] == row['now'], min([NEWS.index(a['kind']) for a in row['articles']], default=len(NEWS))))
+
+
+def outdated(root, project, sources=None):
+    """{statement: how many articles of the project it has not been compared with} of the ones that already had a worth."""
+    from .library import project_sources
+    everyone = {s['content_sha256'] for s in (project_sources(root, project) if sources is None else sources)}
+    record = load(root, project)
+    worth = {name: standing(record, name) for name in record['statements']}
+    left = {name: len(everyone - set(record['statements'][name]['searched'])) + row.get('waiting', 0)
+            for name, row in worth.items() if row['state'] != 'unread'}
+    return {name: count for name, count in left.items() if count}
 
 
 def of_run(root, project, run):
@@ -329,7 +373,9 @@ def related(root, project, question, limit=6):
     if not names or not asked:
         return []
     scores = bm25(set(asked), [sorted(topic_words(record['statements'][name]['text'])) for name in names])
-    return [standing(record, name) for score, name in sorted(zip(scores, names), key=lambda pair: -pair[0]) if score > 0][:limit]
+    late = outdated(root, project)
+    return [dict(standing(record, name), **({'articles_not_compared': late[name]} if name in late else {}))
+            for score, name in sorted(zip(scores, names), key=lambda pair: -pair[0]) if score > 0][:limit]
 
 
 def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=None, show=False):
@@ -338,6 +384,9 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
     sources, label, wrong = library(root, project), run or digest(project)[:8], []
     if not sources:
         raise ContractError(f'El proyecto {project} no tiene PDFs verificados para cotejar.')
+    written_down = sorted(shelf(root, project).parent.glob(f'veredictos-{label}-*.txt'))
+    if written_down and not reader:
+        raise ContractError(f'Los lectores ya escribieron lo que leyeron y falta registrarlo: ez support {run or f"--project {project}"} --reader "<quién leyó>".')
     if say:
         given = written(say, load(root, project)['statements'], {c['id'] for c in answer['claims']} if answer else None)
 
@@ -347,38 +396,60 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
                 row['runs'].pop(label, None)
             for order, (name, row) in enumerate(given.items()):
                 kept = record['statements'].setdefault(name, {'text': row['text'], 'terms': [], 'cited': {}, 'runs': {}, 'written_at': now()})
-                kept['terms'] = list(dict.fromkeys([*kept['terms'], *row['terms']]))
+                terms = list(dict.fromkeys([*kept['terms'], *row['terms']]))
+                if terms != kept['terms']:
+                    # Another way of looking for it may find it in articles where it was not found.
+                    kept.update(terms=terms, searched=[])
                 kept['runs'][label] = order
                 for sha, passages in cited_passages(answer, set(row['from'])).items():
                     kept['cited'][sha] = [list(x) for x in dict.fromkeys(tuple(x) for x in [*kept['cited'].get(sha, []), *passages])]
         save(root, project, add)
     if reader and not verdicts:
         # Where the readers wrote is known: listing seven paths in a command is seven chances to get one wrong.
-        verdicts = sorted(shelf(root, project).parent.glob(f'veredictos-{label}-*.txt'))
-        if not verdicts:
+        if not written_down:
             raise ContractError('Ningún lector escribió todavía lo que leyó. Dale a cada uno su archivo de sheets.')
-    if verdicts:
-        wrong = record_readings(root, project, sources, verdicts, reader)
+    changed = settle(root, project)
+    if verdicts or written_down:
+        wrong = record_readings(root, project, sources, verdicts or written_down, reader)
+        changed += settle(root, project)
+        # Registered: left there, an old reading would be registered again over a newer one.
+        for file in () if verdicts else written_down:
+            file.unlink()
     record = load(root, project)
-    names = [name for name, row in record['statements'].items() if label in row['runs']]
-    target = run or f'--project {project}'
-    if not names:
+    own = [name for name, row in record['statements'].items() if label in row['runs']]
+    late = [name for name in outdated(root, project, sources) if name not in own]
+    names, target = own + late, run or f'--project {project}'
+    if not own and (run or not (late or verdicts or written_down)):
         path = shelf(root, project).parent / f'afirmaciones-{label}.txt'
         path.parent.mkdir(parents=True, exist_ok=True)
         saved = [{'id': name, 'text': row['text'], 'state': standing(record, name)['state']} for name, row in record['statements'].items()]
+        settled = sum(row['state'] != 'unread' for row in saved)
         return {'kind': 'support', 'project': project, 'statements': [], **({'saved_in_project': saved} if saved else {}), 'write_to': str(path),
-                'next_action': f'Escribe en write_to lo que se puede afirmar para responder, {HOW}.'
+                'next_action': (f'No hay nada nuevo que comparar: {settled} cosas afirmadas ya se cotejaron con los {len(sources)} artículos del proyecto. '
+                                'Para responder algo más: ' if settled and not run else '')
+                               + f'Escribe en write_to lo que se puede afirmar para responder, {HOW}.'
                                + (' Si una de saved_in_project ya lo dice, pon su id en lugar del texto: conserva sus estudios.' if saved else '')
                                + f' Después: ez support {target} --say "{path}"'}
     record, left, files, unreadable = sheets(root, project, sources, record, names, label)
-    rows = of_run(root, project, label)
+    changed += settle(root, project)
+    rows, counted = of_run(root, project, label), len(late)
+    against = any(row['kind'] in ('contradicts', 'cites_against') for change in changed for row in change['articles'])
+    tell = ('Empieza por changes, antes que nada: es lo que los artículos nuevos le cambian a cosas que ya estaban afirmadas, y la persona puede haberlas '
+            'escrito. ' + ('Las que traen un estudio en contra van primero: lee esa página con ez pdf y confirma que hable de las mismas condiciones; si no, '
+                           'corrige ese juicio con una línea «<pair>: menciona» en un archivo, --verdicts <archivo> --reader "<quién>". ' if against else '')
+            + 'Di qué decía (was), qué vale ahora (now) y muestra la frase del artículo. ' if changed else '')
     return {'kind': 'support', 'project': project, 'articles': len(sources), 'unread': left,
+            **({'changes': [{k: v for k, v in row.items() if k != 'runs'} for row in changed]} if changed else {}),
+            **({'affected_runs': sorted({name for row in changed for name in row['runs']} - {label})} if changed else {}),
+            **({'also_comparing': f'{counted} afirmaciones de otros días con los artículos que entraron después'} if files and counted else {}),
             **({'rejected': wrong} if wrong else {}), **({'unreadable': sorted(set(unreadable))} if unreadable else {}),
             'statements': [{k: row[k] for k in ('id', 'text', 'state')} for row in rows] if files else rows,
-            **({} if files else {'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in rows)}}),
+            **({} if files else {'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in [*rows, *({'state': c['now']} for c in changed)])}}),
             **({'sheets': [Path(sheet).read_text(encoding='utf-8') if show else sheet for sheet, _ in files]} if files else {}),
-            'next_action': (('Las líneas de rejected no se guardaron: van otra vez en la lectura. ' if wrong else '')
+            'next_action': tell + (('Las líneas de rejected no se guardaron: van otra vez en la lectura. ' if wrong else '')
                             + 'Dale cada archivo de sheets a un subagente económico, todos a la vez, con solo esto: «Lee <archivo> y haz lo que dice al '
                             f'comienzo». Después: ez support {target} --reader "<quién leyó>"' if files else
+                            ('' if changed else 'Los artículos nuevos no cambian nada de lo que ya estaba afirmado: dilo. ')
+                            + f'Para responder algo más con estos artículos: ez support {target} --say <archivo>.' if not rows else
                             'Escribe la respuesta con statements, cada una según lo que use dice de su state, con la cita y la página de sus artículos. Los '
                             'de mentions no se citan. Di qué quedó discutido, en parte o sin respaldo, y que lo leyó un lector automático.')}

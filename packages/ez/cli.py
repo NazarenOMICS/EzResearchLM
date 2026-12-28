@@ -871,6 +871,11 @@ def recall_command(root, args):
                 'verifica): lo omitido NO está en lo recuperado, así que no lo tomes como ausencia. Revisa '
                 'integrity_issues antes de usar el corpus. ') + hint
     if settled:
+        if any(row.get('articles_not_compared') for row in settled):
+            hint = (f'Entraron artículos que todavía no se compararon con esto (articles_not_compared): corre ez support --project {args.project} antes de '
+                    'responder. ') + hint
+        if any(row.get('changes') for row in settled):
+            hint = 'Alguna cambió desde que se afirmó (changes, con su fecha): díselo a la persona, que puede haberla escrito como estaba. ' + hint
         hint = ('Empieza por statements: son afirmaciones de este proyecto que ya se cotejaron con cada artículo. Si responden, usa esas, según su '
                 'state, con los mismos estudios de la otra vez. ') + hint
     emit(dict(result, kind='recall', project=args.project, **({'statements': settled} if settled else {}),
@@ -996,7 +1001,8 @@ def support_command(root, args):
     if not args.run:
         if not args.project:
             raise ContractError('Di la corrida, o --project si son los PDFs de un proyecto.')
-        emit(review(root, args.project, say=args.say, verdicts=args.verdicts, reader=args.reader, show=args.show), args.json)
+        value = review(root, args.project, say=args.say, verdicts=args.verdicts, reader=args.reader, show=args.show)
+        emit(refresh_reports(root, value), args.json)
         return 0
     from .vault import valid_answer
     folder = run_folder(root, args.run)
@@ -1006,11 +1012,41 @@ def support_command(root, args):
     with lock(folder):
         engine = Engine(folder)
         value = review(folder.parent, engine.project(), folder.name, answer, args.say, args.verdicts, args.reader, args.show)
-        if args.reader or args.say:
-            engine.write_report(answer)
+        if (args.reader or args.say) and not rewrite_report(folder, engine, answer):
+            value['reports_edited_by_hand'] = [str(folder / 'report.md')]
         value['report_link'] = (engine.state.get('workspace') or {}).get('report_link')
-    emit(value, args.json)
+    emit(refresh_reports(root, value), args.json)
     return 0
+
+
+def rewrite_report(folder, engine, answer):
+    """False, and nothing written, when the person changed the report or its copy in the project."""
+    copies = [folder / 'report.md', Path((engine.state.get('workspace') or {}).get('report') or folder / 'report.md')]
+    if any(path.is_file() and sha256(path.read_bytes()).hexdigest() != engine.state.get('report_sha256') for path in copies):
+        return False
+    engine.write_report(answer)
+    return True
+
+
+def refresh_reports(root, value):
+    """Write again the reports of other days that say something a new article changed, except the ones the person edited."""
+    from .vault import valid_answer
+    updated, edited = [], value.get('reports_edited_by_hand', [])
+    for run in value.pop('affected_runs', []):
+        folder = Path(root) / run
+        answer = valid_answer(folder)[0] if folder.is_dir() else None
+        if not answer:
+            continue
+        with lock(folder):
+            engine = Engine(folder)
+            written = rewrite_report(folder, engine, answer)
+            (updated if written else edited).append((engine.state.get('workspace') or {}).get('report_link') or str(folder / 'report.md'))
+    if updated:
+        value['reports_updated'] = updated
+    if edited:
+        value['reports_edited_by_hand'] = edited
+        value['next_action'] = 'EZ no tocó los de reports_edited_by_hand: dile a la persona que ahí quedó lo de antes. ' + value['next_action']
+    return value
 
 
 def draft_command(folder, args):
@@ -1437,7 +1473,12 @@ def main(argv=None):
                           + old_state['run_id'] + '. Ajusta el plan con ez continue --contract si hace falta, o continúa.'), args.json)
                 return 0
             if args.plan_only or not proposal:
-                emit(dict(state, path=str(folder)), args.json)
+                from .support import related
+                settled = [{k: row[k] for k in ('id', 'text', 'state')} for row in related(root, args.project, args.question)]
+                emit(dict(state, path=str(folder), **({'affirmed_before': settled, 'next_action': (
+                    'Este proyecto ya tiene afirmaciones con sus estudios que tocan esta pregunta (affirmed_before). Míralas antes de planificar: si la '
+                    f'responden, trae sus estudios con ez recall "<pregunta>" --project {args.project} y pregúntale a la persona si le alcanza o quiere buscar '
+                    'artículos nuevos, que se compararán con ellas. ' + (state.get('next_action') or ''))} if settled else {})), args.json)
                 return 0 if args.plan_only else 2
         else:
             folder = run_folder(root, args.run)

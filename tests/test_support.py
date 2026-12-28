@@ -8,6 +8,7 @@ from ez import answers, support
 from ez.adding import add
 from ez.contracts import ContractError
 from ez.deliver import report_markdown
+from ez.state import read_json
 from local_pdf_fixture import make_pdf
 import test_v6_rules
 
@@ -41,9 +42,9 @@ class SupportTests(unittest.TestCase):
         from hashlib import sha256
         return sha256((self.papers / f'{name}.pdf').read_bytes()).hexdigest()
 
-    def say(self, *lines, **more):
+    def say(self, *lines, run=None, answer=None, **more):
         self.file.write_text('\n'.join(lines or [f'{CLAIM} | {TERMS}']), encoding='utf-8')
-        return support.review(self.root, 'p', say=self.file, **more)
+        return support.review(self.root, 'p', run, answer, say=self.file, **more)
 
     def judge(self, claim=CLAIM, reader='otro lector', run=None, **verdicts):
         from ez.contracts import digest
@@ -129,6 +130,76 @@ class SupportTests(unittest.TestCase):
         self.load()
         self.assertEqual(support.review(self.root, 'p', 'ez-2', answer)['unread'], 1)
 
+    def test_an_article_that_arrives_later_says_what_it_changes(self):
+        self.say(run='ez-1', answer={'claims': []})
+        self.judge(run='ez-1', found=self.ALL['found'], taken='menciona', named='menciona', against='menciona')
+        self.paper('later', 'We found that the blue counter did not rise after two weeks of warm trials.')
+        added = add(self.root, 'p', self.papers, lookup=lambda doi: None)
+        self.assertEqual(added['affirmed_before'], 1)
+        self.assertIn('ez support --project p', added['next_action'])
+        # Until it is read the statement keeps its worth and says that something is missing.
+        [row] = support.related(self.root, 'p', '¿Sube el contador azul?')
+        self.assertEqual((row['state'], row['articles_not_compared']), ('supported', 1))
+        value = support.review(self.root, 'p', show=True)
+        self.assertEqual((value['unread'], value['sheets'][0].count('ARTÍCULO ')), (1, 1))
+        value = self.judge(later='contradice: no subió | p2: We found that the blue counter did not rise after two weeks of warm trials.')
+        [change] = value['changes']
+        self.assertEqual((change['was'], change['now'], value['affected_runs']), ('supported', 'disputed', ['ez-1']))
+        self.assertEqual([(a['kind'], a['page']) for a in change['articles']], [('contradicts', 2)])
+        self.assertEqual(value['next_action'].index('Empieza por changes'), 0)
+        self.assertIn('las mismas condiciones', value['next_action'])
+        [row] = support.related(self.root, 'p', '¿Sube el contador azul?')
+        self.assertEqual((row['state'], len(row['changes']), 'articles_not_compared' in row), ('disputed', 1, False))
+        # Read again and corrected, it changes back, and that is dated too.
+        value = self.judge(later='menciona')
+        self.assertEqual((value['changes'][0]['now'], value['changes'][0]['articles']), ('supported', []))
+
+    def test_a_new_question_also_compares_what_was_affirmed_other_days(self):
+        self.say(run='ez-1', answer={'claims': []})
+        self.judge(run='ez-1', found=self.ALL['found'], taken='menciona', named='menciona', against='menciona')
+        self.paper('later', 'We found that the blue counter did not rise after two weeks of warm trials.')
+        self.load()
+        value = self.say('El contador azul sube solo en ensayos tibios | blue counter rises in warm trials; the counter rose when warm', run='ez-2', answer={'claims': []}, show=True)
+        self.assertTrue(value['also_comparing'].startswith('1 '))
+        self.assertEqual([row['text'] for row in value['statements']], ['El contador azul sube solo en ensayos tibios'])
+        later = next(block for sheet in value['sheets'] for block in sheet.split('ARTÍCULO ')[1:] if 'did not rise after two weeks' in block)
+        self.assertIn(CLAIM, later)
+        # What was read of the old articles for the old statement is not read again.
+        self.assertEqual(sum(sheet.count(f'] {CLAIM}') for sheet in value['sheets']), 1)
+
+    def test_an_article_that_changes_nothing_is_said_to_change_nothing(self):
+        self.say(run='ez-1', answer={'claims': []})
+        self.judge(run='ez-1', found=self.ALL['found'], taken='menciona', named='menciona', against='menciona')
+        self.paper('kettle', 'Another purple kettle boils slowly in a fictional valley with wide streets.')
+        self.load()
+        value = support.review(self.root, 'p')
+        self.assertNotIn('sheets', value)
+        self.assertIn('no cambian nada', value['next_action'])
+        self.assertTrue(support.review(self.root, 'p')['next_action'].startswith('No hay nada nuevo que comparar'))
+        self.assertEqual(support.outdated(self.root, 'p'), {})
+
+    def test_the_studies_of_a_statement_do_not_leave_when_others_enter(self):
+        from unittest.mock import patch
+        self.say()
+        self.judge(**self.ALL)
+        self.paper('later', FOUND + ' Later on.')
+        self.load()
+        # What a word weighs changes with every article: here none of the old ones would reach the threshold again.
+        with patch('ez.support.MATCH', 2):
+            [row] = support.review(self.root, 'p')['statements']
+        self.assertEqual((row['state'], len(row['found']), len(row['contradicts'])), ('disputed', 1, 1))
+        # Another way of looking for it does look in all of them again.
+        self.assertEqual(self.say(f'{CLAIM} | {TERMS}; the counter after warm weeks')['unread'], 1)
+
+    def test_what_the_readers_wrote_is_not_lost_nor_registered_twice(self):
+        text = Path(self.say()['sheets'][0]).read_text(encoding='utf-8')
+        target = Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1])
+        target.write_text('\n'.join(f'{name}: menciona' for name in re.findall(r'^\[([0-9a-f]{8})\]', text, re.M)), encoding='utf-8')
+        with self.assertRaisesRegex(ContractError, 'falta registrarlo'):
+            support.review(self.root, 'p')
+        support.review(self.root, 'p', reader='otro lector')
+        self.assertFalse(target.exists())
+
     def test_what_is_written_has_to_say_something_and_how_to_look_for_it(self):
         with self.assertRaises(ContractError) as caught:
             support.review(self.root, 'p', 'ez-1', {'claims': [{'id': 'qa1-1'}]}, say=self.write('Contador azul | blue counter; counter', f'{CLAIM} | blue counter',
@@ -180,6 +251,34 @@ class DeliveryTests(test_v6_rules.DirectDeliveryTests):
         _, answer = self.cli('status', str(self.folder), '--answer')
         self.assertIn(f'ez support {state["run_id"]} --json', answer['next_action'])
         self.assertEqual(self.cli('support', str(self.folder))[1]['statements'], [])
+
+    def test_the_reports_of_other_days_say_what_changed_unless_the_person_edited_them(self):
+        self.run_engine()
+        root, papers = Path(self.temp.name), Path(self.temp.name) / 'papers'
+        papers.mkdir()
+        say = root / 'say.txt'
+        say.write_text(f'{CLAIM} | {TERMS}', encoding='utf-8')
+        self.assertEqual(self.cli('support', str(self.folder), '--say', str(say))[1]['statements'][0]['state'], 'absent')
+        report = Path(read_json(self.folder / 'run-state.json')['workspace']['report'])
+
+        def arrives(name, line):
+            make_pdf(papers / f'{name}.pdf', [f'Imaginary study called {name}\nIntroduction\nA fictional town.', f'Results\n{line} End of {name}.'])
+            add(root, 'general', papers, lookup=lambda doi: None)
+            text = Path(self.cli('support', '--project', 'general')[1]['sheets'][0]).read_text(encoding='utf-8')
+            verdict = 'halló' if line == FOUND else 'contradice: no subió'
+            Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text(
+                f'{re.search(r"^.([0-9a-f]{8}). El contador", text, re.M)[1]}: {verdict} | p2: {line}', encoding='utf-8')
+            return self.cli('support', '--project', 'general', '--reader', 'otro lector')[1]
+        planned = self.cli('research', '¿Sube el contador azul?', '--project', 'general', '--plan-only')[1]
+        self.assertEqual([row['state'] for row in planned['affirmed_before']], ['absent'])
+        self.assertIn('ez recall', planned['next_action'])
+        value = arrives('first', FOUND)
+        self.assertEqual((value['changes'][0]['was'], value['changes'][0]['now'], len(value['reports_updated'])), ('absent', 'supported', 1))
+        self.assertRegex(report.read_text(encoding='utf-8'), r'Cambió el \d{4}-\d\d-\d\d.*lo halló')
+        report.write_text('Lo que escribí yo.', encoding='utf-8')
+        value = arrives('second', AGAINST)
+        self.assertEqual((value['changes'][0]['now'], len(value['reports_edited_by_hand'])), ('disputed', 1))
+        self.assertEqual(report.read_text(encoding='utf-8'), 'Lo que escribí yo.')
 
 
 for name in [n for n in dir(test_v6_rules.DirectDeliveryTests) if n.startswith('test_')]:
