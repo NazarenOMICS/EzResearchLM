@@ -36,8 +36,8 @@ HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con state
        '2011; Li y Wu, 2015)»; «[EZ:en texto a1b2c3d4] hallaron que…» da «García et al. (2011)». Los que hallaron lo contrario van en su propia oración, con '
        'lo que hallaron, y los de no_effect también: no hallar diferencia no es hallar lo contrario. Si unos hallaron una cosa y '
        'otros otra, di con quiénes o con qué trabajó cada lado (está en quote, en reason o en articles): suele ser lo que los separa. No cuentes '
-       'votos («siete estudios contra tres»): di qué clase de estudio es cada uno de los que pesan (study), empezando por los primeros, que son los que más prueban, y '
-       'cumple caution. Sin study, dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
+       'votos («siete estudios contra tres»): di qué clase de estudio es cada uno de los que pesan (study, en articles), empezando por los primeros, que son los que más prueban, y '
+       'cumple caution. by_study dice cuántos de cada clase hay de cada lado. Sin study, dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
 
 READER = '''Encargo: compara cada oración de este texto con los estudios que cita, de a uno. No uses nada que sepas del tema ni abras otros
 archivos.
@@ -408,7 +408,11 @@ def material(root, project, sources, names):
     own, about = {row['citation'] for held in rows for kind in ('found', 'partly', 'contradicts', 'no_effect') for row in held.get(kind, [])}, {}
     for source in sources:
         if cite(source) in shown:
-            about.setdefault(cite(source), []).append({'title': source.get('title'), **({'abstract': abstract(page_cache(root, source), 800)} if cite(source) in own else {})})
+            card = record.get('studies', {}).get(source['content_sha256'])
+            about.setdefault(cite(source), []).append({'title': source.get('title'), **({'study': design.label(card)} if card else {}),
+                                                       **({'abstract': abstract(page_cache(root, source), 400 if card else 800)} if cite(source) in own else {})})
+    # Said once per article: repeated under every statement it did not fit in one answer of the agent's tool.
+    rows = [{k: [{x: y for x, y in study.items() if x != 'study'} for study in v] if k in design.OWN else v for k, v in row.items()} for row in rows]
     return {'kind': 'draft_material', 'statements': rows, 'articles': dict(sorted(about.items())), 'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in rows)},
             **({'not_ready': waiting} if waiting else {}),
             'next_action': ('Las de not_ready tienen artículos sin leer: corre ez support antes de usarlas. ' if waiting else '') + HOW}

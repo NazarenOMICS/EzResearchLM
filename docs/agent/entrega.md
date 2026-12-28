@@ -83,7 +83,8 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
    un guion de menos o de la página vecina la corrige EZ con el texto de la página.
 5. Trae otra vez `sheets`: lo que un solo lector dio como hallazgo, a favor o en contra, lo confirma otro antes de citarlo. Dáselas
    a subagentes nuevos de un modelo intermedio, no al que leyó ni al más económico: son pocas y deciden qué se cita. De los que quedaron
-   en contra dice además si les salió al revés o si no hallaron ese efecto: en una tesis no es lo mismo. Repite el paso 4. Mientras haya `sheets`, falta leer.
+   en contra dice además si les salió al revés o si no hallaron ese efecto: en una tesis no es lo mismo. Con ellas pueden venir hojas `estudios-…`,
+   que preguntan una sola vez por artículo qué clase de estudio es: esas las puede leer el modelo más económico. Repite el paso 4. Mientras haya `sheets`, falta leer.
 6. Escribe la respuesta con `statements`, cada una según su `state`:
 
 | `state` | Qué quiere decir | Qué haces |
@@ -96,6 +97,11 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
 | `unsure` | El lector no pudo decidir | No la uses sin que la persona lea el pasaje |
 | `mentioned_only` | Hablan del tema y no lo dicen | No la uses |
 | `absent` | Ningún artículo habla de eso | No la uses; ofrece buscar artículos |
+
+**No decidas por cuántos.** Siete encuestas y un experimento no se suman: cada estudio trae en `study` qué hicieron sus autores (experimento al azar, comparación sin sorteo,
+encuesta, revisión…), a quiénes y si lo midieron o es lo que responden las personas, y van primero los que más prueban. `by_study` da la cuenta de cada lado, y
+`caution`, lo que esos estudios no permiten decir: cúmplelo al escribir. EZ no pone nota ni mira la revista; cuánto vale cada clase en su campo lo decide la
+persona, así que dile de qué clase es cada uno. «A cuántos, sin confirmar» quiere decir que el lector no lo pudo mostrar, no que el artículo no lo diga.
 
 Los de `mentions` no se citan aunque NotebookLM los haya puesto; `cites_against` son los que cuentan que otro halló lo contrario. Di que lo leyó un lector automático, no una persona. Para
 corregir la lista, edita el archivo y repite desde el paso 3: lo ya leído no se lee otra vez.
@@ -215,7 +221,7 @@ entrega costaba el 86 % de la respuesta y con ella cada comprobación posterior.
 El texto que va en la tesis: la persona lo recibe con sus citas y su lista de referencias, y las escribe EZ.
 
 1. `ez draft <corrida> --json` (o `ez draft --project <proyecto>` si son sus PDFs) trae en `statements` lo que se puede afirmar, con los
-   estudios de cada cosa, lo que halló cada uno (`quote`) y su `marker`. Si en su lugar trae `unverified`, falta `ez support`.
+   estudios de cada cosa, lo que halló cada uno (`quote`) y su `marker`, y en `articles` qué clase de estudio es (`study`). Si en su lugar trae `unverified`, falta `ez support`.
 2. Escribe el párrafo en un archivo, en prosa y **sin autores, años ni referencias**. Donde va una cita pon el marker:
    `…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].` queda «(García et al., 2011; Li y Wu, 2015)», y
    `[EZ:en texto a1b2c3d4] hallaron que…` queda «García et al. (2011) hallaron que…».

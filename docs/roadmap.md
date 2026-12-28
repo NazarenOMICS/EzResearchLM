@@ -2739,3 +2739,21 @@ contra y un solo año por trabajo. En la prueba anterior de «otro día» el age
 contrario de los que no hallaron diferencia, avisó que de uno se leyó el documento de trabajo y que a dos referencias les falta la revista (la
 corrida es anterior a guardarla). Lo que EZ sigue sin hacer: pesar la calidad de cada estudio. Un experimento y una encuesta de una revista poco
 conocida entran igual en la cuenta de «cuántos lo hallaron», y eso lo tiene que mirar la persona.
+
+## 2026-12-28 — Qué clase de estudio es cada uno
+
+EZ decía «lo hallaron 7 y no lo hallaron 4», y un experimento con sorteo contaba igual que una encuesta de opinión. Ahora un lector económico dice una sola vez por
+artículo qué hicieron los autores (`packages/ez/design.py`: síntesis, experimento al azar, experimento, comparación, encuesta, entrevistas, modelo o revisión), a quiénes
+y si lo que comparan se midió o es lo que responden las personas. Se pregunta solo de los que hallaron algo, junto con la confirmación, y queda en el proyecto.
+
+- **No es una nota.** No cuentan la revista ni los autores, y las clases ordenan pero no suman: cuánto vale cada una lo decide quien escribe la tesis.
+- **Se comprueba.** La frase tiene que estar en su página. Un «experimento al azar» cuya frase no habla de sorteo se rechaza, y una «síntesis» que no dice cómo buscó
+  queda como revisión. Una cifra que no está en el resumen ni en la frase se quita. Lo que falla dos veces queda «sin clasificar» y no frena la respuesta.
+- **Se usa.** `study` en cada estudio, `by_study` por lado y `caution`, que dice lo que esos estudios no permiten decir (nadie lo midió, ninguno lo sorteó, lo sostiene
+  uno solo, un lado midió y el otro preguntó). Va en la respuesta, el informe, el material de `ez draft`, el lector que compara cada oración y la traza del párrafo.
+- Lo afirmado antes de este cambio se pregunta al mirar el proyecto sin corrida (`ez support --project <p>`) o al volver a `ez support <corrida>`.
+
+**Con los 17 estudios de teletrabajo que hallaron algo** (Haiku; tres vueltas mientras se corregía el encargo, 0,28 USD; la segunda, con el encargo casi final, 0,09 USD y 41 s): las 17 clases coinciden con lo que dice el
+resumen de cada artículo, después de que la comprobación bajó a revisión una falsa síntesis. Lo miró quien hizo el cambio, sin lector a ciegas. En la afirmación principal quedó
+a la vista lo que la cuenta escondía: a favor hay un experimento con sorteo y una encuesta, y otras cinco encuestas lo hallaron solo en parte; del otro lado, un experimento
+con sorteo y una comparación no vieron efecto y otra comparación halló lo contrario. En tres artículos la cifra de personas quedó «sin confirmar».

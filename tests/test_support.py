@@ -69,8 +69,8 @@ class SupportTests(unittest.TestCase):
     @staticmethod
     def studied(text, said='experimento | no dice cuántos | medido'):
         """Every article of a sheet told to be an experiment, with a sentence of its last page."""
-        folder, lines = Path(re.search(r'busca en (.+?)\\<artículo>', text)[1]), []
-        for name, card in re.findall(r'^ARTÍCULO (\w+) \[([0-9a-f]{8})\]', text, re.M):
+        folder, lines = Path(re.search(r'por página en (.+?)\.\n', text)[1]), []
+        for card, name in re.findall(r'^\[([0-9a-f]{8})\] ARTÍCULO \(texto entero: (\w+)\.txt\)', text, re.M):
             *_, number, page = re.split(r'=====.*?-p(\d+) =====', (folder / f'{name}.txt').read_text(encoding='utf-8'))
             lines.append(f'{card}: {said} | p{number}: ' + ' '.join(page.split()[:12]))
         Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text('\n'.join(lines), encoding='utf-8')

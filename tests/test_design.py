@@ -1,3 +1,4 @@
+from pathlib import Path
 import re
 import unittest
 
@@ -25,7 +26,7 @@ class DesignTests(unittest.TestCase):
         self.assertIn('qué clase de estudio', value['next_action'])
         with open(value['sheets'][1], encoding='utf-8') as sheet:
             text = sheet.read()
-        self.assertEqual(sorted(re.findall(r'^ARTÍCULO \w+ \[([0-9a-f]{8})\]', text, re.M)), sorted(design.key(self.sha(name)) for name in ('found', 'against')))
+        self.assertEqual(sorted(re.findall(r'^\[([0-9a-f]{8})\] ARTÍCULO ', text, re.M)), sorted(design.key(self.sha(name)) for name in ('found', 'against')))
         self.assertIn('warm trials', text)
         [row] = self.judge(**self.ALL)['statements']
         self.assertEqual(row['by_study'], {'lo halló': '1 experimento', 'halló lo contrario': '1 experimento'})
@@ -47,29 +48,55 @@ class DesignTests(unittest.TestCase):
         self.assertIn('qué clase de estudio es cada uno', value['next_action'])
         self.assertIn('No hay nada nuevo que comparar', support.review(self.root, 'p')['next_action'])
 
+    def test_a_figure_is_kept_only_if_the_abstract_or_the_sentence_gives_it(self):
+        told = 'A survey of 1,612 owners in two villages (N = 266 in the first).'
+        for who, kept in (('1.612 dueños de dos pueblos', '1.612 dueños de dos pueblos'), ('dueños de dos pueblos, 568 después', 'dueños de dos pueblos, a cuántos, sin confirmar'),
+                          ('552 dueños: 288 altos, 244 bajos', 'a cuántos, sin confirmar'), ('266 en la primera, 128 en la segunda', '266 en la primera')):
+            self.assertEqual(design.counted(who, told), kept)
+
+    def test_figures_are_told_apart(self):
+        self.assertEqual(design.FIGURE.findall('266 en la ola 1, 106 en la 2; 10.000 y 1,612 personas, 1.3 millones'), ['266', '1', '106', '2', '10.000', '1,612', '1.3'])
+
     def test_a_card_is_checked_like_any_other_reading(self):
         self.say()
         self.judge(**self.ALL)
-        for line, wrong in ((f'experimento | 40 contadores | medido | p2: {FOUND}', '40 no está en el artículo'), (f'buenísimo | contadores | medido | p2: {FOUND}', 'no es una de las clases'),
+        for line, wrong in ((f'buenísimo | contadores | medido | p2: {FOUND}', 'no es una de las clases'),
                             (f'experimento | contadores | bien | p2: {FOUND}', 'di «medido»'), ('experimento | contadores | medido | p2: Nobody wrote these six words in it.', 'no'),
-                            ('experimento', 'no tiene la forma')):
+                            ('experimento', 'no tiene la forma'),
+                            (f'experimento al azar | contadores | medido | p2: {FOUND}', 'no muestra que sea')):
             with self.assertRaisesRegex(ContractError, wrong):
                 self.cards(found=line)
-        card = self.cards(found=f'Experimento al azar | 12 contadores | medido | p2: {FOUND}')['studies'][self.sha('found')]
-        self.assertEqual((design.label(card), card['page'], card['quote']), ('experimento al azar; 12 contadores; medido', 2, FOUND))
+        for line, label in ((f'comparación | 40 contadores | medido | p2: {FOUND}', 'comparación sin sorteo; a cuántos, sin confirmar; medido'),
+                            (f'síntesis | contadores | medido | p2: {FOUND}', 'revisión sin resultado propio; contadores')):
+            self.assertEqual(design.label(self.cards(found=line)['studies'][self.sha('found')]), label)
+        card = self.cards(found=f'Comparación | 12 contadores | medido | p2: {FOUND}')['studies'][self.sha('found')]
+        self.assertEqual((design.label(card), card['page'], card['quote']), ('comparación sin sorteo; 12 contadores; medido', 2, FOUND))
+
+    def test_an_article_nobody_can_sort_does_not_hold_the_answer(self):
+        self.say()
+        value = self.judge(**self.ALL, second=None)
+        test_support.SupportTests.confirmed(value)
+        file = next(self.root.rglob('veredictos-*-e1.txt'))
+        bad = f'{design.key(self.sha("found"))}: experimento | contadores | medido | p2: Nobody ever wrote these six words in it.'
+        file.write_text('\n'.join([bad, *(line for line in file.read_text(encoding='utf-8').splitlines() if design.key(self.sha('found')) not in line)]), encoding='utf-8')
+        value = support.review(self.root, 'p', reader='uno')
+        self.assertEqual((value['unread'], len(value['rejected'])), (1, 1))
+        Path(re.search(r'Escribe en (.+?\.txt) una línea', Path(value['sheets'][0]).read_text(encoding='utf-8'))[1]).write_text(bad, encoding='utf-8')
+        value = support.review(self.root, 'p', reader='dos')
+        self.assertEqual((value['unread'], value['statements'][0]['by_study']), (0, {'lo halló': '1 sin clasificar', 'halló lo contrario': '1 experimento'}))
 
     def test_the_ones_that_prove_more_go_first_and_what_they_cannot_prove_is_said(self):
-        self.paper('second', 'We found that the blue counter rose after two weeks of warm trials among 80 owners.')
+        self.paper('second', 'We found that the blue counter rose after two weeks of warm trials among 80 owners assigned at random.')
         self.load()
         self.say()
         name = support.digest(CLAIM)[:8]
         file = self.root / 'verdicts.txt'
         file.write_text('\n'.join([f'{support.pair_key(name, self.sha(n))}: menciona' for n in ('taken', 'named', 'against')] + [
             f'{support.pair_key(name, self.sha("found"))}: halló | p2: {FOUND}',
-            f'{support.pair_key(name, self.sha("second"))}: halló | p2: We found that the blue counter rose after two weeks of warm trials among 80 owners.']), encoding='utf-8')
+            f'{support.pair_key(name, self.sha("second"))}: halló | p2: We found that the blue counter rose after two weeks of warm trials among 80 owners assigned at random.']), encoding='utf-8')
         test_support.SupportTests.confirmed(support.review(self.root, 'p', verdicts=[file], reader='x'))
         support.review(self.root, 'p', reader='y')
-        second = 'p2: We found that the blue counter rose after two weeks of warm trials among 80 owners.'
+        second = 'p2: We found that the blue counter rose after two weeks of warm trials among 80 owners assigned at random.'
 
         def told(found, other):
             return support.standing(self.cards(found=f'{found} | contadores | {"dicho" if found == "encuesta" else "medido"} | p2: {FOUND}', second=f'{other} | {second}'), name)
@@ -77,12 +104,24 @@ class DesignTests(unittest.TestCase):
         self.assertEqual([r['study'].split(';')[0] for r in row['found']], ['experimento al azar', 'encuesta'])
         self.assertEqual((row['by_study'], 'caution' in row), ({'lo hallaron': '1 experimento al azar, 1 encuesta'}, False))
         self.assertIn('se asocia con', told('encuesta', 'comparación | 80 dueños | dicho')['caution'])
-        self.assertIn('sin sorteo', told('comparación', 'comparación | 80 dueños | medido')['caution'])
+        self.assertIn('por sorteo', told('comparación', 'comparación | 80 dueños | medido')['caution'])
+        self.assertIn('Un lado lo midió y el otro lo preguntó: a favor hay 1 encuesta; del otro lado, 1 experimento.',
+                      design.caution([{'kind': 'encuesta', 'how': 'dicho'}], [{'kind': 'experimento', 'how': 'medido'}, None]))
         self.assertIn('no se midió', told('modelo', 'modelo | 80 dueños | no se aplica')['caution'])
         from ez.deliver import statement_lines
         report = '\n'.join(statement_lines([told('encuesta', 'encuesta | 80 dueños | dicho')]))
-        self.assertIn('2 encuestas. **Sale solo de lo que responden las personas', report)
+        self.assertIn('2 encuestas. **Los que lo hallaron no lo midieron: sale de lo que responden las personas', report)
         self.assertIn('Es encuesta; 80 dueños; según lo que responden las personas.', report)
+
+    def test_whoever_writes_gets_the_kind_of_study_once_per_article(self):
+        from ez.library import project_sources
+        from ez.paragraph import material
+        self.say()
+        self.judge(**self.ALL)
+        given = material(self.root, 'p', project_sources(self.root, 'p'), None)
+        [row] = given['statements']
+        self.assertEqual((row['by_study'], 'study' in row['found'][0]), ({'lo halló': '1 experimento', 'halló lo contrario': '1 experimento'}, False))
+        self.assertEqual([article['study'] for article in given['articles'][row['found'][0]['citation']] if 'study' in article][0], 'experimento; no dice cuántos; medido')
 
     def test_one_study_alone_is_said(self):
         self.say()

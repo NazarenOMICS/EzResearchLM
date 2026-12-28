@@ -300,9 +300,9 @@ def sheets(root, project, sources, record, names, label):
         files = confirmation(root, project, sources, record, names, label)
         left = sum(pending(record['pairs'][key]) for name in names for sha in speak[name] if (key := pair_key(name, sha)) in record['pairs']) if files else left
         # What kind of study each one is, asked once per article and only of those that something rests on.
-        if without := design.missing(record, sources, names):
-            files += batched(shelf(root, project).parent, 'estudios', label, design.blocks(root, without, held), design.READER, texts(root, project, sources), 'e')
-            left += len(without)
+        without = design.missing(record, sources, names)
+        files += batched(shelf(root, project).parent, 'estudios', label, design.blocks(root, without, held), design.READER, texts(root, project, sources) if without else '', 'e')
+        left += len(without)
     return record, left, files, unreadable
 
 
@@ -474,13 +474,14 @@ def record_readings(root, project, sources, files, reader):
     if missing and not lines:
         raise ContractError(' '.join(missing))
     known = {pair_key(name, s['content_sha256']): (name, s) for name in load(root, project)['statements'] for s in sources}
-    kept, wrong, second, cards, articles = {}, missing, [], {}, {design.key(s['content_sha256']): s for s in sources}
+    kept, wrong, second, cards, unsorted, articles = {}, missing, [], {}, set(), {design.key(s['content_sha256']): s for s in sources}
     for line in lines:
         # A heading or a count that the reader left in the file is not a reading.
         if not re.match(r'\W*[0-9a-f]{8}\b', line):
             continue
         try:
             if (found := re.search(r'[0-9a-f]{8}', line)) and found[0] in articles:
+                unsorted.add(articles[found[0]]['content_sha256'])
                 sha, card = design.read(root, sources, articles, line)
                 cards[sha] = dict(card, reader=' '.join(reader.split()), read_at=now())
                 continue
@@ -496,6 +497,8 @@ def record_readings(root, project, sources, files, reader):
         record['pairs'].update(kept)
         if cards:
             record.setdefault('studies', {}).update(cards)
+        for sha in unsorted - set(cards):
+            record.setdefault('unsorted', {})[sha] = record.get('unsorted', {}).get(sha, 0) + 1
         for line in second:
             try:
                 confirm(record, line, ' '.join(reader.split()))
@@ -522,7 +525,7 @@ def standing(record, name):
     for kind, held in cards.items():
         # The ones that prove more go first: whoever writes takes the first ones.
         kinds[kind] = [row for _, _, row in sorted((design.weight(card), at, row) for at, (card, row) in enumerate(zip(held, kinds[kind])))]
-    careful = design.caution(cards.get('found') or cards.get('partly')) if known else None
+    careful = design.caution(cards.get('found') or cards.get('partly'), cards.get('contradicts', []) + cards.get('no_effect', [])) if known else None
     if 'mentions' in kinds:
         kinds['mentions'] = [row['citation'] for row in kinds['mentions']]
     waiting = sum(not row or pending(row) for row in rows)
