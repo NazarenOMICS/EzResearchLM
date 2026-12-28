@@ -64,6 +64,30 @@ class AcquisitionTests(unittest.TestCase):
         with patch('ez.pdftext.header', return_value=(longer, {})):
             self.assertEqual(verify_identity('synthetic.pdf', source), 'needs_review')
 
+    def test_a_working_paper_registered_on_its_own_is_the_last_route(self):
+        record = {'source_id': 's1', 'doi': '10.0000/journal.1', 'title': 'Slow counters and warm rooms: evidence from imaginary towns',
+                  'authors': [{'family': 'Pérez'}, {'family': 'Li'}]}
+
+        def work(title, people, url, kind='preprint', doi=None):
+            return {'title': title, 'type': kind, 'doi': doi, 'authorships': [{'author': {'display_name': name}} for name in people],
+                    'locations': [{'is_oa': True, 'pdf_url': url, 'version': 'submittedVersion'}]}
+        both, title = ['Ana Pérez', 'Wei Li'], 'Slow Counters & Warm Rooms: Evidence from Imaginary Towns'
+        answer = {'results': [work(title, ['Ana Pérez', 'Another Li', 'Third One'], 'https://a.example/1.pdf'), work('Warm rooms, revisited', both, 'https://a.example/2.pdf'),
+                              work(title, both, 'https://a.example/3.pdf', 'dataset'), work(title, both, 'https://doi.org/10.0000/same'),
+                              work(title, both, 'https://a.example/4.pdf', doi='https://doi.org/10.0000/journal.1'), work(title, both, 'https://series.example/paper.pdf')]}
+        with tempfile.TemporaryDirectory() as folder:
+            retriever = Retriever(folder, 's1', session=Session([]))
+            with patch.object(retriever, 'locations', return_value=[]), patch.object(retriever, 'metadata', return_value=answer) as asked, \
+                    patch.object(retriever, 'request', return_value=(None, None)) as requested:
+                self.assertEqual(retriever.acquire(record)['acquisition_status'], 'manual_needed')
+            self.assertEqual([call.args[0] for call in requested.call_args_list], ['https://series.example/paper.pdf'])
+            self.assertEqual(asked.call_count, 1)
+            self.assertEqual(retriever.location_metadata['https://series.example/paper.pdf']['other_version'], title)
+            # Two words are the title of too many things.
+            with patch.object(retriever, 'metadata') as asked:
+                self.assertEqual(retriever.other_versions(dict(record, title='Slow counters')), [])
+            asked.assert_not_called()
+
     def test_anna_archive_is_not_reachable_from_contracts_or_records(self):
         contract = draft('Pregunta', {})
         contract['acquisition'].update(anna_enabled=True, consent_id='legacy')

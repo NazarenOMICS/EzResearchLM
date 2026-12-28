@@ -200,12 +200,15 @@ def check(record, sources, late, text):
 STAMP = re.compile(r'arxiv:\s?(\d{4}\.\d{4,5}(?:v\d+)?)\s*\[', re.I)
 
 
-def arxiv_copy(root, source):
-    """The arXiv copy EZ read of a work published elsewhere, by the stamp on its first page. Its pages, and at times a figure, are not those of
+def another_version(root, source):
+    """The arXiv copy, or the working paper, EZ read of a work published elsewhere, by the stamp on its first page or by where it came from. Its pages, and at times a figure, are not those of
     the publication that the reference names: 17 of the 26 articles of one question (2026-12-28). A missing DOI says nothing: open journals omit it."""
     from .vault import page_cache
     stamp = STAMP.search(' '.join((page_cache(root, source) or [''])[0].split()))
-    return None if not stamp or '/arxiv.' in str(source.get('doi') or '').casefold() else stamp[1]
+    if stamp:
+        return None if '/arxiv.' in str(source.get('doi') or '').casefold() else f'arXiv:{stamp[1]}'
+    title = ((source.get('provenance') or {}).get('location') or {}).get('other_version')
+    return f'documento de trabajo «{title}»' if title else source.get('read_copy')
 
 
 def parts(row):
@@ -342,14 +345,14 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     bare = [row['sentence'] for row in trace if not row['studies']]
     gaps = [line for line in references if '[COMPLETAR' in line]
     who = ', '.join(dict.fromkeys(readings[row['id']]['reader'] for row in trace))
-    copies = [{'citation': ', '.join(filter(None, names[source['content_sha256']])), 'read': f'arXiv:{copy}'} for source in listed
-              if source.get('doi') and (copy := arxiv_copy(root, source))]
+    copies = [{'citation': ', '.join(filter(None, names[source['content_sha256']])), 'read': copy} for source in listed
+              if source.get('doi') and (copy := another_version(root, source))]
     body = [f'# {title or "Párrafo citado"}', '', prose, '', '## Referencias', '', *(part for line in references for part in (line, '')),
             '## De dónde sale cada oración', '',
             'Para revisar antes de usarlo; no va en el texto. Un lector automático, no una persona, decidió qué hizo cada estudio; EZ comprobó que cada frase '
             f'esté en esa página del PDF. Después se comparó cada oración con las frases de sus estudios ({who}).', '']
     if copies:
-        body += ['De estos EZ leyó la copia de arXiv y la referencia es la de la publicación, donde la página y alguna cifra pueden ser otras. Míralas ahí '
+        body += ['De estos EZ leyó otra versión y la referencia es la de la publicación, donde la página y alguna cifra pueden ser otras. Míralas ahí '
                  'antes de citar una página o una frase textual: ' + '; '.join(f'{row["citation"]} ({row["read"]})' for row in copies) + '.', '']
     for row in trace:
         if row['studies']:
@@ -372,14 +375,14 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     save(root, project, keep)
     return {'kind': 'paragraph', 'valid': True, 'ready': True, 'text': prose, 'references': references,
             **({'second_hand': second_hand} if second_hand else {}), **({'may_be_second_hand': cut} if cut else {}), **({'incomplete_references': gaps} if gaps else {}),
-            **({'arxiv_copies': copies} if copies else {}), **({'sentences_without_study': bare} if bare else {}), 'compared_by': who,
+            **({'other_versions_read': copies} if copies else {}), **({'sentences_without_study': bare} if bare else {}), 'compared_by': who,
             'file': str(file), 'file_link': link(file), 'bibtex_link': link(file.with_suffix('.bib')),
             'next_action': ('Los de may_be_second_hand figuran como hallazgo propio y en la página su frase sigue con una cita a otro trabajo (goes_on): si lo toma de '
                             'otro, corrige ese juicio con una línea «<pair>: cita en contra a <quién> | p<N>: <frase>» (o «cita a») en un archivo, ez support con '
                             '--verdicts <archivo> --reader "<quién>", y vuelve a comprobar. ' if cut else '')
                            + 'Copia en tu respuesta text y todas las references tal cual, sin cambiar una cita ni abreviar autores, títulos o revistas: van a la tesis. Y file_link: ahí está de dónde sale cada oración. '
                            + ('Dile que lo de second_hand es de segunda mano y falta leer el original. ' if second_hand else '')
-                           + ('Dile que de los de arxiv_copies se leyó la copia de arXiv: antes de citar una página o una cifra, que la mire en la publicada. ' if copies else '')
+                           + ('Dile que de los de other_versions_read se leyó otra versión (read), no la publicada: antes de citar una página o una cifra, que la mire en la publicada. ' if copies else '')
                            + ('Dile qué hay que completar a mano en incomplete_references; no lo completes de memoria. ' if gaps else '')
                            + 'Dile también que qué hizo cada estudio, y que cada oración diga lo mismo, lo decidieron lectores automáticos.'}
 

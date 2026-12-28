@@ -18,7 +18,8 @@ repeats them in `operator_reminder`.
    For one identified existing PDF, use `ez pdf "<question>" --project <project> --source
    <id-or-DOI-or-hash>` to read pages and `ez pdf-claim` to preserve a host proposal with its
    literal passage; this checks location, not semantic support. Otherwise use `ez ask`
-   (NotebookLM, one or two minutes). New papers only through `ez research`.
+   (NotebookLM, one or two minutes). New papers only through `ez research`; one study the person
+   names, with `ez add --paper "<authors and title, or DOI>" --project <project>`, never with a new research.
 3. No web search or model memory for bibliographic claims. External data the person asks for
    explicitly goes apart, labelled «fuente externa, no del corpus».
 4. Drafts only with `ez draft <run>`, checked with `ez draft <run> --check <file>`: you write prose and markers, EZ writes

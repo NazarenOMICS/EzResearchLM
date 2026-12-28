@@ -2711,3 +2711,25 @@ releer. Mostró dos fallas:
   `changes` venía sin artículos y sin motivo, y la guía decía que eran artículos nuevos; el informe también decía «Se sumó». Ahora cada cambio dice si
   el artículo entró, si se volvió a leer (`before`, lo que se le había anotado) o si no hubo ninguno (`why`). Releer algo con el mismo resultado ya no
   cuenta como cambio.
+
+## 2026-12-28 — Un estudio que nombra la persona: `ez add --paper`
+
+«Mi tutora me nombró un estudio de Gibbs, Mengel y Siemroth que encontró que en casa rinden menos. ¿Lo podés sumar y decirme si cambia lo que ya me
+habías dicho?» Es el caso de volver otro día, y no había camino: el agente propuso otra investigación, con cuatro preguntas a NotebookLM y entre 5 y
+12 USD, por un artículo.
+
+- **`ez add --paper "<autores y título, o DOI>" --project <p>`.** Sin DOI devuelve candidatos y no carga nada: una ficha por trabajo aunque esté
+  registrado cinco veces, la de la revista si la hay, y solo los que firman las personas nombradas. Con el DOI busca la copia abierta, la comprueba
+  como las de una investigación y la suma; después `ez support --project` la compara con todo lo afirmado. Si no puede confirmar que sea ese, guarda el
+  PDF en `por-confirmar` y muestra cómo empieza. Si no hay copia, da el enlace; si la hay y no se dejó bajar, da el enlace de esa copia.
+- **Ruta nueva para todas las descargas: el documento de trabajo del mismo estudio.** El DOI de ese artículo no llevaba a ninguna copia que abriera, y
+  estaba abierto en la serie de un instituto, registrado como otro trabajo. Es la última ruta, con los mismos autores y casi el mismo título, y la
+  identidad se comprueba igual. Falta medir cuántos PDFs suma: en la corrida de teletrabajo habían quedado 14 de 40 sin bajar.
+- **Se dice qué versión se leyó.** `arxiv_copies` pasa a `other_versions_read` y suma los documentos de trabajo: la página que se cita es de esa copia.
+
+**La misma pregunta, repetida:** 3 minutos y medio y 0,38 USD. El estudio entró, dos lectores lo compararon con las 7 afirmaciones, y la respuesta dijo
+que las dos centrales seguían discutidas y que el lado en contra ahora tenía un estudio con datos de trabajo reales. Se citó la versión de 2021; la
+preferencia por la de la revista es posterior y se probó solo en la lista de candidatos.
+
+**Y otra vez la pregunta de siempre, en una sesión nueva:** 53 segundos y 0,12 USD, los mismos estudios que la primera vez, con el nuevo del lado en
+contra y un solo año por trabajo. En la prueba anterior de «otro día» el agente tenía además una nota de su propia memoria; en esta se le quitó.

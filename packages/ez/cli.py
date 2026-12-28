@@ -22,7 +22,7 @@ from . import __version__
 # Repeated in every JSON answer: a host agent whose context was compacted, or a small model, still sees the rules on each call.
 OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:…]. 2) Seguimiento: lo entregado, luego ez recall, luego '
                      'para un PDF existente identificado, ez pdf (páginas) y pdf-claim (propuesta con literalidad, no respaldo); '
-                     'si no, ez ask; artículos nuevos solo con ez research, y cumple el must_do de recall/pdf. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
+                     'si no, ez ask; artículos nuevos solo con ez research (uno que nombra la persona, ez add --paper), y cumple el must_do de recall/pdf. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
                      'no del corpus». 4) Tras la entrega, antes de responder: ez support; un artículo que solo menciona algo no lo respalda. Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
                      'antes de resumir; propuestas locales: pdf-claims --claim y --check, sin dictamen semántico. 5) ez plan / ez screen; no editar la corrida. '
                      '6) No leer docs/history. 7) NotebookLM solo con ez, nunca por su web. 8) Con EZ trabajando, no '
@@ -888,7 +888,7 @@ def recall_command(root, args):
         # search, and its words are not the ones they asked with (2026-12-25).
         suggestion = result['suggested_search']
         hint += (' Si el corpus no alcanza, dile a la persona qué buscaría EZ: ' + ' / '.join(suggestion['queries'])
-                 + '. Es una sugerencia, no evidencia; los artículos nuevos entran solo con ez research '
+                 + '. Es una sugerencia, no evidencia; los artículos nuevos entran solo con ez research (uno que nombró la persona, con ez add --paper) '
                    '"<pregunta>" --project ' + args.project + ' --plan-only, y el plan se le muestra antes de gastar.')
     if result.get('integrity_issues'):
         hint = ('Hay evidencia omitida por integridad (PDFs ausentes o cambiados, o una corrida cuyo journal no '
@@ -1366,7 +1366,8 @@ def main(argv=None):
     p.add_argument('--limit', type=int, help='Hacer solo las primeras preguntas del plan.')
     p.add_argument('--thin', type=int, metavar='N', help='Planear también las fuentes con N afirmaciones o menos.')
     p = sub.add_parser('add', help='Agregar a un proyecto todos los PDFs de una carpeta, sin NotebookLM.')
-    p.add_argument('path', type=Path, help='Carpeta (con sus subcarpetas) o un PDF.'); p.add_argument('--project', required=True)
+    p.add_argument('path', type=Path, nargs='?', help='Carpeta (con sus subcarpetas) o un PDF.'); p.add_argument('--project', required=True)
+    p.add_argument('--paper', metavar='CUÁL', help='En vez de un archivo, un estudio que nombró la persona: autores y título, o su DOI. EZ busca su copia abierta.')
     p.add_argument('--separate', action='store_true', help='Cargarlos aunque ya estén en otro proyecto.')
     p.add_argument('--doi', help='La ficha de ese PDF, cuando la persona confirmó cuál es.')
     p = sub.add_parser('find', help='Buscar en los artículos del proyecto los pasajes que podrían responder una pregunta.')
@@ -1488,7 +1489,12 @@ def main(argv=None):
             emit(result, args.json)
             return 4 if result.get('valid') is False else 0
         if args.command == 'add':
-            from .adding import add
+            from .adding import add, named
+            if bool(args.path) == bool(args.paper):
+                raise ContractError('Da la carpeta o el PDF, o --paper con el estudio que nombró la persona.')
+            if args.paper:
+                emit(named(root, args.project, args.paper), args.json)
+                return 0
             emit(add(root, args.project, args.path, separate=args.separate, doi=args.doi), args.json, reminder=OWN_REMINDER)
             return 0
         if args.command == 'check':

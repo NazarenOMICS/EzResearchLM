@@ -233,7 +233,7 @@ Nunca respondas con tu memoria como si fuera evidencia:
    2. `partial` o `insufficient`: di qué responde el corpus y qué no, sin completar con memoria
       ni web, y ofrece buscar artículos nuevos (`choices`). Con su visto bueno, abre una
       investigación en el mismo proyecto (`ez research … --plan-only` y `ez plan`). Un artículo
-      puntual que la persona nombra y no está en el corpus es el caso típico.
+      puntual que la persona nombra y no está en el corpus no pide otra investigación: `ez add --paper` (`docs/agent/corpus.md`).
 4. Si la persona pide razonamiento propio (hipótesis, diseño experimental, interpretación),
    separa dos partes con título: «Lo que dice el corpus», con citas y marcadores, y «Mi
    razonamiento (no es evidencia del corpus)». No cites enlaces, artículos ni datos que no

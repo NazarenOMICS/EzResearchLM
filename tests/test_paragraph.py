@@ -90,7 +90,7 @@ class ParagraphTests(unittest.TestCase):
         self.assertEqual(self.compose(self.GOOD, using=lambda doi: None)['references'], value['references'])
 
     def test_an_article_read_in_its_arxiv_copy_is_said_since_its_pages_are_not_the_journal_s(self):
-        self.assertNotIn('arxiv_copies', self.compose(self.GOOD))
+        self.assertNotIn('other_versions_read', self.compose(self.GOOD))
         self.root = self.papers.parent / 'other-runs'
         self.paper('against', AGAINST, first='arXiv:2501.00001v2 [cs.SE] 9 Apr 2025\n')
         self.paper('found', FOUND, first='As arXiv:2501.00002 said before.\n')
@@ -98,10 +98,10 @@ class ParagraphTests(unittest.TestCase):
         self.say()
         self.judge(**self.ALL)
         value = self.compose(self.GOOD)
-        self.assertEqual(value['arxiv_copies'], [{'citation': 'Zuñiga, 2011', 'read': 'arXiv:2501.00001v2'}])
+        self.assertEqual(value['other_versions_read'], [{'citation': 'Zuñiga, 2011', 'read': 'arXiv:2501.00001v2'}])
         self.assertIn('Zuñiga, 2011 (arXiv:2501.00001v2)', Path(value['file']).read_text(encoding='utf-8'))
         source = next(source for source in library(self.root, 'p') if source['doi'] == '10.0000/against')
-        self.assertIsNone(paragraph.arxiv_copy(self.root, {**source, 'doi': '10.48550/arxiv.2501.00001'}))
+        self.assertIsNone(paragraph.another_version(self.root, {**source, 'doi': '10.48550/arxiv.2501.00001'}))
 
     def test_nothing_is_delivered_until_another_reader_compared_each_sentence_with_its_studies(self):
         value = self.compose(self.GOOD, verdict=None)
@@ -222,6 +222,46 @@ class ParagraphTests(unittest.TestCase):
         self.assertEqual(asked, [found['doi'], '10.0000/other'])
         completed(self.root, [dict(online, doi='10.0000/offline')], lambda doi: None, retry=False)
         self.assertNotIn('10.0000/offline', cards(self.root))
+
+    def test_a_study_the_person_names_enters_and_is_compared_with_what_was_affirmed(self):
+        from ez.adding import named
+        card = lambda doi: lookup(doi) or dict(lookup('10.0000/found'), doi=doi, title=f'Another fictional survey of {doi.split("/")[1]} streets')
+        say = lambda said, got=None: named(self.root, 'p', said, lookup=card, get=lambda folder, record: got or {},
+                                           search=lambda text: [(card('10.0000/named-1'), 'posted-content'), (card('10.0000/found'), 'journal-article')])
+        value = say('Pérez y Li, sobre contadores')
+        self.assertEqual([(row['doi'], row.get('already_in_project')) for row in value['candidates']], [('10.0000/named-1', None), ('10.0000/found', True)])
+        self.assertIn('Todavía no entró nada', value['next_action'])
+        self.assertIn('ya está en el proyecto', say('https://doi.org/10.0000/found.')['next_action'])
+        from ez.adding import cards
+        work = lambda number, title, people, journal='': {'title': title, 'doi': f'10.0000/{number}', 'journal': journal, 'authors': [{'family': name} for name in people]}
+        team, title = ['Pérez', 'Li'], 'Slow counters and warm rooms: evidence from {} towns'
+        found = [(work(1, title.format('imaginary'), team), 'posted-content'), (work(2, title.format('imaginary'), team, 'SSRN Electronic Journal'), 'journal-article'),
+                 (work(3, 'Purple kettles in a valley', team), 'posted-content'), (work(4, title.format('fictional'), team, 'Journal of Fiction'), 'journal-article'),
+                 (work(5, 'Slow counters', ['Doe'], 'Journal of Fiction'), 'journal-article')]
+        # One card per work, the journal's when there is one, and only the people named.
+        self.assertEqual([(record['doi'][-1], journal) for record, journal in cards('un estudio de Perez y Li sobre contadores', found)], [('3', False), ('4', True)])
+        self.assertEqual([record['doi'][-1] for record, _ in cards('contadores lentos', found)], ['3', '4', '5'])
+        # Without an open copy nobody read it: its link, and the ones that did not answer EZ.
+        value = say('10.0000/new')
+        self.assertEqual((value['added'], value['without_pdf']['link'], 'open_copies' in value['without_pdf']), (0, 'https://doi.org/10.0000/new', False))
+        self.assertIn('nadie lo leyó', value['next_action'])
+        value = say('10.0000/new', {'attempts': [{'provider': 'openalex', 'url': 'https://series.example/a.pdf', 'result': 'failed'},
+                                                 {'provider': 'core', 'url': 'https://api.core.example/x', 'result': 'failed'}]})
+        self.assertEqual(value['without_pdf']['open_copies'], ['https://series.example/a.pdf'])
+        with tempfile.TemporaryDirectory() as folder:
+            got = Path(folder) / 'got.pdf'
+            make_pdf(got, ['An early draft called new\nIntroduction\nA town.', 'Results\nWe found that the blue counter did not rise after two weeks of warm trials.'])
+            result = {'validation_status': 'valid', 'pdf_path': str(got), 'provenance': {'final_url': 'https://series.example/a.pdf'}}
+            value = say('10.0000/new', dict(result, identity_status='needs_review'))
+            self.assertIn('An early draft called new', value['to_confirm']['first_page'])
+            self.assertEqual((value['added'], Path(value['to_confirm']['file']).is_file()), (0, True))
+            value = say('10.0000/new', dict(result, identity_status='verified'))
+        self.assertEqual((value['added'], value['affirmed_before'], value['article']['doi']), (1, 1, '10.0000/new'))
+        self.assertIn('ez support --project p', value['next_action'])
+        [entered] = [source for source in library(self.root, 'p') if source.get('doi') == '10.0000/new']
+        self.assertEqual(entered['provenance']['final_url'], 'https://series.example/a.pdf')
+        # It prints another title: whoever cites a page of it has to know that it is not the published one.
+        self.assertIn('otro título', paragraph.another_version(self.root, entered))
 
     def test_a_study_named_in_the_sentence_is_not_cited_again_in_parentheses(self):
         value = self.compose('[EZ:en texto <found>] y otros [EZ:<found>, <taken>] vieron que sube. En cambio, [EZ:en texto <against>] halló que no [EZ:<against>] y nada más.')

@@ -8,6 +8,7 @@ it as if it had them.
 """
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
+from html import unescape
 from pathlib import Path
 import re
 import shutil
@@ -63,12 +64,13 @@ def crossref_record(item, doi=None):
         # «issued» is the first date, often the online one; the volume and the citation carry the year in print.
         dates = next((held[0] for name in ('published-print', 'issued')
                       if (held := (item.get(name) or {}).get('date-parts')) and held[0] and held[0][0]), [None])
-        title = ' '.join(re.sub(r'<[^>]+>', '', (item.get('title') or [''])[0]).split())
-        subtitle = ' '.join(re.sub(r'<[^>]+>', '', (item.get('subtitle') or [''])[0]).split())
+        # Some publishers register «&amp;amp;»: escaped twice.
+        clean = lambda field: ' '.join(re.sub(r'<[^>]+>', '', unescape(unescape((item.get(field) or [''])[0]))).split())
+        title, subtitle = clean('title'), clean('subtitle')
         if not title:
             return None
         return {'title': title, 'authors': authors, 'year': dates[0] if dates else None, 'doi': item.get('DOI') or doi,
-                'journal': (item.get('container-title') or [''])[0], **({'subtitle': subtitle} if subtitle else {}),
+                'journal': clean('container-title'), **({'subtitle': subtitle} if subtitle else {}),
                 **{name: str(item[key]) for name, key in (('volume', 'volume'), ('issue', 'issue'), ('pages', 'page'), ('article_number', 'article-number'))
                    if item.get(key)}}
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
@@ -78,7 +80,7 @@ def crossref_record(item, doi=None):
 ONE_SEARCH = Lock()
 
 
-def crossref_titles(text):
+def crossref_titles(text, rows=6):
     """The published works whose title is most like the first words of an article, each with its record and kind."""
     import time
     import requests
@@ -86,7 +88,7 @@ def crossref_titles(text):
         for wait in (2, 5, 0):
             # It takes one search at a time and refuses the others: four at once left articles without a record, a different one each time.
             with ONE_SEARCH:
-                response = requests.get('https://api.crossref.org/works', timeout=20, params={'query.bibliographic': text, 'rows': 6},
+                response = requests.get('https://api.crossref.org/works', timeout=20, params={'query.bibliographic': text, 'rows': rows},
                                         headers={'User-Agent': 'EZresearchLM', 'Accept': 'application/json'})
             if response.status_code != 429 or not wait:
                 break
@@ -157,6 +159,8 @@ def describe(path, lookup, search=lambda text: [], doi=None):
         found, basis = lookup(doi), 'confirmed_by_person'
         if not found or not found['authors']:
             raise ContractError(f'Crossref no tiene la ficha de {doi} con sus autores, o no hay conexión.')
+        if header_identity(text, metadata, found) != 'verified':
+            record['read_copy'] = 'una versión con otro título u otro DOI en su primera página'
     elif found:
         basis = 'title_and_doi_printed'
     else:
@@ -183,7 +187,93 @@ def elsewhere(root, project, hashes):
     return None
 
 
-def add(root, project, given, lookup=crossref, separate=False, search=None, doi=None):
+def fetch(folder, record, seconds=100):
+    """The open copy of one work, downloaded and compared with its record like those of a research."""
+    import sys
+    from .process import run
+    from .state import atomic_json
+    atomic_json(folder / 'record.json', record)
+    run([sys.executable, '-m', 'ez.acquisition', '--record', str(folder / 'record.json'), '--output', str(folder / 'result.json'),
+         '--seconds', str(seconds), '--attempts', '2'], timeout=seconds + 40, cwd=folder)
+    return read_json(folder / 'result.json') if (folder / 'result.json').exists() else {}
+
+
+def cards(said, found):
+    """The works that may be the one a person named, one card for all the versions of each: the journal's when there is one. A tutor's
+    study came back as a 2021 working paper while its journal version, of 2023, was the seventh result (2026-12-28)."""
+    from .presenter import surname
+    from .words import plain_words
+    words, kept = set(plain_words(said)), []
+    rows = [(record, [' '.join(plain_words(surname(author))) for author in record['authors']], set(plain_words(record['title'])),
+             kind == 'journal-article' and 'ssrn' not in str(record.get('journal')).casefold()) for record, kind in found if record.get('doi') and record['authors']]
+    signed_by = [row for row in rows if all(set(name.split()) <= words for name in row[1])]
+    for row in sorted(signed_by or rows, key=lambda row: not row[3]):
+        if not any(row[1] == other[1] and len(row[2] & other[2]) >= 0.6 * min(len(row[2]), len(other[2])) for other in kept):
+            kept.append(row)
+    order = [row[0]['doi'] for row in rows]
+    return sorted(((record, journal) for record, _, _, journal in kept), key=lambda row: order.index(row[0]['doi']))[:6]
+
+
+def named(root, project, said, lookup=crossref, search=lambda text: crossref_titles(text, 20), get=fetch):
+    """One study the person names («my tutor told me about one by…»): its record, its open copy, and into the project, where it is
+    compared with everything already affirmed. Without this an agent proposed a whole new research, with four questions to NotebookLM and
+    an estimate of 5 to 12 dollars, for one article (2026-12-28)."""
+    from tempfile import TemporaryDirectory
+    from .library import matching, project_sources
+    from .presenter import short_citation
+    from .words import normalize_doi
+    from .workspace import ensure
+    again = lambda doi: f'ez add --paper "{doi}" --project {project}'
+    held = project_sources(root, project)
+    printed = DOI.search(said)
+    if not printed:
+        found = cards(said, search(' '.join(said.split())))
+        if not found:
+            raise ContractError(f'Crossref no encontró «{said}», o no hay conexión. Prueba con el título entero y los apellidos, o con el DOI.')
+        return {'kind': 'paper', 'project': project, 'candidates': [
+            {'title': record['title'], 'citation': short_citation(record), 'journal': record.get('journal'), 'doi': record['doi'],
+             **({} if journal else {'not_in_a_journal': True}), **({'already_in_project': True} if matching(held, record) else {})} for record, journal in found],
+            'next_action': 'Todavía no entró nada. Si uno es sin duda el que nombró la persona, por sus autores y su tema, sigue con ese: '
+                           + again('<doi>') + '. Si hay más de uno posible, o ninguno coincide en todo, muéstraselos y pregúntale cuál es.'}
+    doi = printed[0].rstrip('.,;:)]}')
+    record = lookup(doi)
+    if not record or not record['authors']:
+        raise ContractError(f'Crossref no tiene la ficha de {doi} con sus autores, o no hay conexión.')
+    cited = {'citation': short_citation(record), 'title': record['title'], 'doi': record['doi']}
+    if matching(held, record):
+        return {'kind': 'paper', 'project': project, 'added': 0, 'already_there': cited,
+                'next_action': f'Ese artículo ya está en el proyecto. Lo que dice de cada cosa afirmada está en ez support --project {project}.'}
+    with TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
+        got = get(Path(temporary), {**record, 'source_id': 'pdf-named'})
+        path = Path(got['pdf_path']) if got.get('validation_status') == 'valid' and got.get('pdf_path') else None
+        by_hand = f'ez add "<ruta del PDF>" --project {project} --doi {record["doi"]}'
+        if path is None:
+            # An open copy that did not answer EZ usually opens in the person's browser.
+            shut = list(dict.fromkeys(a['url'] for a in got.get('attempts', []) if a.get('url') and a.get('result') == 'failed' and a.get('provider') != 'doi'
+                                      and '/api.' not in a['url'] and '//doi.org/' not in a['url']))[:3]
+            return {'kind': 'paper', 'project': project, 'added': 0, 'without_pdf': dict(cited, link=f'https://doi.org/{record["doi"]}', **({'open_copies': shut} if shut else {})),
+                    'next_action': ('Hay copia abierta y no se dejó bajar por EZ: dale los enlaces de open_copies para que la descargue. ' if shut else
+                                    'EZ no encontró una copia de acceso abierto. Dile cuál es, dale el enlace y pídele el PDF si lo consigue, por su biblioteca o '
+                                    'escribiéndole a un autor. ') + f'Con la ruta, {by_hand}. No digas qué halló: nadie lo leyó.'}
+        if got.get('identity_status') != 'verified':
+            kept = Path(ensure(root, project)['project']) / 'por-confirmar' / (normalize_doi(record['doi']).replace('/', '_') + '.pdf')
+            kept.parent.mkdir(exist_ok=True)
+            shutil.copyfile(path, kept)
+            from .pdftext import header
+            return {'kind': 'paper', 'project': project, 'added': 0, 'to_confirm': dict(cited, file=str(kept), first_page=' '.join(header(kept)[0].split())[:500]),
+                    'next_action': 'EZ bajó un PDF y no pudo confirmar solo que sea ese trabajo. Compara el título y los autores de first_page: si es ese o una versión anterior suya, '
+                                   f'ez add "{kept}" --project {project} --doi {record["doi"]}; si no, dilo y pídele el PDF a la persona.'}
+        result = add(root, project, path, lookup=lambda _: record, doi=record['doi'],
+                     origin={'identity_basis': 'title_and_authors_printed', 'pdf_source': got.get('pdf_source'), 'provenance': got.get('provenance')})
+    late = result.get('affirmed_before')
+    return {'kind': 'paper', 'project': project, 'added': result['added'], 'article': cited, 'articles_in_project': result['articles_in_project'],
+            **({'affirmed_before': late} if late else {}), 'page_link': result.get('page_link'),
+            'next_action': (f'Entró, y nadie lo leyó todavía. ez support --project {project} lo compara con las {late} cosas ya afirmadas y dice qué cambia: hazlo '
+                            'antes de responder.' if late else f'Entró, y nadie lo leyó todavía. Para saber qué dice, ez find "<pregunta>" --project {project}, como '
+                            'dice docs/agent/pdfs-propios.md.')}
+
+
+def add(root, project, given, lookup=crossref, separate=False, search=None, doi=None, origin=None):
     from .cli import context_path, create_run
     from .library import project_sources
     from .words import normalize_doi
@@ -252,8 +342,9 @@ def add(root, project, given, lookup=crossref, separate=False, search=None, doi=
             if sha256(blob.read_bytes()).hexdigest() != row['record']['content_sha256']:
                 raise ContractError(f'{row["file"]} cambió mientras se copiaba; vuelve a intentarlo.')
             sources.append(dict(row['record'], pdf_path=str(blob), acquisition_status='downloaded', validation_status='valid',
-                                identity_status='verified', notebook_status='pending', pdf_source='user_import',
-                                provenance={'method': 'user_folder', 'original_filename': row['file'], 'imported_at': now()}))
+                                identity_status='verified', notebook_status='pending', **{
+                                    'pdf_source': 'user_import', 'provenance': {'method': 'user_folder', 'original_filename': row['file'], 'imported_at': now()},
+                                    **{key: value for key, value in (origin or {}).items() if value}}))
         with lock(folder):
             store = Store(folder)
             store.append('decision', {'actor': 'user', 'kind': 'folder_added', 'count': len(sources)})

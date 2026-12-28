@@ -182,11 +182,12 @@ def ez_pdf_claims(project: str, claim: str | None = None, check_text: str | None
               *(['--check-text', check_text] if check_text is not None else []), seconds=120)
 
 
-def ez_add(path: str, project: str, doi: str | None = None):
+def ez_add(project: str, path: str | None = None, doi: str | None = None, paper: str | None = None):
     """Agrega a un proyecto todos los PDFs de una carpeta de esta computadora (o uno solo), sin NotebookLM.
     Devuelve qué entró, qué falló y por qué, y la página local con sus artículos por tema. doi: la ficha de un solo PDF, cuando la
-    persona confirmó cuál es."""
-    return ez('add', path, '--project', project, *(['--doi', doi] if doi else []), seconds=900)
+    persona confirmó cuál es. paper, en vez de path: un estudio que nombró la persona (autores y título, o DOI); EZ busca su copia abierta, la
+    suma y dice cómo compararla con lo ya afirmado."""
+    return ez('add', *([path] if path else []), '--project', project, *(['--doi', doi] if doi else []), *(['--paper', paper] if paper else []), seconds=900)
 
 
 def ez_find(question: str, project: str, terms: list[str] | None = None, again: bool = False, start: int = 0,

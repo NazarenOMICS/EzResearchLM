@@ -311,17 +311,47 @@ class Retriever:
             return []
         return [item for item in value if isinstance(item, str) and item]
 
+    def other_versions(self, record):
+        """Open copies of the same work registered on their own, as a working paper is. One that a tutor named was open in the series of an
+        institute while every route of its DOI was closed (2026-12-28). Same authors and nearly the same title; what the page prints is still
+        checked, and a title that is not quite the same is asked about."""
+        from .presenter import author_list, surname
+        authors = record.get('authors') or []
+        names = [''.join(plain_words(surname(a))) for a in (authors if isinstance(authors, list) else author_list(record))]
+        title = [word for word in plain_words(record.get('title')) if len(word) > 2 and word not in ('and', 'the', 'for')]
+        if len(title) < 4 or not names or not all(names):
+            return []
+        data = self.metadata('https://api.openalex.org/works?per-page=15&select=id,doi,title,type,authorships,locations&filter='
+                             + quote('title.search:' + ' '.join(title[:8])), 'openalex')
+        found = []
+        for work in self.rows(data.get('results', []), 'openalex'):
+            signers = [''.join(plain_words(((a or {}).get('author') or {}).get('display_name'))) for a in work.get('authorships') or []]
+            words = set(plain_words(work.get('title')))
+            if (work.get('type') == 'dataset' or normalize_doi(work.get('doi')) == normalize_doi(record.get('doi') or 'x') or len(signers) != len(names)
+                    or not all(any(name in signer for signer in signers) for name in names) or sum(word in words for word in title) < 0.7 * len(title)):
+                continue
+            for location in self.rows(work.get('locations') or [], 'openalex'):
+                url = location.get('pdf_url') or location.get('landing_page_url')
+                # A DOI only leads back to a page like the one that was just closed.
+                if location.get('is_oa') and isinstance(url, str) and url and '//doi.org/' not in url:
+                    found.append((url, 'openalex'))
+                    self.location_metadata[url] = {'license': location.get('license'), 'version': location.get('version'), 'source': location.get('source'),
+                                                   'other_version': work.get('title')}
+        return list(dict.fromkeys(found))[:6]
+
     def acquire(self, record, *, candidates=None):
-        resolved = candidates is not None
+        resolved = searched = candidates is not None
         # Try already-known PDF locations before spending their time budget on
         # discovery APIs. Resolve additional routes only after those fail.
         candidates = ([(u, 'direct') for u in [record.get('pdf_url'), *self.strings(record.get('pdf_urls') or [], 'input')]
                        if isinstance(u, str) and u] if candidates is None else list(candidates))
         seen = set()
-        while candidates or not resolved:
+        while candidates or not (resolved and searched):
             if not candidates:
-                resolved = True
-                candidates = self.locations(record)
+                if resolved:
+                    searched, candidates = True, self.other_versions(record)
+                else:
+                    resolved, candidates = True, self.locations(record)
                 continue
             url, provider = candidates.pop(0)
             if len(seen) >= 40 or time.monotonic() >= self.deadline:

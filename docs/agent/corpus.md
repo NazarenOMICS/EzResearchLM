@@ -100,14 +100,18 @@ tomes lo que quedó fuera como ausencia: es una elección de a qué preguntar, n
    informe. Muestra los nuevos como lista (título, año y enlace) y pregúntale
    si tiene alguno; si no, `--skip-missing`. Los que no son clave quedan listados en
    `pdf-request.md` y en el informe sin detener la investigación: no se los pidas uno por uno;
-   menciónalos en la entrega y ofrece sumarlos después con `ez research --update` si los consigue.
+   menciónalos en la entrega y ofrece sumarlos después con `ez add "<pdf>" --project <proyecto> --doi <doi>` si los consigue.
 3. Cada descarga fallida informa en `corpus_exclusions[].routes` qué rutas se probaron; la
    respuesta compacta trae solo cuántas fueron (`routes_tried`) y la lista entera está en
    `--full`. Si aparece `unpaywall (missing_email)`, pide un correo de contacto y guárdalo con
    `ez setup --unpaywall-email`. La respuesta compacta lista las primeras quince exclusiones
    accionables; de las demás trae su DOI o su identificador en `omitted_exclusion_ids`, así que
    puedes decir si un artículo concreto quedó afuera sin pedir `--full`.
-4. Un PDF puntual: `ez rescue <corrida> --source <id> --import <pdf>`. Una carpeta:
+4. Un estudio que la persona nombra («mi tutora me habló de uno de…») no necesita otra investigación ni un plan: `ez add --paper "<autores y
+   título, o DOI>" --project <proyecto>`. Sin DOI, EZ devuelve candidatos y no carga nada; con el DOI busca una copia abierta, también la de un
+   documento de trabajo del mismo estudio, y la suma. Después `ez support --project <proyecto>` dice si cambia algo de lo ya afirmado. Tarda hasta
+   dos minutos. Si no hay copia, da el enlace y pide el PDF.
+5. Un PDF puntual dentro de una corrida: `ez rescue <corrida> --source <id> --import <pdf>`. Una carpeta:
    `ez rescue <corrida> --import-folder <carpeta>`, que asigna cada PDF a su fuente por título
    e identificadores impresos y lista los que no pudo asignar.
 
