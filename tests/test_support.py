@@ -123,7 +123,8 @@ class SupportTests(unittest.TestCase):
         for number, (verdicts, state) in enumerate((({'taken': self.ALL['taken']}, 'second_hand'), ({}, 'mentioned_only'),
                                                     ({'found': f'en parte: solo en caliente | p2: {FOUND}'}, 'partial'),
                                                     ({'found': 'dudoso: no dice cuándo'}, 'unsure'), ({'against': self.ALL['against']}, 'contradicted'),
-                                                    ({'found': self.ALL['found']}, 'supported'))):
+                                                    ({'found': self.ALL['found']}, 'supported'),
+                                                    ({'found': f'en parte: solo en caliente | p2: {FOUND}', 'against': self.ALL['against']}, 'disputed'))):
             claim = f'{CLAIM[:-1]}, caso {number}.'
             self.say(f'{claim} | {TERMS}')
             self.assertEqual(self.judge(claim, **{**quiet, **verdicts})['statements'][0]['state'], state)

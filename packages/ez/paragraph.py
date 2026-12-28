@@ -211,7 +211,8 @@ def check(record, sources, late, text):
         what = f'«{found["text"][:80]}»'
         if name in late or found['state'] == 'unread':
             problems.append(f'{what}: faltan leer artículos que entraron después. Corre ez support antes de escribirla.')
-        for side, other, says in (('for', ('contradicts',), 'hallaron lo contrario'), ('for', ('no_effect',), 'no hallaron ese efecto'), ('against', ('found',), 'sí lo hallaron')):
+        for side, other, says in (('for', ('contradicts',), 'hallaron lo contrario'), ('for', ('no_effect',), 'no hallaron ese efecto'), ('against', ('found',), 'sí lo hallaron'),
+                                  ('against', () if found.get('found') else ('partly',), 'lo hallaron en parte')):
             held = [row for kind in other for row in found.get(kind, [])]
             if held and any(SIDES[kind] == side for kind in kinds) and not kinds & set(other):
                 problems.append(f'{what}: el borrador calla a los que {says}: ' + '; '.join(f'{row["citation"]} {row["marker"]}' for row in held) + '. Cuéntalo.')

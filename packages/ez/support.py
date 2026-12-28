@@ -26,7 +26,7 @@ STATES = {'supported': 'Con respaldo propio', 'disputed': 'Hay estudios a favor 
 USE = {'supported': 'afírmala y cita a los de found; si hay cites_against, dilo',
        'disputed': 'di las dos cosas: quiénes lo hallaron (found) y quiénes no, con su reason. Separa a los que hallaron lo contrario (contradicts) de los que no '
                    'hallaron ese efecto (no_effect): no es lo mismo. Si de un lado no los citas a todos, di '
-                   'cuántos son (count); los de partly solo hacen falta si su reason aclara cuándo vale',
+                   'cuántos son (count). A los de partly nómbralos con el alcance que dice su reason; si nadie más lo halló, son los que están a favor',
        'partial': 'escríbela con el alcance que dice reason, no como está, y cita a los de partly',
        'second_hand': 'cita al original que dice who si está en el proyecto; si no, «citado en», y ofrece conseguirlo',
        'contradicted': 'no la afirmes: cuenta lo que hallaron los de contradicts, y que los de no_effect no hallaron ese efecto, que no es lo mismo que lo contrario',
@@ -510,8 +510,11 @@ def standing(record, name):
     # Once settled it keeps its worth while a newer article waits to be read.
     if 'settled' not in statement and (waiting or 'speak' not in statement):
         state = 'unread'
+    elif {'found', 'partly'} & set(kinds) and {'contradicts', 'no_effect'} & set(kinds):
+        # Four found it in part and one found no effect: called «contradicted», the person was told that nothing supported it (2026-12-28).
+        state = 'disputed'
     elif 'found' in kinds:
-        state = 'disputed' if {'contradicts', 'no_effect'} & set(kinds) else 'supported'
+        state = 'supported'
     else:
         state = next(found for kind, found in (('contradicts', 'contradicted'), ('no_effect', 'contradicted'), ('partly', 'partial'), ('cites', 'second_hand'), ('cites_against', 'mentioned_only'), ('unsure', 'unsure'),
                                                ('mentions', 'mentioned_only'), (None, 'absent')) if kind in kinds or kind is None)

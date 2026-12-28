@@ -193,6 +193,10 @@ class ParagraphTests(unittest.TestCase):
         self.assertTrue(value['text'].endswith('Sube en ensayos cálidos (Pérez et al., 2011). Zuñiga (2011) halló que no.'), value)
         self.assertEqual(value['sentences_without_study'], ['La pregunta por el contador azul tiene una respuesta discutida.'])
 
+    def test_the_ones_that_found_it_in_part_are_not_left_out_when_nobody_found_it_whole(self):
+        self.judge(found=f'en parte: solo en caliente | p2: {FOUND}', against=self.ALL['against'])
+        self.assertIn('calla a los que lo hallaron en parte: Pérez et al., 2011', ' '.join(self.compose('[EZ:en texto <against>] halló que no sube.')['problems']))
+
     def test_a_marker_that_repeats_its_prefix_is_the_same_marker(self):
         self.assertEqual(self.compose(self.GOOD.replace('<found>, <taken>', '<found>, EZ:<taken>'))['text'], self.compose(self.GOOD)['text'])
 

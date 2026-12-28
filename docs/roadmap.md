@@ -2677,3 +2677,13 @@ NotebookLM ni quiero abrir una».
   los autores. El cuarto imprime el DOI de otro trabajo y se sigue preguntando.
 - **El material para redactar pesa menos**: el abstract va solo en los estudios que lo hallaron ellos mismos (de 43 a 35 KB en la pregunta de los
   asistentes de IA).
+
+**La corrida entera:** 25 minutos y 5,07 USD equivalentes en total, con un agente de modelo intermedio y lectores económicos: 40 artículos elegidos,
+23 bajados y leídos, 7 afirmaciones. La respuesta trajo los estudios a favor y los que no hallaron efecto, cada uno con su página y su frase, y dijo
+qué artículo clave no se pudo bajar. Unos cinco minutos se fueron en la espera que no terminaba. El plan muestra ahora ese costo y dice que es una sola corrida.
+
+- **«En parte» y «no» juntos es una discusión, no una refutación.** Cuatro estudios habían hallado en parte que las características de la persona
+  cuentan, y uno no había hallado ese efecto; EZ lo daba por `contradicted` y la respuesta dijo que no tenía respaldo. Ahora es `disputed`, y ni la
+  respuesta ni el párrafo pueden callar a los que lo hallaron en parte. Lo ya guardado se corrige solo la próxima vez que se consulta, y se avisa
+  como cambio.
+- **No se midió cuánto acierta en este tema**: no hay clave. Se leyó la respuesta contra lo que EZ registró, no contra los artículos.

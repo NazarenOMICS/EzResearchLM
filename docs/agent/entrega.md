@@ -73,7 +73,7 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
    `<afirmación> | <búsqueda>; <otra búsqueda> | <ids de la entrega de donde sale>`
 
    Una sola idea en cada una, con su condición, como iría en la tesis: algo que un artículo pudo haber hallado o
-   refutado. «Algunos estudios señalan…» no sirve. Si hay dos posturas, escribe una: la lectura dirá quién halló lo
+   refutado, y en el idioma de la persona. «Algunos estudios señalan…» no sirve. Si hay dos posturas, escribe una: la lectura dirá quién halló lo
    contrario. Las búsquedas van en el idioma de los artículos. Si una guardada ya lo dice, pon su id en vez del texto.
 3. `ez support <corrida> --say <archivo> --json` busca cada afirmación en **todos** los artículos del proyecto, no solo en
    los que citó NotebookLM, y arma en `sheets` lo que hay que leer. Dale cada archivo a un subagente económico, todos a la
@@ -89,7 +89,7 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
 | `state` | Qué quiere decir | Qué haces |
 |---|---|---|
 | `supported` | Al menos un artículo lo halló | Afírmala y cita a los de `found`, con su página |
-| `disputed` | Unos lo hallaron y otros no | Di las dos cosas, cada una con los suyos, y separa a los que hallaron lo contrario (`contradicts`) de los que no hallaron ese efecto (`no_effect`) |
+| `disputed` | Unos lo hallaron, entero o en parte, y otros no | Di las dos cosas, cada una con los suyos, y separa a los que hallaron lo contrario (`contradicts`) de los que no hallaron ese efecto (`no_effect`) |
 | `partial` | Lo hallaron con menos alcance | Escríbela con el alcance que dice `reason` |
 | `second_hand` | Solo lo dicen artículos que lo toman de otro | Cita al original (`who`), o «citado en» |
 | `contradicted` | Los artículos no lo hallaron, o hallaron lo contrario | No la afirmes; di cuál de las dos cosas |

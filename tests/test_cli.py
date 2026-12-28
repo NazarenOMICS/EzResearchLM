@@ -357,6 +357,8 @@ class ThePlanSaysWhatTheRunWillCostTests(unittest.TestCase):
         guess = self.plan_for(delivery='articles')
         self.assertEqual(guess['notebooklm_questions'], 0)
         self.assertIn('No usa NotebookLM', guess['text'])
+        self.assertIn('única corrida medida', guess['text'])
+        self.assertIn('EZ no cobra', guess['cost']['who_pays'])
         self.assertNotIn('consultas a NotebookLM', guess['text'])
         self.assertLess(guess['minutes'][1], self.plan_for()['minutes'][1])
 

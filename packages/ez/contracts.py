@@ -95,6 +95,11 @@ MEASURED_COST = {'loaded': {'usd': [1, 4], 'calls': [10, 20]},
                  'verification_usd': [4, 8]}
 
 
+# A run that answered by reading the articles, measured whole with an outside agent on Sonnet and cheap readers: 23 articles, 7 statements,
+# 25 minutes, 5,07 USD (2026-12-28). One run is not a range.
+READING_COST = {'usd': 5.07, 'minutes': 25, 'articles': 23}
+
+
 def cost_estimate(loaded):
     """What the run is expected to cost the person's AI account, from the runs measured whole.
 
@@ -140,8 +145,12 @@ def estimate(contract, reused=False):
         # Without NotebookLM there is nothing to upload and no question to wait for: only the download, about 9 s per PDF, and the readers.
         low, high = preparation[0] + pdfs[0] * 0.15, preparation[1] + pdfs[1] * 0.2
         return {'notebooklm_questions': 0, 'minutes': [round(low), round(high) + 1],
+                'cost': {'measured': READING_COST, 'who_pays': 'La cuenta de IA de tu agente anfitrión. EZ no cobra.',
+                         'basis': 'Una sola corrida medida, con Claude Code sobre Sonnet en diciembre de 2026. Depende de tu modelo, de tu plan y de '
+                                  'cuántos artículos entren, y puede ser cero si tu plan lo incluye.'},
                 'text': f'No usa NotebookLM. Buscar y descargar lleva entre {round(low)} y {round(high) + 1} minutos. Después tus agentes leen los '
-                        'artículos y dicen qué halló cada uno; eso gasta de tu cuenta de IA (no de EZ) y todavía no está medido entero.'}
+                        f'artículos y dicen qué halló cada uno. La única corrida medida, de {READING_COST["articles"]} artículos, tardó '
+                        f'{READING_COST["minutes"]} minutos en total y gastó unos {round(READING_COST["usd"])} dólares de la cuenta de IA (no de EZ).'}
     cost = cost_estimate(loaded)
     return {'notebooklm_questions': questions, 'minutes': [round(low), round(high) + 1], 'cost': cost,
             'verification': 'Verificar afirmaciones para redactar suma 1 consulta cada 6 y unos 3 minutos cada 10.',
