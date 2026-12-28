@@ -46,10 +46,21 @@ class ParagraphTests(unittest.TestCase):
     def load(self):
         add(self.root, 'p', self.papers, lookup=lookup)
 
-    def compose(self, text, using=lookup):
+    def compose(self, text, using=lookup, verdict='fiel'):
         name = support.digest(CLAIM)[:8]
         text = re.sub(r'<(\w+)>', lambda m: support.pair_key(name, self.sha(m[1])), text)
-        return paragraph.compose(self.root, 'p', text, library(self.root, 'p'), 'p', using)
+        held = library(self.root, 'p')
+        value = paragraph.compose(self.root, 'p', text, held, 'p', using)
+        if value.get('sheet') and verdict:
+            self.read(value['sheet'], verdict)
+            value = paragraph.compose(self.root, 'p', text, held, 'p', using, reader='otro lector')
+        return value
+
+    @staticmethod
+    def read(sheet, verdict):
+        text = Path(sheet).read_text(encoding='utf-8')
+        Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text(
+            '\n'.join(f'{name}: {verdict}' for name in re.findall(r'^\[([0-9a-f]{8})\]', text, re.M)), encoding='utf-8')
 
     def refused(self, text):
         value = self.compose(text)
@@ -76,6 +87,37 @@ class ParagraphTests(unittest.TestCase):
         self.assertIn('volume = {7}', Path(value['file']).with_suffix('.bib').read_text(encoding='utf-8'))
         # Without connection another day, the references are the same.
         self.assertEqual(self.compose(self.GOOD, using=lambda doi: None)['references'], value['references'])
+
+    def test_nothing_is_delivered_until_another_reader_compared_each_sentence_with_its_studies(self):
+        value = self.compose(self.GOOD, verdict=None)
+        self.assertEqual((value['valid'], value['ready'], value['unread']), (True, False, 2))
+        self.assertNotIn('text', value)
+        sheet = Path(value['sheet']).read_text(encoding='utf-8')
+        # The sentence as it will be read, the study's own inside its page, and what the article is; never the question.
+        self.assertIn('Zuñiga (2011) halló que no sube (Zuñiga, 2011).', sheet)
+        self.assertIn(f'»{FOUND}« Nothing else happened there.', sheet)
+        self.assertIn('Zuñiga, 2011: Imaginary study called against', sheet)
+        self.assertFalse(list(self.root.rglob('*parrafo*')))
+        done = self.compose(self.GOOD)
+        self.assertEqual((done['ready'], done['compared_by']), (True, 'otro lector'))
+        self.assertIn('(otro lector)', Path(done['file']).read_text(encoding='utf-8'))
+        # What was compared is not compared again: only the sentence that changed.
+        self.assertEqual(self.compose(self.GOOD.replace('halló que no sube', 'halló que ahí no sube'), verdict=None)['unread'], 1)
+        # And a study that is read again and now rests on another sentence takes its sentences with it.
+        self.judge(found='halló | p2: In our warm trials the blue counter rose after two weeks')
+        self.assertEqual(self.compose('En ensayos cálidos el contador azul sube [EZ:<found>], y [EZ:en texto <against>] halló que no.', verdict=None)['unread'], 1)
+
+    def test_what_the_other_reader_objects_goes_back_and_is_not_delivered(self):
+        value = self.compose(self.GOOD, verdict='no: dice siempre y el estudio lo vio una vez')
+        self.assertFalse(value['valid'])
+        self.assertIn('la objeta: dice siempre y el estudio lo vio una vez', value['problems'][0])
+        self.assertFalse(self.compose(self.GOOD)['valid'])
+        self.assertTrue(self.compose('Subió en ensayos cálidos [EZ:<found>], y [EZ:en texto <against>] halló que no.')['ready'])
+        sheet = self.compose('Subió una vez [EZ:<found>], y [EZ:en texto <against>] halló que no.', verdict=None)['sheet']
+        self.read(sheet, 'más o menos')
+        value = paragraph.compose(self.root, 'p', 'Subió una vez [EZ:%s], y [EZ:en texto %s] halló que no.' % tuple(
+            support.pair_key(support.digest(CLAIM)[:8], self.sha(name)) for name in ('found', 'against')), library(self.root, 'p'), 'p', lookup, reader='x')
+        self.assertIn('no tiene la forma', value['rejected'][0])
 
     def test_a_finding_copied_up_to_just_before_its_reference_is_not_the_article_s_own(self):
         self.paper('later', 'The blue counter falls slowly in warm trials [24,26], and the town was cold. The red one fell in agreement with others [3]. The green one stayed up there, as opposed to [21].')
@@ -186,13 +228,18 @@ class ParagraphCommandTests(unittest.TestCase):
         sheet = Path(self.cli('support', str(self.folder), '--say', str(say))[1]['sheets'][0]).read_text(encoding='utf-8')
         pair = re.search(r'^\[([0-9a-f]{8})\] El contador', sheet, re.M)[1]
         Path(re.search(r'Escribe en (.+?\.txt) una línea', sheet)[1]).write_text(f'{pair}: halló | p2: {FOUND}', encoding='utf-8')
-        self.cli('support', str(self.folder), '--reader', 'otro lector')
+        self.assertTrue(test_support.SupportTests.confirmed(self.cli('support', str(self.folder), '--reader', 'otro lector')[1]))
+        self.cli('support', str(self.folder), '--reader', 'segundo lector')
         code, material = self.cli('draft', str(self.folder))
         self.assertEqual((code, material['statements'][0]['found'][0]['marker']), (0, f'[EZ:{pair}]'))
         self.assertIn('No escribas autores', material['next_action'])
         draft.write_text(f'El contador azul sube en ensayos cálidos [EZ:{pair}].', encoding='utf-8')
         code, value = self.cli('draft', str(self.folder), '--check', str(draft))
-        self.assertEqual((code, value['kind'], value['valid']), (0, 'paragraph', True))
+        self.assertEqual((code, value['kind'], value['valid'], value['ready']), (0, 'paragraph', True, False))
+        self.assertIn(f'ez draft {self.folder.name} --check', value['next_action'])
+        ParagraphTests.read(value['sheet'], 'fiel')
+        code, value = self.cli('draft', str(self.folder), '--check', str(draft), '--reader', 'otro lector')
+        self.assertEqual((code, value['ready']), (0, True))
         self.assertTrue(Path(value['file']).is_file())
         self.assertEqual(self.cli('draft', '--project', 'general', '--check', str(draft))[0], 0)
         draft.write_text(f'El contador azul sube 45 veces en ensayos cálidos [EZ:{pair}].', encoding='utf-8')

@@ -38,7 +38,9 @@ COUNT = {'found': ('lo halló', 'lo hallaron'), 'partly': ('lo halló en parte',
 NEWS = ['contradicts', 'cites_against', 'found', 'partly']
 MATCH, PAGES, BEFORE, AFTER, SHEET = 0.30, 2, 350, 250, 45000
 VERDICT = re.compile(r'\W*([0-9a-f]{8})\W*:\s*(hall[oó]|cita en contra|cita|contradice|en parte|menciona|dudoso)\b\s*(?:a\b)?\s*:?\s*(.*?)\s*'
-                     r'(?:\|\s*p\.?\s*(\d+)\s*:\s*(\S.*?))?\s*', re.S | re.I)
+                     r'(?:[|;]\s*p\.?\s*(\d+)(?:\s*[-–,y]\s*p?\.?\s*\d+)?\s*:\s*(\S.*?))?\s*', re.S | re.I)
+# A copy that differs in one of these does not say the same as the page.
+TURNS = set('no not nor never neither none without cannot sin nunca tampoco ni'.split())
 NUMBERED = re.compile(r'\[\s*\d+(?:\s*[,;–-]\s*\d+)*\s*\]')
 AGREES = re.compile(r'\b(?:agree\w*|accord\w*|consistent|in line with|similar to|compar\w+|oppos\w+|contrary to|contrast\w*|unlike)\b', re.I)
 OWN_VOICE = re.compile(r"\b(?:we|our|ours|us|(?:this|present|current) (?:study|work|paper|investigation|research|model|analysis|review)|here(?:in)?)\b", re.I)
@@ -49,29 +51,56 @@ READER = '''Encargo: decide qué hace cada artículo con cada afirmación. No us
 De cada artículo tienes cómo empieza, qué concluye y los pasajes que más se parecen a las afirmaciones, y después las afirmaciones que
 te tocan, cada una con su [xxxxxxxx]. Si con eso no alcanza, busca en {texts}\\<artículo>.txt, que lo trae entero, por página.
 
-halló       El propio artículo lo midió, lo calculó o lo concluye de sus datos o de su modelo. Una revisión solo «halló» lo que
-            resulta de analizar ella los estudios que reunió.
-contradice  El propio artículo halló lo contrario, y en las condiciones que pone la afirmación. Si sus condiciones son otras, no contradice.
-en parte    Lo halló, pero la afirmación dice más: otra condición, más general, más segura u otra medida.
-cita        Lo dice, pero como hallazgo de otro trabajo (un número de referencia, un autor y año, «se ha reportado») o como algo ya
-            sabido o posible («puede deberse a»), sin dato suyo. Una introducción que cuenta lo que hallaron otros es «cita».
-cita en contra   Lo mismo, cuando lo que cuenta de otros es lo contrario.
-menciona    No lo estudió: habla del tema y no dice si es así o no. También si no midió eso o lo midió en un solo caso y no compara.
-dudoso      Dice algo sobre eso y no queda claro si lo sostiene o no. Es mejor que adivinar.
+Para cada afirmación hazte tres preguntas, en este orden:
+1. ¿El artículo mismo tiene algo sobre esto: un ensayo, una tabla, una figura, un cálculo, un modelo o, si es una revisión, su propio
+   análisis de los estudios que reunió? Si solo lo cuenta de otros (un número de referencia, un autor y año, «se ha reportado») o como
+   algo sabido o posible («puede deberse a», «es aceptado que»), es «cita», o «cita en contra» si cuenta lo contrario. Si lo cuenta de
+   otros y además lo muestra con lo suyo, vale lo suyo. Si no dice si es así o no, es «menciona».
+2. ¿Se dan en lo suyo las condiciones que pone la afirmación (cuando…, si…, a igual…, los que…)? Si no se dieron, no la contradice ni la
+   halla: es «menciona».
+3. ¿Qué le salió?
+   halló       Lo mismo que dice la afirmación. Que haya estudiado un solo material o un solo rango no le quita nada: eso pasa siempre.
+   en parte    Lo mismo, pero solo en una parte de lo que midió, o el propio artículo lo pone en duda.
+   contradice  Lo contrario, o que no hay tal efecto.
+   dudoso      Tiene algo suyo sobre esto y ni con el texto entero queda claro qué le salió. Si no tiene nada suyo, no es dudoso.
 
 Lo tiene que decir el artículo. Si llegas tú, juntando dos datos o por lo que se deduce de otra cosa, no es «halló» ni «contradice».
 
-Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más. La frase va copiada tal cual del artículo, en su idioma, de
-seis palabras o más, y tiene que probarlo por sí sola; p y el número de la página donde está:
-<xxxxxxxx>: halló | p<N>: <frase>
+Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más. En <de dónde> va lo propio del artículo de donde sale: la
+figura, la tabla, el ensayo o el cálculo. La frase va copiada tal cual del artículo, en su idioma, de seis palabras o más, y tiene que
+probarlo por sí sola; p y el número de la página donde está:
+<xxxxxxxx>: halló: <de dónde> | p<N>: <frase>
+<xxxxxxxx>: en parte: <de dónde>; <en qué parte sí y en cuál no> | p<N>: <frase>
+<xxxxxxxx>: contradice: <de dónde>; <qué le salió> | p<N>: <frase>
 <xxxxxxxx>: cita a <autor y año, o el número de referencia> | p<N>: <frase>
 <xxxxxxxx>: cita en contra a <autor y año, o el número de referencia> | p<N>: <frase>
-<xxxxxxxx>: contradice: <qué halló> | p<N>: <frase>
-<xxxxxxxx>: en parte: <qué dice de más la afirmación> | p<N>: <frase>
 <xxxxxxxx>: menciona
 <xxxxxxxx>: dudoso: <por qué>
 Después responde solo cuántos hay de cada clase.
 '''
+CONFIRM = '''Encargo: otro lector dice que cada uno de estos artículos halló algo, y hay que confirmarlo antes de citarlo en una tesis. Desconfía de lo que
+dice. No uses nada que sepas del tema.
+
+De cada artículo tienes cómo empieza y qué concluye, y de cada cosa que le atribuyen, la frase en que se apoya el lector, entre »« dentro de
+su página. Si con eso no alcanza, busca en {texts}\\<artículo>.txt, que lo trae entero, por página.
+
+Responde «sí» solo si las tres son ciertas:
+1. Es un resultado del propio artículo: sale de lo que midió, calculó o modeló o, si es una revisión, de su propio análisis. No lo es si lo
+   cuenta de otros trabajos, si lo da por sabido o si lo propone como explicación posible.
+2. En lo que estudió se dan las condiciones que pone la afirmación (cuando…, si…, a igual…, los que…).
+3. Le salió eso mismo, o lo contrario si es lo que dice el lector, sin que tengas que deducirlo tú de otra cosa. «No hay tal efecto» es lo
+   contrario. Que haya estudiado un solo material o un solo rango no importa.
+
+Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más:
+<xxxxxxxx>: sí
+<xxxxxxxx>: no, cita: <de quién lo toma, o por qué no es suyo>
+<xxxxxxxx>: no, menciona: <qué condición no se da, o de qué habla en realidad>
+<xxxxxxxx>: no, en parte: <qué dice la afirmación que el artículo no muestra>
+Después responde solo cuántos «sí» y cuántos «no».
+'''
+CONFIRMED = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(s[ií])\b.*|no\W+(cita|menciona|en parte)\s*:?\s*(\S.*))', re.S | re.I)
+# What is cited as a study's own result, for or against, is what does most harm when it is not: one reader alone got one in four wrong (2026-12-28).
+HAS_TO_BE_CONFIRMED = ('found', 'contradicts')
 
 HOW = ('una por línea, así: <afirmación> | <búsqueda>; <otra búsqueda> | <ids de la entrega de donde sale>. Entre 4 y 8, las que responden la '
        'pregunta. Cada una dice una sola cosa que un artículo pudo haber hallado o refutado, con su condición, como iría en la tesis: sin '
@@ -84,7 +113,7 @@ def shelf(root, project):
 
 
 def sealed(record):
-    return digest([record.get('statements'), record.get('pairs'), *([record['paragraphs']] if record.get('paragraphs') else [])])
+    return digest([record.get('statements'), record.get('pairs'), *(record[kind] for kind in ('paragraphs', 'sentences') if record.get(kind))])
 
 
 def load(root, project):
@@ -256,20 +285,68 @@ def sheets(root, project, sources, record, names, label):
         blocks.append(f'ARTÍCULO {held[sha]}\n\nEMPIEZA: {front(pages, 1800)}\n\nCONCLUYE: {conclusion(pages) or "(sin apartado de conclusiones)"}\n\nPASAJES\n'
                       + '\n'.join(f'p{page}: …{windows(pages[page - 1] if page <= len(pages) else "", by_page[page])}…' for page in sorted(by_page))
                       + '\n\nAFIRMACIONES\n' + '\n'.join(f'[{pair_key(name, sha)}] {record["statements"][name]["text"]}' for name in waiting))
-    batches = []
+    files = batched(shelf(root, project).parent, 'lectura', label, blocks, READER, texts(root, project, sources) if blocks else '')
+    if not files:
+        # Only when nobody has anything left to read for the first time: the two kinds of sheet are never given out together.
+        files = confirmation(root, project, sources, record, names, label)
+        left = sum(pending(record['pairs'][key]) for name in names for sha in speak[name] if (key := pair_key(name, sha)) in record['pairs']) if files else left
+    return record, left, files, unreadable
+
+
+def batched(folder, kind, label, blocks, instructions, library):
+    """The sheets, cut so that several readers can work at once, each with the file where its reader writes."""
+    batches, files = [], []
     for block in blocks:
         if not batches or sum(map(len, batches[-1])) + len(block) > SHEET:
             batches.append([])
         batches[-1].append(block)
-    files, folder = [], shelf(root, project).parent
-    for old in folder.glob(f'lectura-{label}-*.txt'):
+    for old in folder.glob(f'{kind}-{label}-*.txt'):
         old.unlink()
-    library = texts(root, project, sources) if batches else ''
     for number, batch in enumerate(batches, 1):
-        sheet, verdicts = (folder / f'{name}-{label}-{number}.txt' for name in ('lectura', 'veredictos'))
-        sheet.write_text(READER.format(verdicts=verdicts, texts=library) + '\n\n' + '\n\n\n'.join(batch) + '\n', encoding='utf-8')
+        sheet, verdicts = folder / f'{kind}-{label}-{number}.txt', folder / f'veredictos-{label}-{number}.txt'
+        sheet.write_text(instructions.format(verdicts=verdicts, texts=library) + '\n\n' + '\n\n\n'.join(batch) + '\n', encoding='utf-8')
         files.append((str(sheet), str(verdicts)))
-    return record, left, files, unreadable
+    return files
+
+
+def as_printed(root, source, page, quote, alike=0.85):
+    """(page, sentence) as the article prints it. A reader drops a dash, skips a word or gives the page next door, and sending the line back
+    for that cost a second reading of one in three (2026-12-28). What is kept is always the page's own text, never the reader's copy."""
+    from difflib import SequenceMatcher
+    from .answers import CHECKED, body_pages
+    from .local_pdf import locate
+    from .vault import page_cache
+    body = body_pages(page_cache(root, source))
+    order = sorted(body, key=lambda number: (abs(number - page), number))
+    for number in order:
+        if locate(quote, body, number)['level'] in CHECKED:
+            return number, quote
+    asked = [word.casefold() for word in re.findall(r'\w+', NUMBERED.sub(' ', quote))]
+    if len(asked) < 6:
+        return page, quote
+    for number in order:
+        text = ' '.join(body[number].split())
+        # The number of a reference is not a word of the sentence, and it comes back with the page's text.
+        loose = [match.span() for match in NUMBERED.finditer(text)]
+        words = [word for word in re.finditer(r'\w+', text) if not any(a <= word.start() < b for a, b in loose)]
+        held = [word[0].casefold() for word in words]
+        longest = SequenceMatcher(None, asked, held, autojunk=False).find_longest_match()
+        first = max(0, longest.b - longest.a - 3)
+        near = held[first:longest.b - longest.a + len(asked) + 3]
+        blocks = [block for block in SequenceMatcher(None, asked, near, autojunk=False).get_matching_blocks() if block.size]
+        if not blocks or sum(block.size for block in blocks) < alike * len(asked):
+            continue
+        start, end = blocks[0].b, blocks[-1].b + blocks[-1].size
+        same = {n for block in blocks for n in range(block.b, block.b + block.size)}
+        kept = {n for block in blocks for n in range(block.a, block.a + block.size)}
+        differs = [near[n] for n in range(start, end) if n not in same] + [word for n, word in enumerate(asked) if n not in kept]
+        if len(differs) > (1 - alike) * 2 * len(asked) or any(word in TURNS or any(c.isdigit() for c in word) for word in differs):
+            continue
+        left, right = words[first + start].start(), words[first + end - 1].end()
+        left = text.rfind(' ', 0, left) + 1
+        right = text.find(' ', right) if text.find(' ', right) >= 0 else len(text)
+        return number, text[left:right]
+    return page, quote
 
 
 def borrowed(root, source, page, quote):
@@ -305,12 +382,63 @@ def judged(root, sources, known, line):
         return name, row
     if not quote:
         raise ContractError(f'{name}: falta la frase que lo prueba, con su página.')
+    page, quote = as_printed(root, source, int(page), ' '.join(quote.strip().strip('«»"“”').split()))
     checked = check_quote(root, sources, f'{source["content_sha256"][:12]}-p{page}: {quote}')
     if kind in ('found', 'contradicts') and (OTHER_WORK.search(quote) or NUMBERED.search(quote)) and not OWN_VOICE.search(quote):
         raise ContractError(f'{name}: esa frase cita a otro trabajo. Elige la frase donde el artículo da su propio resultado, o es «cita» o «cita en contra».')
     if kind in ('found', 'contradicts') and (rest := borrowed(root, source, checked['page'], quote)):
         raise ContractError(f'{name}: en la página esa frase sigue «{rest[:120]}»: lo toma de otro trabajo. Es «cita» o «cita en contra», o elige otra frase.')
     return name, dict(row, page=checked['page'], quote=checked['quote'], marker=checked['marker'])
+
+
+def around(root, source, page, quote, before=BEFORE, after=AFTER):
+    """The part of the page where a sentence is, with the sentence marked."""
+    from .vault import page_cache
+    pages, quote = page_cache(root, source), ' '.join(quote.split())
+    text = ' '.join((pages[page - 1] if page <= len(pages) else '').split())
+    at = text.find(quote)
+    if at < 0:
+        return f'»{quote}«'
+    end = at + len(quote)
+    return f'…{text[max(0, at - before):at]}»{quote}«{text[end:end + after]}…'
+
+
+def pending(row):
+    return row['kind'] in HAS_TO_BE_CONFIRMED and not row.get('confirmed_by')
+
+
+def confirmation(root, project, sources, record, names, label):
+    """[(what a second reader has to read, where they write)] for the findings that only one has read, by article."""
+    from .answers import ids, texts
+    from .themes import front
+    from .vault import page_cache
+    held, blocks, folder = ids(sources), [], shelf(root, project).parent
+    for source in sources:
+        rows = [(key, record['pairs'][key]) for name in names if (key := pair_key(name, source['content_sha256'])) in record['pairs'] and pending(record['pairs'][key])]
+        if rows:
+            pages = page_cache(root, source)
+            blocks.append(f'ARTÍCULO {held[source["content_sha256"]]}\n\nEMPIEZA: {front(pages, 1500)}\n\nCONCLUYE: {conclusion(pages, 1000) or "(sin apartado de conclusiones)"}\n\n'
+                          + '\n\n'.join(f'[{key}] El lector dice que halló {"esto" if row["kind"] == "found" else "lo contrario de esto"}: {record["statements"][row["statement"]]["text"]}\n'
+                                        f'  p{row["page"]}: {around(root, source, row["page"], row["quote"])}' for key, row in rows))
+    return batched(folder, 'confirmar', label, blocks, CONFIRM, texts(root, project, sources) if blocks else '')
+
+
+def confirm(record, line, reader):
+    """Apply one line of the second reader: when the two disagree, what claims less stays."""
+    match = CONFIRMED.fullmatch(line)
+    if not match:
+        raise ContractError(f'«{line[:70]}» no tiene la forma del encargo.')
+    row = record['pairs'].get(match[1])
+    if not row or not pending(row):
+        raise ContractError(f'{match[1]} no está entre los que había que confirmar.')
+    row['confirmed_by'] = reader
+    if not match[2]:
+        less, why = match[3].casefold(), ' '.join(match[4].split())
+        for_it = row['kind'] == 'found'
+        kind = {'cita': 'cites' if for_it else 'cites_against', 'menciona': 'mentions', 'en parte': 'partly' if for_it else 'unsure'}[less]
+        row.update(first_read_as=row['kind'], kind=kind)
+        row.pop('reason', None)
+        row['who' if less == 'cita' else 'reason'] = why
 
 
 def record_readings(root, project, sources, files, reader):
@@ -326,14 +454,28 @@ def record_readings(root, project, sources, files, reader):
     if missing and not lines:
         raise ContractError(' '.join(missing))
     known = {pair_key(name, s['content_sha256']): (name, s) for name in load(root, project)['statements'] for s in sources}
-    kept, wrong = {}, missing
+    kept, wrong, second = {}, missing, []
     for line in lines:
+        # A heading or a count that the reader left in the file is not a reading.
+        if not re.match(r'\W*[0-9a-f]{8}\b', line):
+            continue
+        if CONFIRMED.fullmatch(line):
+            second.append(line)
+            continue
         try:
             name, row = judged(root, sources, known, line)
             kept[name] = dict(row, reader=' '.join(reader.split()), read_at=now())
         except ContractError as exc:
             wrong.append(str(exc))
-    save(root, project, lambda record: record['pairs'].update(kept))
+
+    def apply(record):
+        record['pairs'].update(kept)
+        for line in second:
+            try:
+                confirm(record, line, ' '.join(reader.split()))
+            except ContractError as exc:
+                wrong.append(str(exc))
+    save(root, project, apply)
     return wrong
 
 
@@ -349,7 +491,7 @@ def standing(record, name):
                                                       **{k: row[k] for k in ('quote', 'who', 'reason') if row.get(k)}})
     if 'mentions' in kinds:
         kinds['mentions'] = [row['citation'] for row in kinds['mentions']]
-    waiting = len(rows) - len(list(filter(None, rows)))
+    waiting = sum(not row or pending(row) for row in rows)
     # Once settled it keeps its worth while a newer article waits to be read.
     if 'settled' not in statement and (waiting or 'speak' not in statement):
         state = 'unread'
@@ -500,6 +642,7 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
             **({} if files else {'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in [*rows, *({'state': c['now']} for c in changed)])}}),
             **({'sheets': [Path(sheet).read_text(encoding='utf-8') if show else sheet for sheet, _ in files]} if files else {}),
             'next_action': tell + (('Las líneas de rejected no se guardaron: van otra vez en la lectura. ' if wrong else '')
+                            + ('Falta confirmar lo que un solo lector dio como hallazgo, que es lo que se va a citar. ' if files and Path(files[0][0]).name.startswith('confirmar') else '')
                             + 'Dale cada archivo de sheets a un subagente económico, todos a la vez, con solo esto: «Lee <archivo> y haz lo que dice al '
                             f'comienzo». Después: ez support {target} --reader "<quién leyó>"' if files else
                             ('' if changed else 'Los artículos nuevos no cambian nada de lo que ya estaba afirmado: dilo. ')

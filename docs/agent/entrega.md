@@ -78,8 +78,11 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
    los que citó NotebookLM, y arma en `sheets` lo que hay que leer. Dale cada archivo a un subagente económico, todos a la
    vez, con la frase de `next_action` y nada más: no le cuentes la pregunta ni lo que esperas. No los leas tú.
 4. `ez support <corrida> --reader "<quién leyó>" --json`. EZ comprueba que cada frase esté en su página y que un hallazgo
-   no salga de una oración que cita a otro trabajo; lo que no pasa vuelve en `rejected` y se lee de nuevo.
-5. Escribe la respuesta con `statements`, cada una según su `state`:
+   no salga de una oración que cita a otro trabajo; lo que no pasa vuelve en `rejected` y se lee de nuevo. Una frase copiada con
+   un guion de menos o de la página vecina la corrige EZ con el texto de la página.
+5. Trae otra vez `sheets`: lo que un solo lector dio como hallazgo, a favor o en contra, lo confirma otro antes de citarlo. Dáselas
+   a subagentes nuevos, no al que leyó, y repite el paso 4. Mientras haya `sheets`, falta leer.
+6. Escribe la respuesta con `statements`, cada una según su `state`:
 
 | `state` | Qué quiere decir | Qué haces |
 |---|---|---|
@@ -215,11 +218,12 @@ El texto que va en la tesis: la persona lo recibe con sus citas y su lista de re
 3. `ez draft <corrida> --check <archivo> --json`. Si algo no se sostiene vuelve en `problems`: un estudio que solo menciona el tema, los que
    hallaron lo contrario y no se cuentan, una cifra que no está en la frase de su estudio, una cita escrita a mano. Corrige el texto; no
    cambies un marker por otro para que pase.
-4. Si pasa, compara cada oración de `trace` con la frase de sus estudios: eso EZ no lo puede saber. Si la oración dice algo más, más general
-   o más seguro, corrígela y vuelve a comprobar.
+4. Si pasa, trae `sheet` y `ready: false`: falta que otro compare cada oración con las frases de sus estudios, porque quien la escribió no ve
+   dónde dice de más. Dale ese archivo a un subagente económico, sin contarle la pregunta, y repite el comando con `--reader "<quién leyó>"`.
+   Lo que objete vuelve en `problems`: acerca la oración a la frase del estudio. Solo se vuelve a leer lo que cambió.
 5. Muéstrale `text` y `references` tal cual, con `file_link` (ahí está de dónde sale cada oración) y `bibtex_link` para su gestor de
    referencias. Si hay `may_be_second_hand`, antes corrige ese juicio como dice `next_action`. Dile lo que haya en `second_hand` (falta leer el original) e `incomplete_references` (hay que completarlas a mano), y que qué
-   hizo cada estudio lo decidió un lector automático.
+   hizo cada estudio, y que cada oración diga lo mismo, lo decidieron lectores automáticos.
 
 Una corrida sin `ez support` se redacta con las afirmaciones entregadas y sus marcadores de siempre (`[EZ:qa1-2]`, y de `ez recall`,
 `[EZ:<corrida>/<id>]` y `[EZ:pdf-…]`), cada una con autor y año: `--check` rechaza los inexistentes, retenidos o renumerados

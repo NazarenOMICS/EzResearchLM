@@ -22,7 +22,7 @@ repeats them in `operator_reminder`.
 3. No web search or model memory for bibliographic claims. External data the person asks for
    explicitly goes apart, labelled «fuente externa, no del corpus».
 4. Drafts only with `ez draft <run>`, checked with `ez draft <run> --check <file>`: you write prose and markers, EZ writes
-   every author, year and reference.
+   every author, year and reference, and another reader compares each sentence with its studies before you deliver it.
    For local PDF proposals without a delivered run, retrieve with `ez pdf-claims --project
    <project> --claim <id>` and check with `ez pdf-claims --project <project> --check <file>`;
    these remain host proposals, not semantically verified claims.

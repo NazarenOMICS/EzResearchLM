@@ -2545,5 +2545,33 @@ atribución que `--check` no puede ver. De 22 usos de un estudio, dos no se sost
 «Hamilton and Crosser [30]», y pasaron por hallazgos propios. EZ mira ahora cómo sigue la frase en la página, al registrar la lectura y al armar el párrafo.
 En el registro entero eran 6 de 41 hallazgos.
 
-**Falta:** medir contra una clave cuántos juicios son correctos (hoy los leyó solo quien cambió el código), y que otro lector compare cada oración del párrafo con
-las frases de sus estudios: hoy lo hace el mismo agente que la escribió.
+**Falta:** lo que quedó anotado al final de la entrada siguiente.
+
+## 2026-12-28 — Cuánto aciertan los lectores, y dos lecturas más antes de citar
+
+Se midió contra una clave: un modelo más fuerte leyó los 30 artículos enteros, sin ver lo que había dicho el lector económico, y juzgó los
+mismos 174 pares de artículo y afirmación. La clave es de otro modelo y no de una persona, y en varios pares admite dos respuestas: «con
+segunda» cuenta las dos.
+
+| | Hallazgos y contradicciones bien, de los que dio (con segunda) | Encontrados, de los de la clave | «Dudoso» |
+|---|---|---|---|
+| Encargo anterior, 174 pares | 27 de 39 (31) | 27 de 41 | 42 |
+| Encargo nuevo, solo, 142 pares | 25 de 39 (31) | 25 de 30 | 5 |
+| Encargo nuevo y otro lector que confirma, 142 pares | 24 de 33 (29) | 24 de 30 | 5 |
+
+En las filas del encargo nuevo faltan 32 pares cuya frase no pasó el control. Lo que cambió:
+
+- **El encargo pregunta en orden**: si el artículo tiene algo propio, si se dan las condiciones de la afirmación, y qué le salió. Antes, uno de
+  cada cuatro juicios era «dudoso» y casi todos eran citas o menciones.
+- **Un hallazgo no se cita hasta que otro lector lo confirma** (`confirmar-…txt`, una segunda vuelta de `sheets`). Si no coinciden, queda lo
+  que afirma menos. De 8 errores graves quedaron 4; en dos de ellos el artículo no cumplía la condición de la afirmación.
+- **EZ recupera la frase de la página** (`as_printed`) cuando el lector la copió con un guion menos, sin la referencia o con la página vecina:
+  se guarda el texto de la página, nunca la copia. Una negación o una cifra distinta no se corrige: se rechaza.
+- **Otro lector compara el párrafo con sus estudios** antes de entregarlo (`ez draft --check`, `--reader`). Con 25 oraciones, 12 de ellas con un
+  error puesto a propósito (más general, más seguro, al revés, otra condición), un lector económico halló 11 en cada una de dos pasadas y no
+  objetó ninguna de las 13 buenas.
+
+**Se probó y no quedó:** darle toda la lectura a un modelo intermedio (en 106 pares no juzgó mejor y costó varias veces más), y pedirle al que
+confirma que nombre la condición (quedaron 6 errores graves en vez de 4).
+
+**Falta:** repetir la medición en otro tema, porque el encargo nuevo se escribió mirando estos errores, y una clave leída por una persona.

@@ -1067,7 +1067,7 @@ def project_draft(root, args):
 def cited_paragraph(root, project, args, sources, label, title=None):
     from .adding import crossref
     from .paragraph import compose
-    value = compose(root, project, args.check.read_text(encoding='utf-8-sig'), sources, label, crossref, title)
+    value = compose(root, project, args.check.read_text(encoding='utf-8-sig'), sources, label, crossref, title, args.reader, args.verdicts, args.show)
     emit(value, args.json)
     return 0 if value['valid'] else 4
 
@@ -1279,6 +1279,9 @@ def main(argv=None):
     p.add_argument('--project', default='general'); p.add_argument('--seconds', type=int, default=25)
     p = sub.add_parser('draft', help='El párrafo citado: de qué escribirlo y, con --check, comprobarlo y ponerle sus citas y referencias.'); p.add_argument('run', nargs='?'); p.add_argument('--check', type=Path, metavar='BORRADOR')
     p.add_argument('--project', help='En vez de una corrida: lo que ya está afirmado en un proyecto.')
+    p.add_argument('--reader', metavar='QUIÉN', help='Con --check: quién comparó cada oración con sus estudios; registra lo que escribió.')
+    p.add_argument('--verdicts', metavar='ARCHIVO', help='Lo que escribió ese lector, si no está donde EZ le dijo.')
+    p.add_argument('--show', action='store_true', help='Devolver lo que hay que comparar en la respuesta en vez de en un archivo.')
     p = sub.add_parser('support', help='Qué se puede afirmar y qué estudio lo respalda: quién lo halló, quién lo toma de otro y quién halló lo contrario.')
     p.add_argument('run', nargs='?'); p.add_argument('--project', help='En vez de una corrida: los PDFs de un proyecto.')
     p.add_argument('--say', metavar='ARCHIVO', help='Lo que se puede afirmar, una por línea: <afirmación> | <búsqueda>; <otra> | <ids de la entrega>.')

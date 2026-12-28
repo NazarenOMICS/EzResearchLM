@@ -366,9 +366,20 @@ def ez_support(run: str | None = None, project: str | None = None, statements: l
     return ez(*arguments, *(['--reader', reader] if reader else []), seconds=300)
 
 
-def ez_draft(run: str | None = None, draft_text: str | None = None, project: str | None = None):
+def ez_draft(run: str | None = None, draft_text: str | None = None, project: str | None = None, verdicts: list[str] | None = None,
+             reader: str | None = None):
     """El párrafo citado para la tesis. Sin texto: lo que se puede afirmar, con el marker de cada estudio. Con texto (prosa y markers, sin
-    autores ni años): comprueba cada cita y devuelve el párrafo con sus citas y referencias. Con run, o con project para los PDFs propios."""
+    autores ni años): comprueba cada cita y da en sheet lo que otro lector tiene que comparar; pasa sus líneas en verdicts, con reader y el
+    mismo texto, y devuelve el párrafo con sus citas y referencias. Con run, o con project para los PDFs propios."""
+    reading = ['--show']
+    if verdicts:
+        lines = '\n'.join(verdicts)
+        kept = root() / 'support' / f'mcp-{sha256(lines.encode()).hexdigest()[:16]}.txt'
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(lines, encoding='utf-8')
+        reading += ['--verdicts', str(kept)]
+    if reader:
+        reading += ['--reader', reader]
     if not run:
         target = ['--project', project or 'general']
         if draft_text is None:
@@ -376,14 +387,14 @@ def ez_draft(run: str | None = None, draft_text: str | None = None, project: str
         path = root() / 'support' / f'mcp-{sha256(draft_text.encode()).hexdigest()[:16]}.md'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(draft_text, encoding='utf-8')
-        return ez('draft', *target, '--check', str(path), seconds=120)
+        return ez('draft', *target, '--check', str(path), *reading, seconds=120)
     folder = run_folder(run)
     if draft_text is None:
         return ez('draft', str(folder), seconds=60)
     path = contained(folder, f'drafts/draft-{sha256(draft_text.encode()).hexdigest()[:16]}.md')
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(draft_text, encoding='utf-8')
-    return ez('draft', str(folder), '--check', str(path), seconds=60)
+    return ez('draft', str(folder), '--check', str(path), *reading, seconds=120)
 
 
 def ez_verify(run: str, claim: str | None = None, judgement: str | None = None, note: str | None = None):

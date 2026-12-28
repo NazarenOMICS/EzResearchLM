@@ -25,7 +25,7 @@ salida JSON de `ez` las repite en `operator_reminder`.
    completar una respuesta de EZ. Si la persona pide explícitamente un dato externo (por
    ejemplo, una entrada de UniProt), va aparte y rotulado «fuente externa, no del corpus».
 4. Un borrador se redacta solo con `ez draft` y se comprueba con `ez draft <corrida> --check`: tú escribes la prosa y los markers, y EZ
-   los autores, los años y las referencias.
+   los autores, los años y las referencias. Antes de entregarlo, otro lector compara cada oración con sus estudios (`--reader`).
    Para propuestas de lectura local sin respuesta NotebookLM previa, recupera con
    `ez pdf-claims --claim` y comprueba con `ez pdf-claims --check`, siempre con `--project`;
    una propuesta local no tiene dictamen semántico de respaldo.

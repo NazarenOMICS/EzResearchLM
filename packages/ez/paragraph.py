@@ -5,8 +5,9 @@ already made, one article for one statement, so EZ knows what each citation is b
 would not hold: an article that only mentions the subject, a finding told without those that found the opposite, a figure
 that none of its studies gives, a citation typed by hand.
 
-What a program cannot check is that a sentence says what its studies say. For that the file keeps, under the paragraph,
-each sentence beside the ones it rests on.
+What a program cannot check is that a sentence says what its studies say, and whoever wrote it is the worst one to tell. So a
+second reader who does not know the question compares each sentence with the ones it rests on before the paragraph is
+delivered, and the file keeps them side by side for the person.
 """
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -23,6 +24,8 @@ ANY_MARK = re.compile(r'\[EZ:[^\]]*\]')
 # «(2018)», «, 2018)» and «et al.» are a citation typed by hand; «desde 2010» is a date.
 BY_HAND = re.compile(r'\((?:19|20)\d\d[a-z]?\)|,\s*(?:19|20)\d\d[a-z]?\s*[);]|\bet al\b', re.I)
 FIGURE = re.compile(r'(?<![\w.,-])\d+(?:[.,]\d+)*(?![\w-])')
+# In the study's own sentence a figure can be stuck to its unit: «2.056-times», «70-nm».
+PRINTED = re.compile(r'\d+(?:[.,]\d+)*')
 ORIGINAL = re.compile(r'([^\W\d_][^()\d;]*?)[\s,(]+((?:19|20)\d\d)[a-z]?\W*')
 ROLE = {'found': 'lo halló', 'partly': 'lo halló en parte', 'contradicts': 'halló lo contrario', 'cites': 'lo toma de otro trabajo',
         'cites_against': 'cita a otro que halló lo contrario'}
@@ -31,6 +34,24 @@ HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con state
        'referencias: donde va una cita pon el marker del estudio, y EZ la escribe. «…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].» da «(García et al., '
        '2011; Li y Wu, 2015)»; «[EZ:en texto a1b2c3d4] hallaron que…» da «García et al. (2011)». Los que hallaron lo contrario van en su propia oración, con '
        'lo que hallaron. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
+
+READER = '''Encargo: compara cada oración de este texto con los estudios que cita. No uses nada que sepas del tema ni abras otros archivos.
+
+De cada estudio tienes un trozo de la página, con la frase en que se apoya la cita entre »« , y más abajo cómo empieza el artículo.
+
+Es «fiel» si lo que la oración dice de cada estudio está ahí: la misma relación, en el mismo sentido, con sus condiciones y su cautela.
+Resumir, traducir y nombrar una cosa con otras palabras está bien. Si un dato de contexto (material, método, medida) no aparece en lo
+que tienes, no alcanza para objetar: objeta lo que contradiga lo que ves.
+Es «no» si la oración dice más que el estudio: suma un hallazgo, lo invierte, lo lleva a casos que no estudió, lo afirma con más
+seguridad, pasa de «puede» a «es» o de «se asocia» a «causa», cambia una cifra, o le da a un estudio lo que dijo otro. Una oración sin
+cita es «no» si cuenta un hallazgo que las demás no traen; si presenta, une o resume, es fiel.
+
+Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más:
+<xxxxxxxx>: fiel
+<xxxxxxxx>: no: <qué dice de más o distinto, y de qué estudio>
+Después responde solo cuántas leíste y cuántas son «no».
+'''
+READ = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(fiel)\b.*|no\s*[:,]\s*(\S.*))', re.S | re.I)
 
 
 def plain(text):
@@ -171,7 +192,7 @@ def check(record, sources, late, text):
         if BY_HAND.search(ANY_MARK.sub(' ', sentence)):
             problems.append(f'{short}: tiene una cita escrita a mano. Saca el autor y el año y pon el marker; para nombrarlo en la oración, [EZ:en texto <id>].')
         if pairs:
-            given = {figure.replace(',', '.') for name in pairs for figure in FIGURE.findall(record['pairs'][name]['quote'])}
+            given = {figure.replace(',', '.') for name in pairs for figure in PRINTED.findall(record['pairs'][name]['quote'])}
             lost = [figure for figure in FIGURE.findall(ANY_MARK.sub(' ', sentence)) if figure.replace(',', '.') not in given]
             if lost:
                 problems.append(f'{short}: {", ".join(lost)} no está en la frase de ninguno de sus estudios.')
@@ -190,96 +211,154 @@ def check(record, sources, late, text):
     return list(dict.fromkeys(problems)), rows
 
 
-def compose(root, project, text, sources, label, lookup, title=None):
-    """The checked paragraph with its citations and references written, saved in the reports of the project; or what has to be fixed."""
+def compared(root, project, record, rows, sources, key, reader=None, verdicts=None, show=False):
+    """Register what the second reader said and leave written what is left to compare: (readings, unread, sheet, where they write, wrong lines)."""
+    from .support import around, save
+    from .themes import front
+    from .vault import page_cache
+    folder, wrong, given = Path(root) / 'support', [], {}
+    sheet, target = (folder / f'{name}-{key}.txt' for name in ('comparar', 'fidelidad'))
+    if reader:
+        source = Path(verdicts) if verdicts else target
+        try:
+            lines = [line.strip() for line in source.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+        except (OSError, UnicodeDecodeError):
+            raise ContractError(f'No se puede leer {source}: ¿el lector lo escribió?') from None
+        known = {row['id'] for row in rows}
+        for line in lines:
+            match = READ.fullmatch(line)
+            if match and match[1] in known:
+                given[match[1]] = {'state': 'faithful' if match[2] else 'differs', **({} if match[2] else {'reason': ' '.join(match[3].split())}),
+                                   'reader': ' '.join(reader.split()), 'read_at': now()}
+            else:
+                wrong.append(f'«{line[:60]}» ' + ('es de una oración que ya no está en el borrador.' if match else 'no tiene la forma del encargo.'))
+        record = save(root, project, lambda held: held.setdefault('sentences', {}).update(given))
+        source.unlink()
+    readings = record.get('sentences', {})
+    left = [row for row in rows if row['id'] not in readings]
+    if left:
+        starts = {study['sha']: study['citation'] for row in left for study in row['studies']}
+        folder.mkdir(parents=True, exist_ok=True)
+        sheet.write_text(
+            READER.format(verdicts=target) + '\n\nORACIONES\n\n'
+            + '\n\n'.join('\n'.join([f'[{row["id"]}] {row["sentence"]}', *(
+                f'  · {study["citation"]}, p. {study["page"]}, {study["role"]}' + (f' ({study["detail"]})' if study.get('detail') else '') + ': '
+                + around(root, sources[study['sha']], study['page'], study['quote']) for study in row['studies']), *([] if row['studies'] else ['  (sin cita)'])])
+                for row in left)
+            + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n' + '\n\n'.join(f'{name}: {front(page_cache(root, sources[sha]), 1500)}' for sha, name in starts.items()) + '\n', encoding='utf-8')
+    return readings, len(left), sheet.read_text(encoding='utf-8') if show and left else str(sheet), str(target), wrong
+
+
+def refused(problems):
+    return {'kind': 'paragraph', 'valid': False, 'problems': problems,
+            'next_action': 'Corrige el borrador y vuelve a comprobarlo; no lo entregues así. No cambies un marker por otro para que pase: si ningún estudio lo dice, saca la oración.'}
+
+
+def compose(root, project, text, sources, label, lookup, title=None, reader=None, verdicts=None, show=False):
+    """The paragraph with its citations and references written, saved in the reports of the project once a second reader has compared
+    it with its studies; or what has to be fixed, or what is left to compare."""
     from .deliver import export_bibliography
     from .support import borrowed, current, outdated, save
     from .workspace import ensure, link
     record = current(root, project, sources)
     problems, rows = check(record, sources, outdated(root, project, sources), text)
+    if problems:
+        return refused(problems)
     pairs = list(dict.fromkeys(name for _, _, held in rows for name in held))
-    if not problems:
-        by_hash = {source['content_sha256']: source for source in sources}
-        cited = completed(root, [by_hash[sha] for sha in dict.fromkeys(record['pairs'][name]['sha'] for name in pairs)], lookup)
-        names = named(cited)
-        by_hash = {source['content_sha256']: source for source in cited}
-        second_hand, by_original = [], {}
-        for name in pairs:
-            row = record['pairs'][name]
-            if row['kind'] in ('cites', 'cites_against'):
-                by_original[name] = original(root, by_hash[row['sha']], row.get('who'))
-                second_hand.append({'original': row.get('who'), 'read_in': ', '.join(filter(None, names[row['sha']]))})
+    by_hash = {source['content_sha256']: source for source in sources}
+    cited = completed(root, [by_hash[sha] for sha in dict.fromkeys(record['pairs'][name]['sha'] for name in pairs)], lookup)
+    names = named(cited)
+    by_hash = {source['content_sha256']: source for source in cited}
+    second_hand, by_original = [], {}
+    for name in pairs:
+        row = record['pairs'][name]
+        if row['kind'] in ('cites', 'cites_against'):
+            by_original[name] = original(root, by_hash[row['sha']], row.get('who'))
+            second_hand.append({'original': row.get('who'), 'read_in': ', '.join(filter(None, names[row['sha']]))})
 
-        def write(match):
-            held = list(dict.fromkeys(re.split(r'\s*[,;]\s*', match[2].lower())))
-            if match[1].strip():
-                parts = []
-                for name in held:
-                    lead, year = names[record['pairs'][name]['sha']]
-                    parts.append(lead + (f' ({year})' if year else ''))
-                parts = list(dict.fromkeys(parts))
-                return parts[0] if len(parts) == 1 else ', '.join(parts[:-1]) + ' y ' + parts[-1]
+    def write(match):
+        held = list(dict.fromkeys(re.split(r'\s*[,;]\s*', match[2].lower())))
+        if match[1].strip():
             parts = []
             for name in held:
-                where = ', '.join(filter(None, names[record['pairs'][name]['sha']]))
-                parts.append((f'{by_original[name]}, citado en {where}' if by_original[name] else f'citado en {where}') if name in by_original else where)
-            return '(' + '; '.join(sorted(dict.fromkeys(parts), key=plain)) + ')'
-        cut = [{'pair': name, 'citation': row['citation'], 'page': row['page'], 'quote': row['quote'], 'goes_on': rest} for name in pairs
-               if (row := record['pairs'][name])['kind'] in ('found', 'contradicts') and (rest := borrowed(root, by_hash[row['sha']], row['page'], row['quote']))]
-        lines, trace = {}, []
-        for number, sentence, held in rows:
-            written = re.sub(r'\s+([.,;:])', r'\1', MARK.sub(write, sentence))
-            lines.setdefault(number, []).append(written)
-            if held:
-                trace.append({'sentence': written, 'studies': [
-                    {'citation': ', '.join(filter(None, names[record['pairs'][name]['sha']])), 'page': record['pairs'][name]['page'],
-                     'role': ROLE[record['pairs'][name]['kind']], 'quote': record['pairs'][name]['quote'],
-                     **({'detail': record['pairs'][name].get('reason') or record['pairs'][name].get('who')}
-                        if record['pairs'][name].get('reason') or record['pairs'][name].get('who') else {})} for name in held]})
-        prose = '\n\n'.join(' '.join(lines[number]) for number in sorted(lines))
-        listed = sorted(cited, key=lambda source: (plain((people(source) or [(source.get('title'), '')])[0][0]), str(names[source['content_sha256']][1])))
-        references = [reference(source, names[source['content_sha256']][1]) for source in listed]
-        bare = [sentence for _, sentence, held in rows if not held and len(sentence) >= 40 and not sentence.startswith(('#', '>', '|'))]
-        gaps = [line for line in references if '[COMPLETAR' in line]
-        body = [f'# {title or "Párrafo citado"}', '', prose, '', '## Referencias', '', *(part for line in references for part in (line, '')),
-                '## De dónde sale cada oración', '',
-                'Para revisar antes de usarlo; no va en el texto. Un lector automático, no una persona, decidió qué hizo cada estudio; EZ comprobó que cada frase '
-                'esté en esa página del PDF.', '']
-        for row in trace:
+                lead, year = names[record['pairs'][name]['sha']]
+                parts.append(lead + (f' ({year})' if year else ''))
+            parts = list(dict.fromkeys(parts))
+            return parts[0] if len(parts) == 1 else ', '.join(parts[:-1]) + ' y ' + parts[-1]
+        parts = []
+        for name in held:
+            where = ', '.join(filter(None, names[record['pairs'][name]['sha']]))
+            parts.append((f'{by_original[name]}, citado en {where}' if by_original[name] else f'citado en {where}') if name in by_original else where)
+        return '(' + '; '.join(sorted(dict.fromkeys(parts), key=plain)) + ')'
+
+    def study(name):
+        row = record['pairs'][name]
+        detail = row.get('reason') or row.get('who')
+        return {'citation': ', '.join(filter(None, names[row['sha']])), 'sha': row['sha'], 'page': row['page'], 'role': ROLE[row['kind']], 'quote': row['quote'],
+                **({'detail': detail} if detail else {})}
+    lines, trace = {}, []
+    for number, sentence, held in rows:
+        written = re.sub(r'\s+([.,;:])', r'\1', MARK.sub(write, sentence))
+        lines.setdefault(number, []).append(written)
+        if held or len(sentence) >= 40 and not sentence.startswith(('#', '>', '|')):
+            # With its studies: if one of them is read again and says something else, the sentence is compared again.
+            trace.append({'id': digest([sentence, [[name, record['pairs'][name]['quote']] for name in held]])[:8], 'sentence': written, 'studies': [study(name) for name in held]})
+    used = sorted({record['pairs'][name]['statement'] for name in pairs})
+    key = digest([label, used])[:8]
+    readings, left, sheet, target, wrong = compared(root, project, record, trace, by_hash, key, reader, verdicts, show)
+    again = f'ez draft {label if label != project else "--project " + project} --check <borrador>'
+    objected = [f'«{row["sentence"]}»: quien la comparó con sus estudios la objeta: {readings[row["id"]]["reason"]}' for row in trace
+                if readings.get(row['id'], {}).get('state') == 'differs']
+    if objected:
+        value = refused(objected)
+        value['next_action'] = ('Mira cada objeción con la frase del estudio y corrige la oración para que diga eso y no más. Si crees que la objeción está mal, no la '
+                                'discutas: escribe la oración más cerca de la frase. ' + f'Después {again}: solo se vuelve a leer lo que cambió.')
+        return value
+    if left:
+        return {'kind': 'paragraph', 'valid': True, 'ready': False, 'unread': left, **({'rejected': wrong} if wrong else {}), 'sheet': sheet,
+                'next_action': f'Las citas están bien. Falta que otro compare cada oración con sus estudios: dale a un subagente económico solo esto, «Lee {"el texto de sheet" if show else sheet} y haz '
+                               f'lo que dice al comienzo», y después {again} --reader "<quién leyó>". Sin subagentes, compáralo tú y dilo en --reader. No entregues el texto antes.'}
+    cut = [{'pair': name, 'citation': row['citation'], 'page': row['page'], 'quote': row['quote'], 'goes_on': rest} for name in pairs
+           if (row := record['pairs'][name])['kind'] in ('found', 'contradicts') and (rest := borrowed(root, by_hash[row['sha']], row['page'], row['quote']))]
+    prose = '\n\n'.join(' '.join(lines[number]) for number in sorted(lines))
+    listed = sorted(cited, key=lambda source: (plain((people(source) or [(source.get('title'), '')])[0][0]), str(names[source['content_sha256']][1])))
+    references = [reference(source, names[source['content_sha256']][1]) for source in listed]
+    bare = [row['sentence'] for row in trace if not row['studies']]
+    gaps = [line for line in references if '[COMPLETAR' in line]
+    who = ', '.join(dict.fromkeys(readings[row['id']]['reader'] for row in trace))
+    body = [f'# {title or "Párrafo citado"}', '', prose, '', '## Referencias', '', *(part for line in references for part in (line, '')),
+            '## De dónde sale cada oración', '',
+            'Para revisar antes de usarlo; no va en el texto. Un lector automático, no una persona, decidió qué hizo cada estudio; EZ comprobó que cada frase '
+            f'esté en esa página del PDF. Después se comparó cada oración con las frases de sus estudios ({who}).', '']
+    for row in trace:
+        if row['studies']:
             body += [f'**{row["sentence"]}**', '']
             body += [f'- {s["citation"]}, p. {s["page"]}: {s["role"]}' + (f' ({s["detail"]})' if s.get('detail') else '') + f'. «{s["quote"]}»' for s in row['studies']]
             body.append('')
-        content = '\n'.join(body).rstrip() + '\n'
-        used = sorted({record['pairs'][name]['statement'] for name in pairs})
-        key = digest([label, used])[:8]
-        folder = Path(ensure(root, project)['reports'])
-        before = record.get('paragraphs', {}).get(key)
-        # Correcting a draft replaces its paragraph; one the person has already touched stays as they left it.
-        target = Path(before['file']) if before else folder / f'{now()[:10]}-parrafo-{key}.md'
-        if target.is_file() and (not before or sha256(target.read_bytes()).hexdigest() != before['sha256']):
-            target = next(path for n in range(2, 1000) if not (path := folder / f'{now()[:10]}-parrafo-{key}-{n}.md').exists())
-        target.write_text(content, encoding='utf-8', newline='\n')
-        target.with_suffix('.bib').write_text(export_bibliography(listed), encoding='utf-8')
+    content = '\n'.join(body).rstrip() + '\n'
+    folder = Path(ensure(root, project)['reports'])
+    before = record.get('paragraphs', {}).get(key)
+    # Correcting a draft replaces its paragraph; one the person has already touched stays as they left it.
+    file = Path(before['file']) if before else folder / f'{now()[:10]}-parrafo-{key}.md'
+    if file.is_file() and (not before or sha256(file.read_bytes()).hexdigest() != before['sha256']):
+        file = next(path for n in range(2, 1000) if not (path := folder / f'{now()[:10]}-parrafo-{key}-{n}.md').exists())
+    file.write_text(content, encoding='utf-8', newline='\n')
+    file.with_suffix('.bib').write_text(export_bibliography(listed), encoding='utf-8')
 
-        def keep(held):
-            held.setdefault('paragraphs', {})[key] = {'file': str(target), 'sha256': sha256(target.read_bytes()).hexdigest(), 'statements': used, 'at': now()}
-        save(root, project, keep)
-        return {'kind': 'paragraph', 'valid': True, 'text': prose, 'references': references, 'trace': trace,
-                **({'second_hand': second_hand} if second_hand else {}), **({'may_be_second_hand': cut} if cut else {}), **({'incomplete_references': gaps} if gaps else {}),
-                **({'sentences_without_study': bare} if bare else {}),
-                'file': str(target), 'file_link': link(target), 'bibtex_link': link(target.with_suffix('.bib')),
-                'next_action': 'Antes de entregarlo compara cada sentence de trace con el quote de sus estudios: si dice algo más, más general o más seguro, corrige el '
-                               'borrador y vuelve a comprobarlo. '
-                               + ('Los de may_be_second_hand figuran como hallazgo propio y en la página su frase sigue con una cita a otro trabajo (goes_on): si lo toma de '
-                                  'otro, corrige ese juicio con una línea «<pair>: cita en contra a <quién> | p<N>: <frase>» (o «cita a») en un archivo, ez support con '
-                                  '--verdicts <archivo> --reader "<quién>", y vuelve a comprobar. ' if cut else '')
-                               + ('Las de sentences_without_study no tienen estudio detrás: si dicen algo de la literatura, márcalas o sácalas. ' if bare else '')
-                               + 'Después muéstrale text y references tal cual, sin cambiar una cita, con file_link: ahí está de dónde sale cada oración. '
-                               + ('Dile que lo de second_hand es de segunda mano y falta leer el original. ' if second_hand else '')
-                               + ('Dile qué hay que completar a mano en incomplete_references; no lo completes de memoria. ' if gaps else '')
-                               + 'Dile también que qué hizo cada estudio lo decidió un lector automático.'}
-    return {'kind': 'paragraph', 'valid': False, 'problems': problems,
-            'next_action': 'Corrige el borrador y vuelve a comprobarlo; no lo entregues así. No cambies un marker por otro para que pase: si ningún estudio lo dice, saca la oración.'}
+    def keep(held):
+        held.setdefault('paragraphs', {})[key] = {'file': str(file), 'sha256': sha256(file.read_bytes()).hexdigest(), 'statements': used, 'at': now()}
+    save(root, project, keep)
+    return {'kind': 'paragraph', 'valid': True, 'ready': True, 'text': prose, 'references': references,
+            **({'second_hand': second_hand} if second_hand else {}), **({'may_be_second_hand': cut} if cut else {}), **({'incomplete_references': gaps} if gaps else {}),
+            **({'sentences_without_study': bare} if bare else {}), 'compared_by': who,
+            'file': str(file), 'file_link': link(file), 'bibtex_link': link(file.with_suffix('.bib')),
+            'next_action': ('Los de may_be_second_hand figuran como hallazgo propio y en la página su frase sigue con una cita a otro trabajo (goes_on): si lo toma de '
+                            'otro, corrige ese juicio con una línea «<pair>: cita en contra a <quién> | p<N>: <frase>» (o «cita a») en un archivo, ez support con '
+                            '--verdicts <archivo> --reader "<quién>", y vuelve a comprobar. ' if cut else '')
+                           + 'Muéstrale text y references tal cual, sin cambiar una cita, con file_link: ahí está de dónde sale cada oración. '
+                           + ('Dile que lo de second_hand es de segunda mano y falta leer el original. ' if second_hand else '')
+                           + ('Dile qué hay que completar a mano en incomplete_references; no lo completes de memoria. ' if gaps else '')
+                           + 'Dile también que qué hizo cada estudio, y que cada oración diga lo mismo, lo decidieron lectores automáticos.'}
 
 
 def material(root, project, sources, names):

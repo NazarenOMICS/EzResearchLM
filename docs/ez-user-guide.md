@@ -86,7 +86,7 @@ NotebookLM ni modificar investigaciones. `ez --help` enumera las acciones.
 | «Algo falló, ayúdame» | Diagnostica lo ocurrido y conserva el trabajo guardado |
 | «Quiero revisar yo algunas citas» | Te muestra afirmaciones con su pasaje y su PDF y registra lo que concluyas |
 | «Actualiza mi investigación» | Repite la búsqueda conservando lo ya verificado y te dice qué cambió |
-| «Redacta esta sección con lo que encontraste» | Escribe el párrafo con sus citas y su lista de referencias, y no deja citar un estudio para algo que no halló |
+| «Redacta esta sección con lo que encontraste» | Escribe el párrafo con sus citas y su lista de referencias, y no deja citar un estudio para algo que no halló. Antes de dártelo, otro lector compara cada oración con sus estudios |
 
 Si vuelves en una conversación nueva, indica el proyecto o la carpeta de la
 investigación. EZ consulta el historial; si hay varias candidatas, te pide elegir.

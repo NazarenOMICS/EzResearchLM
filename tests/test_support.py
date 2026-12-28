@@ -46,12 +46,26 @@ class SupportTests(unittest.TestCase):
         self.file.write_text('\n'.join(lines or [f'{CLAIM} | {TERMS}']), encoding='utf-8')
         return support.review(self.root, 'p', run, answer, say=self.file, **more)
 
-    def judge(self, claim=CLAIM, reader='otro lector', run=None, **verdicts):
+    @staticmethod
+    def confirmed(value, line='sí'):
+        """Whether what is left is to confirm, with every finding confirmed by a second reader."""
+        if not value.get('sheets') or not Path(value['sheets'][0]).name.startswith('confirmar'):
+            return False
+        for sheet in value['sheets']:
+            text = Path(sheet).read_text(encoding='utf-8')
+            Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text(
+                '\n'.join(f'{name}: {line}' for name in re.findall(r'^\[([0-9a-f]{8})\]', text, re.M)), encoding='utf-8')
+        return True
+
+    def judge(self, claim=CLAIM, reader='otro lector', run=None, second='sí', **verdicts):
         from ez.contracts import digest
         name = digest(claim)[:8]
         file = self.root / 'verdicts.txt'
         file.write_text('\n'.join(f'{support.pair_key(name, self.sha(n))}: {line}' for n, line in verdicts.items()), encoding='utf-8')
-        return support.review(self.root, 'p', run, verdicts=[file], reader=reader)
+        value = support.review(self.root, 'p', run, verdicts=[file], reader=reader)
+        if second and SupportTests.confirmed(value, second):
+            value = {**support.review(self.root, 'p', run, reader='segundo lector'), **{k: value[k] for k in ('rejected',) if k in value}}
+        return value
 
     ALL = {'found': f'halló | p2: {FOUND}', 'taken': f'cita a Example 2011 | p2: {TAKEN}', 'named': 'menciona',
            'against': f'contradice: no subió | p2: {AGAINST}'}
@@ -80,6 +94,24 @@ class SupportTests(unittest.TestCase):
         self.assertEqual(row['cites'][0]['who'], 'Example 2011')
         self.assertIn('las dos cosas', value['use']['disputed'])
 
+    def test_a_finding_is_not_cited_until_a_second_reader_confirms_it(self):
+        self.say()
+        value = self.judge(**self.ALL, second=None)
+        self.assertEqual((value['unread'], value['statements'][0]['state']), (2, 'unread'))
+        self.assertIn('Falta confirmar', value['next_action'])
+        sheet = Path(value['sheets'][0]).read_text(encoding='utf-8')
+        self.assertIn(f'halló esto: {CLAIM}', sheet)
+        self.assertIn(f'halló lo contrario de esto: {CLAIM}', sheet)
+        self.assertIn(f'»{AGAINST}«', sheet)
+        self.assertNotIn(TAKEN, sheet)
+        # When the two disagree, what claims less stays, with its reason.
+        SupportTests.confirmed(value, 'no, cita: lo cuenta de Example 2011')
+        [row] = support.review(self.root, 'p', reader='segundo lector')['statements']
+        self.assertEqual((row['state'], len(row['cites']), row['cites_against'][0]['who']), ('second_hand', 2, 'lo cuenta de Example 2011'))
+        for line, kind in (('no, en parte: solo una vez', 'partly'), ('no, menciona: no eran ensayos cálidos', 'mentions'), ('Sí.', 'found')):
+            self.judge(found=self.ALL['found'], second=line)
+            self.assertEqual(support.load(self.root, 'p')['pairs'][support.pair_key(row['id'], self.sha('found'))]['kind'], kind)
+
     def test_what_a_statement_is_worth_without_a_study_that_found_it(self):
         quiet = dict.fromkeys(self.ALL, 'menciona')
         for number, (verdicts, state) in enumerate((({'taken': self.ALL['taken']}, 'second_hand'), ({}, 'mentioned_only'),
@@ -105,6 +137,18 @@ class SupportTests(unittest.TestCase):
             self.assertEqual(len(self.judge(taken=wrong)['rejected']), 1, wrong)
         with self.assertRaisesRegex(ContractError, 'quién leyó'):
             self.judge(reader=' ', taken='menciona')
+
+    def test_a_careless_copy_becomes_what_the_page_prints_and_one_that_turns_it_around_does_not(self):
+        self.paper('dash', 'We saw the well-known blue counter climb [7] from 12 to 30 units in every warm trial of the town. It did not climb after two weeks in the cold trials of the town.')
+        self.load()
+        self.say()
+        # A dash and an article less, the reference left out and the page before: EZ keeps the page's own sentence and its page.
+        self.assertNotIn('rejected', self.judge(dash='halló: tabla 1; p1: "We saw the well known blue counter climb from 12 to 30 units in every warm trial of town"'))
+        row = support.load(self.root, 'p')['pairs'][support.pair_key(support.digest(CLAIM)[:8], self.sha('dash'))]
+        self.assertEqual((row['page'], row['quote']), (2, 'We saw the well-known blue counter climb [7] from 12 to 30 units in every warm trial of the town.'))
+        for copy in ('We saw the well known blue counter climb from 12 to 35 units in every warm trial of the town',
+                     'It did climb after two weeks in the cold trials of the town'):
+            self.assertIn('no está tal cual', self.judge(dash=f'halló | p2: {copy}')['rejected'][0])
 
     def test_readers_write_where_ez_told_them(self):
         value = self.say()
@@ -268,7 +312,8 @@ class DeliveryTests(test_v6_rules.DirectDeliveryTests):
             verdict = 'halló' if line == FOUND else 'contradice: no subió'
             Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text(
                 f'{re.search(r"^.([0-9a-f]{8}). El contador", text, re.M)[1]}: {verdict} | p2: {line}', encoding='utf-8')
-            return self.cli('support', '--project', 'general', '--reader', 'otro lector')[1]
+            self.assertTrue(SupportTests.confirmed(self.cli('support', '--project', 'general', '--reader', 'otro lector')[1]))
+            return self.cli('support', '--project', 'general', '--reader', 'segundo lector')[1]
         planned = self.cli('research', '¿Sube el contador azul?', '--project', 'general', '--plan-only')[1]
         self.assertEqual([row['state'] for row in planned['affirmed_before']], ['absent'])
         self.assertIn('ez recall', planned['next_action'])
