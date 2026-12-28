@@ -2638,6 +2638,8 @@ intentos; cada falla cambió algo en EZ:
 - **Quien escribe recibe también el abstract** de cada estudio (`articles`), y el pedido de decir con quiénes trabajó cada lado cuando los
   resultados se oponen.
 - **`[EZ:a, EZ:b]` se entiende como `[EZ:a, b]`.** Rechazarlo costaba una vuelta y no protegía de nada.
+- **Del párrafo entregado se guarda el nombre y no la ruta entera.** Con la ruta, corregirlo en una copia de la carpeta escribía sobre el de la
+  carpeta original, y mover la carpeta hacía perder el aviso de que un estudio nuevo lo contradice.
 
 Con la hoja nueva, sobre el mismo borrador de 20 citas, las tres lecturas vieron lo de «longitudinal»; el veredicto por estudio solo, sin el
 abstract, no había alcanzado. El modelo intermedio encontró además una cifra que medía otra cosa, que el económico vio en una de dos: por eso

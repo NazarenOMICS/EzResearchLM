@@ -547,21 +547,28 @@ def settle(root, project):
     return sorted(changed, key=lambda row: (row['was'] == row['now'], min([NEWS.index(a['kind']) for a in row['articles']], default=len(NEWS))))
 
 
-def written_in(record, name):
+def report_file(root, project, row):
+    """Where a delivered paragraph is now. Only its name counts: with the whole path, correcting it in a copy of the folder wrote over the one
+    in the original, and moving the folder lost the notice that a new study contradicts it (2026-12-28)."""
+    from .workspace import project_dir
+    return project_dir(root, project) / 'reports' / row['file'].replace('\\', '/').rpartition('/')[2]
+
+
+def written_in(root, project, record, name):
     """The cited paragraphs of the project that use a statement."""
     from .workspace import link
-    return [link(row['file']) for row in record.get('paragraphs', {}).values() if name in row['statements'] and Path(row['file']).is_file()]
+    return [link(file) for row in record.get('paragraphs', {}).values() if name in row['statements'] and (file := report_file(root, project, row)).is_file()]
 
 
-def outgrown(record):
+def outgrown(root, project, record):
     """The cited paragraphs that rest on a reading that has changed since: a study they cite for something it is no longer said to have found."""
     from .workspace import link
     found = []
     for row in record.get('paragraphs', {}).values():
         changed = [{'citation': now_['citation'], 'was': KIND_NAMES[kind], 'now': KIND_NAMES[now_['kind']], **({'reason': why} if (why := now_.get('reason') or now_.get('who')) else {})}
                    for name, kind in row.get('pairs', {}).items() if (now_ := record['pairs'][name])['kind'] != kind]
-        if changed and Path(row['file']).is_file():
-            found.append({'file_link': link(row['file']), 'studies': changed})
+        if changed and (file := report_file(root, project, row)).is_file():
+            found.append({'file_link': link(file), 'studies': changed})
     return found
 
 
@@ -658,19 +665,19 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
                                + f' Después: ez support {target} --say "{path}"'}
     record, left, files, unreadable = sheets(root, project, sources, record, names, label)
     changed += settle(root, project)
-    rows, counted, redo = of_run(root, project, label), len(late), [] if files else outgrown(current(root, project, sources))
+    rows, counted, redo = of_run(root, project, label), len(late), [] if files else outgrown(root, project, current(root, project, sources))
     confirming = bool(files) and Path(files[0][0]).name.startswith('confirmar')
     against = any(row['kind'] in ('contradicts', 'no_effect', 'cites_against') for change in changed for row in change['articles'])
     tell = ('Empieza por changes, antes que nada: es lo que los artículos nuevos le cambian a cosas que ya estaban afirmadas, y la persona puede haberlas '
             'escrito. ' + ('Las que traen un estudio en contra van primero: lee esa página con ez pdf y confirma que hable de las mismas condiciones; si no, '
                            'corrige ese juicio con una línea «<pair>: menciona» en un archivo, --verdicts <archivo> --reader "<quién>". ' if against else '')
-            + ('Si trae written_in, ya está en un párrafo citado: dile cuál y ofrécele rehacerlo. ' if any(written_in(record, row['id']) for row in changed) else '')
+            + ('Si trae written_in, ya está en un párrafo citado: dile cuál y ofrécele rehacerlo. ' if any(written_in(root, project, record, row['id']) for row in changed) else '')
             + 'Di qué decía (was), qué vale ahora (now) y muestra la frase del artículo. ' if changed else '')
     if redo:
         tell += ('Los párrafos de paragraphs_to_redo ya están escritos y citan un estudio por algo que ya no se sostiene (was, now): dile cuál y qué cita, y ofrécele '
                  'rehacerlo con ez draft. ')
     return {'kind': 'support', 'project': project, 'articles': len(sources), 'unread': left,
-            **({'changes': [{**{k: v for k, v in row.items() if k != 'runs'}, **({'written_in': files_} if (files_ := written_in(record, row['id'])) else {})}
+            **({'changes': [{**{k: v for k, v in row.items() if k != 'runs'}, **({'written_in': files_} if (files_ := written_in(root, project, record, row['id'])) else {})}
                             for row in changed]} if changed else {}),
             **({'paragraphs_to_redo': redo} if redo else {}),
             **({'affected_runs': sorted({name for row in changed for name in row['runs']} - {label})} if changed else {}),

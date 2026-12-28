@@ -289,7 +289,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     """The paragraph with its citations and references written, saved in the reports of the project once a second reader has compared
     it with its studies; or what has to be fixed, or what is left to compare."""
     from .deliver import export_bibliography
-    from .support import borrowed, current, outdated, save
+    from .support import borrowed, current, outdated, report_file, save
     from .workspace import ensure, link
     record = current(root, project, sources)
     problems, rows = check(record, sources, outdated(root, project, sources), REPEATED.sub(r'\1', text))
@@ -375,14 +375,14 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     folder = Path(ensure(root, project)['reports'])
     before = record.get('paragraphs', {}).get(key)
     # Correcting a draft replaces its paragraph; one the person has already touched stays as they left it.
-    file = Path(before['file']) if before else folder / f'{now()[:10]}-parrafo-{key}.md'
+    file = report_file(root, project, before) if before else folder / f'{now()[:10]}-parrafo-{key}.md'
     if file.is_file() and (not before or sha256(file.read_bytes()).hexdigest() != before['sha256']):
         file = next(path for n in range(2, 1000) if not (path := folder / f'{now()[:10]}-parrafo-{key}-{n}.md').exists())
     file.write_text(content, encoding='utf-8', newline='\n')
     file.with_suffix('.bib').write_text(export_bibliography(listed), encoding='utf-8')
 
     def keep(held):
-        held.setdefault('paragraphs', {})[key] = {'file': str(file), 'sha256': sha256(file.read_bytes()).hexdigest(), 'statements': used, 'at': now(),
+        held.setdefault('paragraphs', {})[key] = {'file': file.name, 'sha256': sha256(file.read_bytes()).hexdigest(), 'statements': used, 'at': now(),
                                                   'pairs': {name: record['pairs'][name]['kind'] for name in pairs}}
     save(root, project, keep)
     return {'kind': 'paragraph', 'valid': True, 'ready': True, 'text': prose, 'references': references,

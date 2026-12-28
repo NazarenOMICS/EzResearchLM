@@ -1,6 +1,7 @@
 """The cited paragraph: EZ writes every citation and refuses the ones that would not hold. Every PDF and record is synthetic."""
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import unittest
 
@@ -223,6 +224,21 @@ class ParagraphTests(unittest.TestCase):
         self.assertEqual(value['paragraphs_to_redo'][0]['file_link'], link)
         self.assertEqual([(row['was'], row['now']) for row in value['paragraphs_to_redo'][0]['studies']], [('lo toma de otro', 'solo lo menciona')])
         self.assertIn('paragraphs_to_redo', value['next_action'])
+
+    def test_a_folder_that_was_copied_or_moved_keeps_its_own_paragraphs(self):
+        first = Path(self.compose(self.GOOD)['file'])
+        written, place = first.read_bytes(), self.root.parent / 'another place'
+        for folder in ('runs', 'projects'):
+            shutil.copytree(self.root.parent / folder, place / folder)
+        self.root = copied = place / 'runs'
+        corrected = Path(self.compose(self.GOOD.replace('En cambio, ', ''))['file'])
+        self.assertEqual((corrected.name, corrected.is_relative_to(place)), (first.name, True))
+        self.assertEqual(first.read_bytes(), written)
+        # The copy still says that what the paragraph rests on has changed. An older record kept the whole path.
+        support.save(copied, 'p', lambda held: [row.update(file=f'C:\\\\gone\\\\reports\\\\{row["file"]}') for row in held['paragraphs'].values()])
+        self.judge(taken='menciona')
+        [redo] = support.outgrown(copied, 'p', support.current(copied, 'p', library(copied, 'p')))
+        self.assertIn(corrected.name, redo['file_link'])
 
     def test_a_corrected_draft_replaces_its_paragraph_but_not_what_the_person_wrote_in_it(self):
         first = Path(self.compose(self.GOOD)['file'])
