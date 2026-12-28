@@ -142,6 +142,8 @@ class Pause(Exception):
 
 # The phases where the articles are already here and what is missing is NotebookLM.
 WITH_NOTEBOOKLM = ('upload', 'readiness', 'qa')
+# Where `ez support` can already read: the articles are in, whoever answers.
+ARTICLES_IN = (*WITH_NOTEBOOKLM, 'reading')
 # Answers the user can pick with one click when the agent's interface offers options.
 PDF_CHOICES = [{'label': 'Ya dejé los PDFs en la bandeja', 'action': 'ez continue'},
                {'label': 'Seguir sin ellos', 'action': 'ez continue --skip-missing'},
@@ -898,9 +900,26 @@ class Engine:
                     raise
                 self.store.append('decision', {'kind': 'upload_resumed', 'actor': 'ez', 'reason': exc.reason})
 
+    def verified_sources(self):
+        return [s for s in self.sources if s.get('validation_status') == 'valid' and s.get('identity_status') == 'verified'
+                and s.get('screening', 'include') == 'include']
+
+    def hand_to_readers(self):
+        """The run of whoever does not use NotebookLM ends here: its articles are in, and the readers of `ez support` answer from them.
+        A person who said they had no account and wanted none was shown a plan with four questions to NotebookLM (2026-12-28)."""
+        verified = [s for s in self.verified_sources() if not s.get('duplicate_of')]
+        if not verified:
+            raise Pause('NEEDS_CORPUS', 'Faltan PDFs validados y con identidad verificada. Usa ez rescue para revisar o importar fuentes.')
+        self.checkpoint('reading')
+        self.progress(f'Ya tengo {len(verified)} artículos. Ahora los leo para responderte.', done=len(verified), total=len(verified))
+        name = self.folder.name
+        raise Pause('NEEDS_READING', f'Los {len(verified)} artículos ya están y esta corrida no usa NotebookLM. Escribe en un archivo lo que se podría '
+                    'afirmar para responder cada pregunta del plan, también lo contrario de lo que se espera, y corre ez support '
+                    f'{name} --say <archivo> --json: EZ dice qué estudio halló cada cosa.', 2,
+                    [{'label': 'Responder leyendo los artículos', 'action': f'ez support {name} --say <archivo>'}])
+
     def upload(self):
-        verified = [s for s in self.sources if s.get('validation_status') == 'valid' and s.get('identity_status') == 'verified'
-                    and s.get('screening', 'include') == 'include']
+        verified = self.verified_sources()
         if len(verified) > self.max_sources():
             raise Pause('corpus_limit', f'El corpus tendría {len(verified)} fuentes y el límite es {self.max_sources()}. '
                         'Excluye fuentes con ez continue --screening antes de subirlas.', 2)
@@ -1725,6 +1744,8 @@ class Engine:
             self.acquire()
             self.request_pdfs()
             self.confirm_identities()
+            if self.contract['plan'].get('delivery') == 'articles':
+                self.hand_to_readers()
             self.upload_all()
             return self.qa(review)
         except ReviewError as exc:

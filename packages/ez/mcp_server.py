@@ -255,7 +255,8 @@ def ez_research(question: str, project: str = 'general', update_run: str | None 
 def ez_plan(run: str, questions: list[str], queries: list[str] | None = None, delivery: str | None = None,
             reuse_only: bool = False):
     """Arma y valida el plan: questions son las preguntas QA (3 a 5); queries, búsquedas "proveedor:texto" (pubmed,
-    europepmc, openalex, semantic, crossref). Devuelve la estimación para mostrar al usuario; no consulta servicios."""
+    europepmc, openalex, semantic, crossref). Devuelve la estimación para mostrar al usuario; no consulta servicios.
+    delivery="articles" si la persona no usa NotebookLM: EZ lee los artículos y responde con ellos."""
     arguments = ['plan', str(run_folder(run))]
     for question in questions:
         arguments += ['--qa', question]

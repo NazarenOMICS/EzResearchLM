@@ -136,6 +136,12 @@ def estimate(contract, reused=False):
     pdfs = (0, 0) if loaded else (10, min(30, contract.get('budgets', {}).get('max_sources', DEFAULT_MAX_SOURCES)))
     low = preparation[0] + pdfs[0] * 0.5 + groups * per_group[0]
     high = preparation[1] + pdfs[1] * 0.55 + groups * per_group[1]
+    if contract['plan'].get('delivery') == 'articles':
+        # Without NotebookLM there is nothing to upload and no question to wait for: only the download, about 9 s per PDF, and the readers.
+        low, high = preparation[0] + pdfs[0] * 0.15, preparation[1] + pdfs[1] * 0.2
+        return {'notebooklm_questions': 0, 'minutes': [round(low), round(high) + 1],
+                'text': f'No usa NotebookLM. Buscar y descargar lleva entre {round(low)} y {round(high) + 1} minutos. Después tus agentes leen los '
+                        'artículos y dicen qué halló cada uno; eso gasta de tu cuenta de IA (no de EZ) y todavía no está medido entero.'}
     cost = cost_estimate(loaded)
     return {'notebooklm_questions': questions, 'minutes': [round(low), round(high) + 1], 'cost': cost,
             'verification': 'Verificar afirmaciones para redactar suma 1 consulta cada 6 y unos 3 minutos cada 10.',

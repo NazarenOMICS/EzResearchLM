@@ -151,15 +151,15 @@ class ParagraphTests(unittest.TestCase):
         self.assertEqual(value['unread'], 1)
         sheet = Path(value['sheet']).read_text(encoding='utf-8')
         names = re.findall(r'^\[([0-9a-f]{8})\] (\S+)', sheet, re.M)
-        self.assertEqual([who for _, who in names], ['Pérez', 'Zuñiga,'])
+        self.assertEqual([who for _, who in names], ['Pérez', 'Zuñiga,', '(la'])
         target = Path(re.search(r'Escribe en (.+?\.txt) una línea', sheet)[1])
         target.write_text(f'{names[0][0]}: fiel', encoding='utf-8')
         text = re.sub(r'<(\w+)>', lambda m: support.pair_key(support.digest(CLAIM)[:8], self.sha(m[1])), text)
         again = lambda: paragraph.compose(self.root, 'p', text, library(self.root, 'p'), 'p', lookup, reader='x')
         self.assertEqual(again()['unread'], 1)
-        target.write_text(f'{names[1][0]}: no: no fue un experimento', encoding='utf-8')
+        target.write_text(f'{names[1][0]}: no: no fue un experimento\n{names[2][0]}: no: nadie dice por qué', encoding='utf-8')
         [problem] = again()['problems']
-        self.assertTrue(problem.endswith('la objeta: de Zuñiga, 2011, no fue un experimento'), problem)
+        self.assertTrue(problem.endswith('la objeta: de Zuñiga, 2011, no fue un experimento; nadie dice por qué'), problem)
 
     def test_a_finding_copied_up_to_just_before_its_reference_is_not_the_article_s_own(self):
         self.paper('later', 'The blue counter falls slowly in warm trials [24,26], and the town was cold. The red one fell in agreement with others [3]. The green one stayed up there, as opposed to [21]. The grey counter rose in all our warm trials. 1 Introduction Counters are old [1, 2].')

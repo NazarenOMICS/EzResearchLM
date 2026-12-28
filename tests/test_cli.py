@@ -336,10 +336,10 @@ class ThePlanSaysWhatTheRunWillCostTests(unittest.TestCase):
     """The plan showed how long a run would take and asked for a yes, and said nothing about money, while a full
     run billed 56,68 USD to the person's own account (2026-12-24)."""
 
-    def plan_for(self, reuse_only=False):
+    def plan_for(self, reuse_only=False, delivery='direct'):
         from ez.contracts import draft, estimate
         contract = draft('Pregunta de prueba', {})
-        contract['plan'] = {'status': 'ready', 'stop_rule': 'una ronda',
+        contract['plan'] = {'status': 'ready', 'stop_rule': 'una ronda', 'delivery': delivery,
                             'queries': [{'id': 'q1', 'text': 'x', 'provider': 'crossref', 'scope_ids': ['sq1']}],
                             'notebook_questions': [{'id': 'qa1', 'text': 'p', 'scope_ids': ['sq1']}]}
         if reuse_only:
@@ -352,6 +352,13 @@ class ThePlanSaysWhatTheRunWillCostTests(unittest.TestCase):
         self.assertIn('EZ no cobra', guess['cost']['who_pays'])
         self.assertIn('NotebookLM no gasta tokens', guess['cost']['who_pays'])
         self.assertIn('56,68', guess['cost']['basis'])
+
+    def test_a_run_that_reads_the_articles_does_not_promise_questions_to_notebooklm(self):
+        guess = self.plan_for(delivery='articles')
+        self.assertEqual(guess['notebooklm_questions'], 0)
+        self.assertIn('No usa NotebookLM', guess['text'])
+        self.assertNotIn('consultas a NotebookLM', guess['text'])
+        self.assertLess(guess['minutes'][1], self.plan_for()['minutes'][1])
 
     def test_a_run_over_a_corpus_already_loaded_costs_less_than_one_from_scratch(self):
         self.assertLess(self.plan_for(reuse_only=True)['cost']['usd'][1],

@@ -2651,3 +2651,20 @@ escribir, aunque dijo haber leído todas. EZ no le cree la cuenta: las que falta
 
 El tercer y el cuarto intento siguieron el camino entero solos: 170 s y 0,40 USD, 275 s y 0,71 USD, con los que hallaron lo contrario y los que
 no hallaron efecto contados. Son anteriores a la hoja nueva.
+
+## 2026-12-28 — Una pregunta de cero, para alguien que no usa NotebookLM
+
+Primera investigación hecha entera por un agente ajeno, en una carpeta vacía, con una pregunta nueva y una persona que dijo: «No tengo cuenta de
+NotebookLM ni quiero abrir una».
+
+- **EZ no la escuchaba.** Le planeó cuatro consultas a NotebookLM y le anunció entre 15 y 25 dólares, medidos con otro camino. Ahora se elige en
+  el plan: `ez plan … --delivery articles`. La corrida busca, criba y descarga igual, no llama a NotebookLM en ningún momento y termina en
+  `NEEDS_READING`, con los artículos listos para `ez support`. En la segunda prueba el agente lo eligió solo.
+- **`ez wait` contesta siempre en JSON.** La guía dicta al subagente que espera «repite mientras diga `running: true`», con el comando sin
+  `--json`; en texto plano esa palabra no estaba, y el subagente siguió preguntando por una corrida que ya se había detenido.
+- **Lo que no es de nadie.** En el párrafo de la otra pregunta, el control por estudio encontró en el primer borrador errores de verdad (tres
+  estudios metidos en una cifra de telemetría ajena, una encuesta contada entre los experimentos). Pero dejó pasar una coletilla que ningún
+  estudio decía, «lo que podría explicar por qué los beneficios son más pronunciados en tareas acotadas», porque se preguntaba por cada estudio y
+  no por la oración. Ahora se pregunta también por la oración entera: las dos lecturas que se repitieron la objetaron, y en la prueba de las 25
+  oraciones el modelo intermedio sigue acertando las 25.
+- **Las referencias, completas.** El agente las recibía enteras y al copiarlas abreviaba autores y revistas. La instrucción lo dice ahora.

@@ -43,8 +43,10 @@ ahora se enteraba después. Con el visto bueno de la persona, impórtalo con el 
    corregir. Cada búsqueda trae 25 resultados por proveedor (`--max-results`, hasta 100; no lo
    bajes). `--no-citations` omite la ampliación por citas;
    `--reuse-only`, sin búsquedas, responde solo con la biblioteca del proyecto.
-3. **Entrega**: directa, siempre (ver `docs/agent/entrega.md`). No uses `--delivery verified`
-   salvo que la persona lo pida.
+3. **Entrega**: directa (ver `docs/agent/entrega.md`). Si la persona no tiene NotebookLM o no quiere usarlo, `--delivery articles`:
+   la corrida busca, criba y descarga igual, y termina en `NEEDS_READING`, con los artículos listos para que `ez support` los lea. No
+   le pidas entrar a ninguna cuenta. Las preguntas QA siguen haciendo falta: son las que tienen que contestar las afirmaciones. No uses
+   `--delivery verified` salvo que la persona lo pida.
 4. **Fuentes obligatorias**: necesitan identificadores verificados y una razón ligada al
    alcance; las fijadas por la persona conservan `locked_by_user: true`. Una política
    `contextual` pendiente necesita una decisión explícita. Las políticas son el único caso que

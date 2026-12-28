@@ -53,6 +53,7 @@ PHASE_LABELS = {
     'plan': 'Preparando la investigación', 'discover': 'Buscando fuentes',
     'acquire': 'Recuperando documentos', 'upload': 'Enviando fuentes a NotebookLM',
     'readiness': 'Esperando que se procesen las fuentes', 'qa': 'Consultando la evidencia',
+    'reading': 'Artículos reunidos; falta leerlos',
     'audit': 'Revisando citas y cobertura', 'done': 'Respuesta revisada',
 }
 

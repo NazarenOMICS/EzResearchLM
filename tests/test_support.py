@@ -1,14 +1,19 @@
 """What can be affirmed and which studies stand behind it. Every PDF here is synthetic."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
 from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from ez import answers, support
 from ez.adding import add
-from ez.contracts import ContractError
+from ez.cli import main
+from ez.contracts import ContractError, digest
 from ez.deliver import report_markdown
-from ez.state import read_json
+from ez.state import Store, lock, read_json
 from local_pdf_fixture import make_pdf
 import test_v6_rules
 
@@ -357,6 +362,35 @@ class DeliveryTests(test_v6_rules.DirectDeliveryTests):
         draft.write_text(f'El contador azul sube de 12 a 30 unidades {row["found"][0]["marker"]}.', encoding='utf-8')
         code, checked = self.cli('draft', self.folder.name, '--check', str(draft))
         self.assertEqual((code, checked['valid'], checked['ready']), (0, True, False))
+
+    def test_whoever_does_not_use_notebooklm_chooses_it_in_the_plan_and_it_is_never_called(self):
+        with lock(self.folder):
+            store = Store(self.folder); state = store.state()
+            contract = read_json(self.folder / 'research-contract.json')
+            contract['plan']['delivery'] = 'articles'
+            state['contract_hash'] = digest(contract)
+            store.commit(state, {'research-contract.json': contract})
+
+        def never(args, **kwargs):
+            raise AssertionError(f'NotebookLM was called: {args}')
+        self.service = never
+        code, state = self.run_engine()
+        self.assertEqual((code, state['phase'], state['legacy_signals']), (2, 'reading', ['NEEDS_READING']))
+        self.assertIn(f'ez support {self.folder.name} --say', state['next_action'])
+        self.assertNotIn('Volver a intentar', str(state['choices']))
+        self.assertIn('Ya tengo', state['progress']['say'])
+        waited = self.cli('wait', self.folder.name, '--seconds', '1')[1]
+        self.assertIs(waited['running'], False)
+        output = StringIO()
+        with redirect_stdout(output), patch('ez.cli.load_environment'):
+            main(['--root', self.temp.name, 'wait', self.folder.name, '--seconds', '1'])
+        self.assertIs(json.loads(output.getvalue())['running'], False)
+        self.assertNotIn('notebooklm_questions', waited)
+        value = self.cli('support', self.folder.name)[1]
+        self.assertIn('without_notebooklm', value)
+        self.assertEqual(self.cli('status', self.folder.name)[1]['read'].partition(',')[0], 'docs/agent/entrega.md')
+        # Going on without having read them says the same again.
+        self.assertEqual(self.run_engine()[1]['legacy_signals'], ['NEEDS_READING'])
 
     def test_the_reports_of_other_days_say_what_changed_unless_the_person_edited_them(self):
         self.run_engine()

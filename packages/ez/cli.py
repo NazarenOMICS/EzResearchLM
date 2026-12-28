@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from .contracts import ContractError, draft, validate, digest, now
 from .audit import CURRENT_PROTOCOLS
-from .engine import Engine, WITH_NOTEBOOKLM
+from .engine import ARTICLES_IN, Engine
 from .doctor import diagnose
 from .legacy import inspect_run, preview, migrate
 from .paths import data_root, contained, load_environment, runtime_root, load_user_config
@@ -284,7 +284,7 @@ def with_support(folder, shown):
 def answered_here(folder, state):
     """What `ez status` adds to a run without NotebookLM's answer whose question was already answered by reading the articles."""
     from .support import settled
-    if (state.get('answer') or {}).get('status') in ('complete', 'partial') or state.get('phase') not in WITH_NOTEBOOKLM or run_busy(folder):
+    if (state.get('answer') or {}).get('status') in ('complete', 'partial') or state.get('phase') not in ARTICLES_IN or run_busy(folder):
         return {}
     root, project = folder.parent, run_project(folder)
     own, saved = settled(root, project, folder.name), settled(root, project)
@@ -293,8 +293,9 @@ def answered_here(folder, state):
     target = folder.name if own else f'--project {project}'
     return {'answered_statements': own or saved,
             'next_action': f'{"Esta pregunta" if own else "Este proyecto"} ya tiene {own or saved} afirmaciones cotejadas con sus artículos, sin NotebookLM: '
-                           f'responde con ez support {target}, y el párrafo citado con ez draft {target}. Lo que quedó pendiente es solo la parte de '
-                           'NotebookLM: ' + str(state.get('next_action') or '')}
+                           f'responde con ez support {target}, y el párrafo citado con ez draft {target}.'
+                           + ('' if state.get('phase') == 'reading' else ' Lo que quedó pendiente es solo la parte de NotebookLM: '
+                              + str(state.get('next_action') or ''))}
 
 
 def run_project(folder):
@@ -311,6 +312,7 @@ GUIDE_FOR_SIGNAL = {
     'NEEDS_SOURCE_REVIEW': ('docs/agent/corpus.md', 'Identidad (`NEEDS_IDENTITY_CONFIRMATION`)'),
     'NEEDS_IDENTITY_CONFIRMATION': ('docs/agent/corpus.md', 'Identidad (`NEEDS_IDENTITY_CONFIRMATION`)'),
     'NEEDS_CORPUS': ('docs/agent/corpus.md', 'Procesamiento en NotebookLM'),
+    'NEEDS_READING': ('docs/agent/entrega.md', 'Qué se puede afirmar, y con qué estudios'),
     'waiting_on_processing': ('docs/agent/corpus.md', 'Procesamiento en NotebookLM'),
     'quota_exhausted': ('docs/agent/corpus.md', 'Procesamiento en NotebookLM'),
     'corpus_limit': ('docs/agent/corpus.md', 'Cribado (`NEEDS_SCREENING`)'),
@@ -418,7 +420,7 @@ def wait_command(root, args):
              'signals': state.get('legacy_signals', []), 'answer_status': (state.get('answer') or {}).get('status'),
              # The line for the person, who sees nothing while EZ works. Say it when it changes, not at every check.
              **({'progress': state['progress']} if state.get('progress') else {})}
-    if total:
+    if total and contract['plan'].get('delivery') != 'articles':
         value['notebooklm_questions'] = f'{min(answered, total)} de {total}'
     if busy:
         value['next_action'] = ('EZ sigue trabajando. Vuelve a correr este mismo ez wait; no relances la corrida ni '
@@ -428,7 +430,9 @@ def wait_command(root, args):
         value.update(stopped=True, next_action=stopped_action(folder, state))
     else:
         value['next_action'] = state.get('next_action') or 'Lee ez status <corrida> --json.'
-    emit(value, args.json, reminder=not busy)
+    # Always JSON: only an agent waits, and the guide tells it to repeat this while `running` is true. The plain text never said so, and a
+    # subagent that ran it as the guide spells it kept asking about a run that had already stopped (2026-12-28).
+    emit(value, True, reminder=not busy)
     return 0
 
 
@@ -637,7 +641,9 @@ def plan_command(folder, args):
                                  + result['estimate']['text'] + ' Con su visto bueno, ez continue ' + str(folder)
                                  + ' --contract ' + str(path) + '. Para cambiarlo, vuelve a usar ez plan.')
         result['choices'] = [{'label': 'Empezar', 'action': f'ez continue {folder} --contract {path}'},
-                             {'label': 'Cambiar las preguntas', 'action': 'ez plan'}]
+                             {'label': 'Cambiar las preguntas', 'action': 'ez plan'},
+                             *([] if contract['plan']['delivery'] == 'articles' else
+                               [{'label': 'Sin NotebookLM', 'action': 'ez plan con las mismas opciones y --delivery articles'}])]
     return dict(result, proposal=str(path))
 
 
@@ -1028,7 +1034,7 @@ def support_command(root, args):
         state = (Store(folder).state() if folder.is_dir() else None) or {}
         if run_busy(folder):
             raise ContractError(f'La investigación sigue en curso ({progress(folder, state)}). Espera con ez wait {folder.name} --seconds 570.')
-        if state.get('phase') not in WITH_NOTEBOOKLM:
+        if state.get('phase') not in ARTICLES_IN:
             raise ContractError('Esa corrida todavía no terminó de reunir sus artículos. Sigue con ez continue.')
         value = review(folder.parent, run_project(folder), folder.name, None, args.say, args.verdicts, args.reader, args.show)
         value['question'] = read_json(folder / 'research-contract.json')['question']['original']
@@ -1129,7 +1135,7 @@ def draft_command(folder, args):
                                 f'{folder.name} --seconds 570 y redacta cuando termine; no escribas el borrador por otra vía.')
         if state and of_run(folder.parent, run_project(folder), folder.name):
             return paragraph_of_run(folder, args)
-        raise ContractError('Todavía no hay afirmaciones verificadas para redactar' + (f': empieza por ez support {folder.name}.' if state and state.get('phase') in WITH_NOTEBOOKLM else '.'))
+        raise ContractError('Todavía no hay afirmaciones verificadas para redactar' + (f': empieza por ez support {folder.name}.' if state and state.get('phase') in ARTICLES_IN else '.'))
     answer = read_json(folder / 'answer.json')
     if answer.get('contract_hash') != state['contract_hash'] or answer.get('corpus_hash') != state.get('corpus_hash') \
             or answer.get('support_protocol') not in CURRENT_PROTOCOLS:
@@ -1299,9 +1305,9 @@ def main(argv=None):
                    'sin IDS, las 10 respaldadas por más fuentes, que es una selección parcial; o IDs de '
                    'afirmación o de pregunta del plan (qa2), separados por comas.')
     p = sub.add_parser('plan', help='Armar el plan de una corrida con preguntas QA y búsquedas, sin escribir JSON.'); p.add_argument('run')
-    p.add_argument('--qa', action='append', metavar='PREGUNTA', help='Pregunta para NotebookLM, una por subpregunta (repetible).')
+    p.add_argument('--qa', action='append', metavar='PREGUNTA', help='Pregunta que hay que responder, una por subpregunta (repetible).')
     p.add_argument('--query', action='append', metavar='PROVEEDOR:TEXTO', help='Búsqueda, p. ej. pubmed:"seed germination temperature" (repetible).')
-    p.add_argument('--delivery', choices=['direct', 'verified']); p.add_argument('--stop-rule')
+    p.add_argument('--delivery', choices=['direct', 'articles', 'verified'], help='articles: responder leyendo los artículos, para quien no usa NotebookLM.'); p.add_argument('--stop-rule')
     p.add_argument('--reuse-only', action='store_true', help='Responder solo con los PDFs ya verificados, sin buscar.')
     p.add_argument('--max-results', type=int, default=25, choices=range(1, 101), metavar='1-100',
                    help='Resultados por búsqueda y proveedor (25 por defecto).')

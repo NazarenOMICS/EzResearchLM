@@ -95,7 +95,8 @@
         "delivery": {
           "enum": [
             "direct",
-            "verified"
+            "verified",
+            "articles"
           ]
         },
         "citation_expansion": {

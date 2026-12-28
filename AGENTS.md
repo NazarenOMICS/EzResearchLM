@@ -48,9 +48,11 @@ offer to resume them.
 ## A research, end to end
 
 1. `ez projects --suggest "<question>" --json` to pick the project, then
-   `ez research "<question>" --project <project> --plan-only --json`.
+   `ez research "<question>" --project <project> --plan-only --json`, with the question in the person's own words and language: it
+   titles their reports. Only the searches go in the papers' language.
 2. `ez plan <run> --qa "…"` (3 to 5) `--query provider:"…"` (at least two formulations, in the
-   papers' language). Show the plan and its estimate; start only after an explicit yes.
+   papers' language). If the person has no NotebookLM or does not want it, add `--delivery articles`: EZ gathers the articles and
+   answers by reading them (step 4), and nobody has to sign in. Show the plan and its estimate; start only after an explicit yes.
 3. `ez continue <run> --contract <proposal> --json`. Every pause gives its state, a
    `next_action` and the section to read (`read`): do what it says.
 4. NotebookLM's answer is the panorama, not the answer. `ez support <run> --json` before you reply: you write what can be

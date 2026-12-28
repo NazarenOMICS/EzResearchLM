@@ -17,6 +17,8 @@ Cuando los artículos ya están y lo que falla es NotebookLM (acceso vencido, l�
 Lo que falta es solo el panorama. Desde entonces `ez status` y `ez projects` dicen cuántas afirmaciones hay (`answered_statements`):
 no le digas a la persona que no hay respuesta por ver una corrida detenida, y no leas los archivos de la corrida para averiguarlo.
 
+Quien no usa NotebookLM lo elige en el plan, con `ez plan … --delivery articles`, y la corrida nunca pasa por él.
+
 ## El chat del notebook (`notebook_chat_not_ours`)
 
 Cada pregunta de EZ arranca una conversación nueva, y eso **borra sin vuelta atrás** la conversación que el

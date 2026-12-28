@@ -52,7 +52,8 @@ Es «fiel» si nada de lo que dice de él contradice lo que ves. Resumir, traduc
 contexto que no aparece en lo que tienes no alcanza para objetar.
 Es «no» si la oración dice más que el estudio: suma un hallazgo, lo invierte, lo lleva a casos que no estudió, lo afirma con más seguridad,
 pasa de «puede» a «es» o de «se asocia» a «causa», cambia una cifra o lo que mide, le pone una clase de estudio que no es, o le da lo que
-dijo otro. Una oración sin cita es «no» si cuenta un hallazgo que las demás no traen; si presenta, une o resume, es fiel.
+dijo otro. En la que dice (la oración entera) mira lo que queda sin estudio, casi siempre al final: es «no» si explica, compara o concluye algo
+que ninguno de los suyos dice. En la que dice (sin cita), si cuenta un hallazgo que las demás no traen; si presenta, une o resume, es fiel.
 
 Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más:
 <xxxxxxxx>: fiel
@@ -232,8 +233,9 @@ def arxiv_copy(root, source):
 
 def parts(row):
     """[(id, study)] of a sentence: each study is judged on its own. With one verdict for a sentence of four, two models in three readings
-    let pass that it called one of them by another kind of study (2026-12-28)."""
-    return list({digest([row['sentence'], study['sha'], study['quote']])[:8]: study for study in row['studies']}.items()) or [(row['id'], None)]
+    let pass that it called one of them by another kind of study (2026-12-28). And the sentence as a whole, for what it says that is
+    nobody's: «…, which would explain why it helps more in short tasks» closed a sentence of five faithful studies."""
+    return [*{digest([row['sentence'], study['sha'], study['quote']])[:8]: study for study in row['studies']}.items(), (row['id'], None)]
 
 
 def compared(root, project, record, rows, sources, key, reader=None, verdicts=None, show=False):
@@ -274,7 +276,7 @@ def compared(root, project, record, rows, sources, key, reader=None, verdicts=No
             READER.format(verdicts=target) + '\n\nORACIONES\n\n'
             + '\n\n'.join('\n'.join([f'ORACIÓN: {row["sentence"]}', *(
                 f'[{name}] {study["citation"]}, p. {study["page"]}, {study["role"]}' + (f' ({study["detail"]})' if study.get('detail') else '') + ': '
-                + around(root, sources[study['sha']], study['page'], study['quote']) if study else f'[{name}] (sin cita)' for name, study in parts(row))])
+                + around(root, sources[study['sha']], study['page'], study['quote']) if study else f'[{name}] ({"la oración entera" if row["studies"] else "sin cita"})' for name, study in parts(row))])
                 for row in left)
             + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n' + '\n\n'.join(f'{name}: {opening(sources[sha], page_cache(root, sources[sha]))}' for sha, name in starts.items()) + '\n', encoding='utf-8')
     return readings, len(left), sheet.read_text(encoding='utf-8') if show and left else str(sheet), str(target), wrong
@@ -348,7 +350,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     if left:
         return {'kind': 'paragraph', 'valid': True, 'ready': False, 'unread': left, **({'rejected': wrong} if wrong else {}), 'sheet': sheet,
                 'next_action': f'Las citas están bien. Falta que otro compare cada oración con cada uno de sus estudios: dale a un subagente de un modelo intermedio, no el más económico, solo esto, «Lee {"el texto de sheet" if show else sheet} y haz '
-                               f'lo que dice al comienzo», y después {again} --reader "<quién leyó>". Sin subagentes, compáralo tú y dilo en --reader. No entregues el texto antes.'}
+                               f'lo que dice al comienzo», y después {again} --reader "<qué modelo leyó>". Sin subagentes, compáralo tú y dilo en --reader. No entregues el texto antes.'}
     cut = [{'pair': name, 'citation': row['citation'], 'page': row['page'], 'quote': row['quote'], 'goes_on': rest} for name in pairs
            if (row := record['pairs'][name])['kind'] in ('found', 'contradicts', 'no_effect') and (rest := borrowed(root, by_hash[row['sha']], row['page'], row['quote']))]
     prose = '\n\n'.join(' '.join(lines[number]) for number in sorted(lines))
@@ -392,7 +394,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
             'next_action': ('Los de may_be_second_hand figuran como hallazgo propio y en la página su frase sigue con una cita a otro trabajo (goes_on): si lo toma de '
                             'otro, corrige ese juicio con una línea «<pair>: cita en contra a <quién> | p<N>: <frase>» (o «cita a») en un archivo, ez support con '
                             '--verdicts <archivo> --reader "<quién>", y vuelve a comprobar. ' if cut else '')
-                           + 'Muéstrale text y references tal cual, sin cambiar una cita, con file_link: ahí está de dónde sale cada oración. '
+                           + 'Copia en tu respuesta text y todas las references tal cual, sin cambiar una cita ni abreviar autores, títulos o revistas: van a la tesis. Y file_link: ahí está de dónde sale cada oración. '
                            + ('Dile que lo de second_hand es de segunda mano y falta leer el original. ' if second_hand else '')
                            + ('Dile que de los de arxiv_copies se leyó la copia de arXiv: antes de citar una página o una cifra, que la mire en la publicada. ' if copies else '')
                            + ('Dile qué hay que completar a mano en incomplete_references; no lo completes de memoria. ' if gaps else '')
