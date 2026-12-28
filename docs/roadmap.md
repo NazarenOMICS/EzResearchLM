@@ -2771,3 +2771,21 @@ la primera, y el lector que compara frenó dos mal puestas («asignación aleato
 - **«Dos estudios no hallaron diferencias», y eran tres.** Un párrafo tiene que elegir, pero no en silencio: `left_out` dice, antes de comparar y al entregar, qué estudios que
   hallaron algo sobre lo mismo no se nombran, los que más prueban primero. Queda también en el informe. El aviso solo no alcanzó: el agente pasó la lista y dejó
   «dos estudios», así que `check` rechaza un número que no cuenta a todos los que hallaron lo mismo.
+
+**En otros dos temas, contra una clave a ciegas** (41 artículos: 16 sobre asistentes de IA y programadores, 25 de nanofluidos; la clave la escribió Opus con las mismas hojas y sin ver
+las respuestas de Haiku). La primera medición dio 37 de 41 clases iguales y mostró qué corregir; las reglas se ajustaron con estos mismos artículos, así que la final no es de datos nuevos:
+
+| | Primera | Con las reglas de hoy |
+|---|---|---|
+| Misma clase que la clave | 37 de 41 | 36 de 41 |
+| Medido o preguntado, igual | 40 de 41 | 38 de 41 |
+| Experimentos con sorteo reconocidos | 6 de 7 | 7 de 7 |
+| Llamados «con sorteo» sin serlo | 0 | 0 (1 en una vuelta intermedia, que ahora se rechaza) |
+
+- **El sorteo de otro.** «Cui et al. (2024) estudió… compararon desarrolladores asignados al azar» hizo un experimento de una comparación. Una frase que viene de contar otro trabajo ya no
+  sirve de prueba (`of_others`).
+- **Una simulación como experimento.** Si el resumen habla de simular y no de medir, se rechaza.
+- **A cuántos.** EZ busca dónde dice el artículo cuántos participaron (`HOW_MANY`), se lo muestra al lector y acepta esa cifra. De los 13 estudios sobre personas quedan dos sin confirmar.
+- **Vueltas perdidas.** La frase se busca en todo el artículo aunque falte la página, y con menos rigor en la copia: lo que se guarda es siempre el texto del artículo.
+
+Lo que sigue fallando: un modelo con datos ajenos quedó como experimento, y en uno con diarios de los participantes se dio por medido lo que respondieron. Costó 0,32 USD y unos 2 minutos y medio en dos vueltas.

@@ -138,7 +138,7 @@ class DesignTests(unittest.TestCase):
         self.assertIn('por sorteo', told('comparación', 'comparación | 80 dueños | medido')['caution'])
         self.assertIn('Un lado lo midió y el otro lo preguntó: a favor hay 1 encuesta; del otro lado, 1 experimento.',
                       design.caution([{'kind': 'encuesta', 'how': 'dicho'}], [], [{'kind': 'experimento', 'how': 'medido'}, None]))
-        self.assertIn('A favor, solo lo midió: 1 experimento al azar. El resto (1 encuesta, 1 revisión sin resultado propio)',
+        self.assertIn('De los que están a favor midieron: 1 experimento al azar. El resto (1 encuesta, 1 revisión sin resultado propio)',
                       design.caution([{'kind': 'experimento al azar', 'how': 'medido'}, {'kind': 'encuesta', 'how': 'dicho'}], [{'kind': 'revision', 'how': 'no se aplica'}]))
         self.assertIn('no se midió', told('modelo', 'modelo | 80 dueños | no se aplica')['caution'])
         from ez.deliver import statement_lines

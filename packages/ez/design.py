@@ -207,7 +207,7 @@ def caution(found, partly=(), against=()):
     asked, measured = [card for card in for_it if told_only([card])], [card for card in for_it if not told_only([card])]
     if asked and measured and not told_only(cards):
         # «One experiment and one survey found increases»: in the survey, people said that they do better (2026-12-28).
-        said.append(f'A favor, solo lo midió: {told(measured)}. El resto ({told(asked)}) cuenta lo que responden las personas o lo que hallaron otros: no escribas de ellos '
+        said.append(f'De los que están a favor midieron: {told(measured)}. El resto ({told(asked)}) cuenta lo que responden las personas o lo que hallaron otros: no escribas de ellos '
                     '«aumentó» ni «halló un aumento», sino que lo dicen los encuestados o que se asocia.')
     if against and told_only(cards) != told_only(against):
         said.append('Un lado lo midió y el otro lo preguntó: a favor hay ' + told(cards) + '; del otro lado, ' + told(against) + '. Dilo así, porque puede ser lo que los separa.')
