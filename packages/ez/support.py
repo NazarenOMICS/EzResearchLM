@@ -20,24 +20,26 @@ from .state import atomic_json, lock, read_json
 
 KINDS = {'hallo': 'found', 'cita': 'cites', 'cita en contra': 'cites_against', 'contradice': 'contradicts', 'en parte': 'partly', 'menciona': 'mentions', 'dudoso': 'unsure'}
 STATES = {'supported': 'Con respaldo propio', 'disputed': 'Hay estudios a favor y en contra', 'partial': 'Respaldada solo en parte',
-          'second_hand': 'De segunda mano: falta el estudio original', 'contradicted': 'Los artículos hallaron lo contrario',
+          'second_hand': 'De segunda mano: falta el estudio original', 'contradicted': 'Los artículos no lo hallaron, o hallaron lo contrario',
           'unsure': 'Dudosa', 'mentioned_only': 'Sin respaldo: los artículos hablan del tema y no lo dicen',
           'absent': 'Ningún artículo del proyecto habla de esto', 'unread': 'Falta leer algún artículo'}
 USE = {'supported': 'afírmala y cita a los de found; si hay cites_against, dilo',
-       'disputed': 'di las dos cosas: quiénes lo hallaron (found) y quiénes hallaron lo contrario (contradicts), con su reason. Si de un lado no los citas a todos, di '
+       'disputed': 'di las dos cosas: quiénes lo hallaron (found) y quiénes no, con su reason. Separa a los que hallaron lo contrario (contradicts) de los que no '
+                   'hallaron ese efecto (no_effect): no es lo mismo. Si de un lado no los citas a todos, di '
                    'cuántos son (count); los de partly solo hacen falta si su reason aclara cuándo vale',
        'partial': 'escríbela con el alcance que dice reason, no como está, y cita a los de partly',
        'second_hand': 'cita al original que dice who si está en el proyecto; si no, «citado en», y ofrece conseguirlo',
-       'contradicted': 'no la afirmes: cuenta lo que hallaron los de contradicts',
+       'contradicted': 'no la afirmes: cuenta lo que hallaron los de contradicts, y que los de no_effect no hallaron ese efecto, que no es lo mismo que lo contrario',
        'unsure': 'no la uses sin que la persona lea el pasaje', 'mentioned_only': 'no la uses',
        'absent': 'no la uses; ofrece buscar artículos sobre eso', 'unread': 'no la uses hasta que se lea lo que falta'}
 # MATCH: how much of a search a passage has to hold for its article to be read, the same as in ez find. The rest is size.
 # What an article can bring to a statement that is worth telling, the most serious first.
 COUNT = {'found': ('lo halló', 'lo hallaron'), 'partly': ('lo halló en parte', 'lo hallaron en parte'), 'contradicts': ('halló lo contrario', 'hallaron lo contrario'),
+         'no_effect': ('no halló ese efecto', 'no hallaron ese efecto'),
          'cites': ('lo toma de otro', 'lo toman de otros'), 'cites_against': ('cita lo contrario', 'citan lo contrario')}
-KIND_NAMES = {'found': 'lo halló', 'partly': 'lo halló en parte', 'contradicts': 'halló lo contrario', 'cites': 'lo toma de otro', 'cites_against': 'cita lo contrario',
+KIND_NAMES = {'found': 'lo halló', 'partly': 'lo halló en parte', 'contradicts': 'halló lo contrario', 'no_effect': 'no halló ese efecto', 'cites': 'lo toma de otro', 'cites_against': 'cita lo contrario',
               'mentions': 'solo lo menciona', 'unsure': 'dudoso'}
-NEWS = ['contradicts', 'cites_against', 'found', 'partly']
+NEWS = ['contradicts', 'no_effect', 'cites_against', 'found', 'partly']
 MATCH, PAGES, BEFORE, AFTER, SHEET = 0.30, 2, 350, 250, 45000
 VERDICT = re.compile(r'\W*([0-9a-f]{8})\W*:\s*(hall[oó]|cita en contra|cita|contradice|en parte|menciona|dudoso)\b\s*(?:a\b)?\s*:?\s*(.*?)\s*'
                      r'(?:[|;]\s*p\.?\s*(\d+)(?:\s*[-–,y]\s*p?\.?\s*\d+)?\s*:\s*(\S.*?))?\s*', re.S | re.I)
@@ -92,17 +94,19 @@ Responde «sí» solo si las tres son ciertas:
    revisión, lo que concluye de su propio análisis. No vale lo que cuenta de otros trabajos, lo que da por sabido ni lo que propone como
    explicación posible.
 2. En lo que estudió se dan las condiciones que pone la afirmación (cuando…, si…, a igual…, los que…).
-3. A FAVOR: le salió lo que dice la afirmación. EN CONTRA: le salió lo opuesto, o que ese efecto no existe o es despreciable. Lo tiene que
-   decir el artículo, sin que lo deduzcas tú. Que haya estudiado un solo material o un solo rango no importa.
+3. A FAVOR: le salió lo que dice la afirmación. EN CONTRA: le salió lo opuesto, o que ese efecto no existe, no fue significativo o es
+   despreciable. Lo tiene que decir el artículo, sin que lo deduzcas tú. Que haya estudiado un solo material o un solo rango no importa.
 
 Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más:
-<xxxxxxxx>: sí
+<xxxxxxxx>: sí   (si quedó A FAVOR)
+<xxxxxxxx>: sí, al revés   (si quedó EN CONTRA y le salió lo opuesto: donde la afirmación dice más, menos)
+<xxxxxxxx>: sí, sin efecto   (si quedó EN CONTRA y no halló diferencia, no fue significativa o es despreciable)
 <xxxxxxxx>: no, cita: <de quién lo toma, o por qué no es suyo>
 <xxxxxxxx>: no, menciona: <qué condición no se da, o de qué habla en realidad>
 <xxxxxxxx>: no, en parte: <qué dice la afirmación que el artículo no muestra>
 Después responde solo cuántos «sí» y cuántos «no».
 '''
-CONFIRMED = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(s[ií])\b.*|no\W+(cita|menciona|en parte)\s*:?\s*(\S.*))', re.S | re.I)
+CONFIRMED = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(s[ií])\b\W*(al rev[eé]s|sin efecto)?.*|no\W+(cita|menciona|en parte)\s*:?\s*(\S.*))', re.S | re.I)
 # What is cited as a study's own result, for or against, is what does most harm when it is not: one reader alone got one in four wrong (2026-12-28).
 HAS_TO_BE_CONFIRMED = ('found', 'contradicts')
 
@@ -437,9 +441,14 @@ def confirm(record, line, reader):
     row = record['pairs'].get(match[1])
     if not row or not pending(row):
         raise ContractError(f'{match[1]} no está entre los que había que confirmar.')
+    if match[2] and row['kind'] == 'contradicts':
+        # «No significant change» told as «found the opposite» is a mistake that a thesis would repeat: 2 of the 3 against one statement (2026-12-28).
+        if not match[3]:
+            raise ContractError(f'{match[1]}: quedó EN CONTRA; di «sí, al revés» o «sí, sin efecto».')
+        row['kind'] = 'contradicts' if match[3].casefold().startswith('al') else 'no_effect'
     row['confirmed_by'] = reader
     if not match[2]:
-        less, why = match[3].casefold(), ' '.join(match[4].split())
+        less, why = match[4].casefold(), ' '.join(match[5].split())
         for_it = row['kind'] == 'found'
         kind = {'cita': 'cites' if for_it else 'cites_against', 'menciona': 'mentions', 'en parte': 'partly' if for_it else 'unsure'}[less]
         row.update(first_read_as=row['kind'], kind=kind)
@@ -502,9 +511,9 @@ def standing(record, name):
     if 'settled' not in statement and (waiting or 'speak' not in statement):
         state = 'unread'
     elif 'found' in kinds:
-        state = 'disputed' if 'contradicts' in kinds else 'supported'
+        state = 'disputed' if {'contradicts', 'no_effect'} & set(kinds) else 'supported'
     else:
-        state = next(found for kind, found in (('contradicts', 'contradicted'), ('partly', 'partial'), ('cites', 'second_hand'), ('cites_against', 'mentioned_only'), ('unsure', 'unsure'),
+        state = next(found for kind, found in (('contradicts', 'contradicted'), ('no_effect', 'contradicted'), ('partly', 'partial'), ('cites', 'second_hand'), ('cites_against', 'mentioned_only'), ('unsure', 'unsure'),
                                                ('mentions', 'mentioned_only'), (None, 'absent')) if kind in kinds or kind is None)
     count = ', '.join(f'{len(kinds[kind])} {words[len(kinds[kind]) > 1]}' for kind, words in COUNT.items() if kind in kinds)
     return {'id': name, 'text': statement['text'], 'state': state, **({'count': count} if count else {}), **kinds, **({'waiting': waiting} if waiting else {}),
@@ -565,6 +574,12 @@ def outdated(root, project, sources=None):
     left = {name: len(everyone - set(record['statements'][name]['searched'])) + row.get('waiting', 0)
             for name, row in worth.items() if row['state'] != 'unread'}
     return {name: count for name, count in left.items() if count}
+
+
+def settled(root, project, run=None):
+    """How many statements of a project, or of one run's answer, already have a worth."""
+    record = load(root, project)
+    return sum(standing(record, name)['state'] != 'unread' for name, row in record['statements'].items() if run is None or run in row['runs'])
 
 
 def of_run(root, project, run):
@@ -645,7 +660,7 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
     changed += settle(root, project)
     rows, counted, redo = of_run(root, project, label), len(late), [] if files else outgrown(current(root, project, sources))
     confirming = bool(files) and Path(files[0][0]).name.startswith('confirmar')
-    against = any(row['kind'] in ('contradicts', 'cites_against') for change in changed for row in change['articles'])
+    against = any(row['kind'] in ('contradicts', 'no_effect', 'cites_against') for change in changed for row in change['articles'])
     tell = ('Empieza por changes, antes que nada: es lo que los artículos nuevos le cambian a cosas que ya estaban afirmadas, y la persona puede haberlas '
             'escrito. ' + ('Las que traen un estudio en contra van primero: lee esa página con ez pdf y confirma que hable de las mismas condiciones; si no, '
                            'corrige ese juicio con una línea «<pair>: menciona» en un archivo, --verdicts <archivo> --reader "<quién>". ' if against else '')

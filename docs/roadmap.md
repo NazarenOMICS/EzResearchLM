@@ -2594,3 +2594,31 @@ DOI de la revista, y sin DOI ninguna pasaba.
   dado una falsa alarma en más de diez artículos publicados.
 - **Una frase que termina no toma lo que sigue**: el control de hallazgos ajenos (`borrowed`) rechazaba la última oración de un resumen porque
   la Introducción empieza con una cita.
+
+## 2026-12-28 — Si NotebookLM falla, la pregunta se responde igual
+
+Un agente ajeno, que solo tenía la guía, recibió el pedido de un párrafo citado sobre una pregunta ya trabajada: 26 artículos bajados y sus
+siete afirmaciones leídas y confirmadas. Vio la corrida detenida porque NotebookLM no había cargado los artículos y contestó que todavía
+no había respuesta. EZ la tenía y no lo decía en ningún lado.
+
+- **La pausa ofrece la salida.** Con los artículos ya reunidos, cualquier pausa de NotebookLM dice que `ez support <corrida>` los lee sin él,
+  y trae las dos opciones en `choices`. Un fallo de integridad no la ofrece.
+- **`ez support <corrida>` y `ez draft <corrida>` ya no exigen la respuesta de NotebookLM**, solo que la corrida haya terminado de reunir sus
+  artículos.
+- **`ez status` y `ez projects` dicen que ya hay afirmaciones** (`answered_statements`) y con qué comando se usan.
+- **No hallar un efecto no es hallar lo contrario** (`no_effect`). EZ contaba «3 hallaron lo contrario» y solo uno lo había hallado: los otros dos no
+  encontraron diferencia. Lo decide el modelo intermedio que ya confirma los que están en contra («sí, al revés» o «sí, sin efecto»), sin una
+  lectura más; un «sí» a secas se vuelve a preguntar. Lo confirmado antes de este cambio queda como estaba.
+
+**Se midió en un tema nuevo, que el encargo de lectura nunca vio** (otra disciplina, 13 artículos de 26 elegidos al azar, 86 pares, con una
+clave hecha a ciegas por un modelo más fuerte que leyó los artículos enteros):
+
+| | Hallazgos y contradicciones bien, de los que dio (con segunda) | Encontrados, de los de la clave | Errores graves |
+|---|---|---|---|
+| Lector económico solo | 11 de 21 (17) | 11 de 11 | 4 |
+| Y un modelo intermedio que confirma | 11 de 17 (17) | 11 de 11 | 0 |
+
+Es la medición que faltaba en la entrada anterior, y es chica: 17 juicios, con la clave de un modelo y no de una persona. De los 13 estudios
+en contra, el que confirma separó bien los 13 entre «al revés» (9) y «sin efecto» (4), según la frase de cada uno. Lo que más se le escapa al
+lector económico son las citas de segunda mano: 13 de las que marcó la clave las dio por simples menciones. No hace citar nada falso, pero
+esconde de dónde sacar el estudio original.

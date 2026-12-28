@@ -57,6 +57,8 @@ offer to resume them.
    affirmed, EZ looks for it in every article, and cheap readers say which one found it, which takes it from someone
    else and which found the opposite. Then give each statement by its `state` with its studies and pages, the report
    link and the `choices`. An article that only mentions something is never cited for it.
+   NotebookLM can fail or ask for the login, and the answer does not wait for it: once the articles are in, `ez support <run>`
+   reads them without it. Offer both, and never tell the person there is no answer without having looked at `ez support`.
 
 ## Waiting
 

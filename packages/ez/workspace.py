@@ -232,6 +232,7 @@ def projects(runs_root, question=None):
     from .context import history
     from .library import project_sources
     from .state import read_json
+    from .support import settled
     runs_root = Path(runs_root)
     names = project_names(runs_root)
     words = topic_words(question) if question else set()
@@ -251,6 +252,8 @@ def projects(runs_root, question=None):
                'recent_questions': [r['question'] for r in runs[:3]], 'goal': context.get('goal'),
                'library_pdfs': len(library), 'notebooklm_sources': len(notebook['sources']) if notebook else 0,
                'inbox_pdfs': len(pdfs(folder / 'inbox')), 'folder_link': link(folder)}
+        if said := settled(runs_root, name):
+            row['answered_statements'] = said
         if words:
             texts = [r['question'] for r in runs] + [context.get('goal') or ''] + [s.get('title') or '' for s in library]
             row['relatedness'] = round(max((len(words & topic_words(t)) / len(words) for t in texts if t), default=0.0), 2)

@@ -54,7 +54,8 @@ class SupportTests(unittest.TestCase):
         for sheet in value['sheets']:
             text = Path(sheet).read_text(encoding='utf-8')
             Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text(
-                '\n'.join(f'{name}: {line}' for name in re.findall(r'^\[([0-9a-f]{8})\]', text, re.M)), encoding='utf-8')
+                '\n'.join(f'{name}: ' + ('sí, al revés' if line == 'sí' and against else line) for name, against in
+                          re.findall(r'^\[([0-9a-f]{8})\].*\n.*quedó (?:A FAVOR|(EN CONTRA))', text, re.M)), encoding='utf-8')
         return True
 
     def judge(self, claim=CLAIM, reader='otro lector', run=None, second='sí', **verdicts):
@@ -278,6 +279,26 @@ class SupportTests(unittest.TestCase):
         self.assertIn('no los cites para esto', report)
         self.assertNotIn('Qué se puede afirmar', report_markdown(answer, contract, {'run_id': 'ez-1'}))
 
+    def test_finding_no_effect_is_not_told_as_finding_the_opposite(self):
+        self.say()
+        value = self.judge(second=None, **self.ALL)
+        text = Path(value['sheets'][0]).read_text(encoding='utf-8')
+        name = support.pair_key(support.digest(CLAIM)[:8], self.sha('against'))
+        self.confirmed(value, 'sí')
+        target = Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1])
+        written = target.read_text(encoding='utf-8')
+        # A bare yes does not say which of the two it was, so it is asked again.
+        target.write_text(written.replace(f'{name}: sí, al revés', f'{name}: sí'), encoding='utf-8')
+        value = support.review(self.root, 'p', reader='segundo lector')
+        self.assertIn('«sí, al revés» o «sí, sin efecto»', value['rejected'][0])
+        self.confirmed(value, 'sí, sin efecto')
+        [row] = support.review(self.root, 'p', reader='segundo lector')['statements']
+        self.assertEqual((row['state'], row['count']), ('disputed', '1 lo halló, 1 no halló ese efecto, 1 lo toma de otro'))
+        self.assertNotIn('contradicts', row)
+        self.judge(second='sí, sin efecto', found='menciona', taken='menciona', against=self.ALL['against'])
+        [row] = support.review(self.root, 'p')['statements'] or support.of_run(self.root, 'p', support.digest('p')[:8])
+        self.assertEqual(row['state'], 'contradicted')
+
     def test_a_registry_edited_by_hand_is_not_served(self):
         self.say()
         self.judge(**self.ALL)
@@ -295,6 +316,44 @@ class DeliveryTests(test_v6_rules.DirectDeliveryTests):
         _, answer = self.cli('status', str(self.folder), '--answer')
         self.assertIn(f'ez support {state["run_id"]} --json', answer['next_action'])
         self.assertEqual(self.cli('support', str(self.folder))[1]['statements'], [])
+
+    def test_when_notebooklm_fails_the_question_is_answered_with_the_articles(self):
+        from ez.process import Result
+        root, project = Path(self.temp.name), ('support', self.folder.name)
+        self.assertIn('todavía no terminó de reunir', self.cli(*project)[1]['next_action'])
+        self.service = lambda args, **kwargs: Result(1, '', 'the service is down', None)
+        code, state = self.run_engine()
+        self.assertEqual((code, state['answer']['status']), (3, 'unavailable'))
+        self.assertIn(f'ez support {self.folder.name} los lee sin NotebookLM', state['next_action'])
+        self.assertIn({'label': 'Responder ya, sin NotebookLM', 'action': f'ez support {self.folder.name}'}, state['choices'])
+        self.assertNotIn('answered_statements', self.cli('status', self.folder.name)[1])
+        papers = root / 'papers'
+        papers.mkdir()
+        make_pdf(papers / 'found.pdf', ['Imaginary study called found\nIntroduction\nA fictional town.', f'Results\n{FOUND} End.'])
+        add(root, 'general', papers, lookup=lambda doi: None)
+        self.assertIn(f'ez support {self.folder.name}', self.cli('draft', self.folder.name)[1]['next_action'])
+        say = root / 'say.txt'
+        say.write_text(f'{CLAIM} | {TERMS}', encoding='utf-8')
+        value = self.cli(*project, '--say', str(say))[1]
+        self.assertEqual(value['question'], read_json(self.folder / 'research-contract.json')['question']['original'])
+        text = Path(value['sheets'][0]).read_text(encoding='utf-8')
+        Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text(
+            f'{re.search(r"^.([0-9a-f]{8}). El contador", text, re.M)[1]}: halló | p2: {FOUND}', encoding='utf-8')
+        self.assertTrue(SupportTests.confirmed(self.cli(*project, '--reader', 'otro lector')[1]))
+        [row] = self.cli(*project, '--reader', 'segundo lector')[1]['statements']
+        self.assertEqual(row['state'], 'supported')
+        # Another day, and for whoever only looks at the run: the answer is there although NotebookLM is not.
+        status = self.cli('status', self.folder.name)[1]
+        self.assertEqual(status['answered_statements'], 1)
+        self.assertIn(f'ez draft {self.folder.name}', status['next_action'])
+        listed = self.cli('projects')[1]
+        self.assertEqual([row['answered_statements'] for row in listed['projects']], [1])
+        self.assertIn('ez support --project', listed['next_action'])
+        self.assertEqual(self.cli('draft', self.folder.name)[1]['statements'][0]['found'][0]['marker'], row['found'][0]['marker'])
+        draft = root / 'draft.md'
+        draft.write_text(f'El contador azul sube de 12 a 30 unidades {row["found"][0]["marker"]}.', encoding='utf-8')
+        code, checked = self.cli('draft', self.folder.name, '--check', str(draft))
+        self.assertEqual((code, checked['valid'], checked['ready']), (0, True, False))
 
     def test_the_reports_of_other_days_say_what_changed_unless_the_person_edited_them(self):
         self.run_engine()

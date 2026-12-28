@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from .contracts import ContractError, draft, validate, digest, now
 from .audit import CURRENT_PROTOCOLS
-from .engine import Engine
+from .engine import Engine, WITH_NOTEBOOKLM
 from .doctor import diagnose
 from .legacy import inspect_run, preview, migrate
 from .paths import data_root, contained, load_environment, runtime_root, load_user_config
@@ -279,6 +279,22 @@ def with_support(folder, shown):
         return shown
     return dict(shown, next_action='Esto es lo que NotebookLM cuenta del corpus, y que cite un artículo no quiere decir que ese artículo lo haya hallado. '
                                    f'Antes de responder: ez support {folder.name} --json.')
+
+
+def answered_here(folder, state):
+    """What `ez status` adds to a run without NotebookLM's answer whose question was already answered by reading the articles."""
+    from .support import settled
+    if (state.get('answer') or {}).get('status') in ('complete', 'partial') or state.get('phase') not in WITH_NOTEBOOKLM or run_busy(folder):
+        return {}
+    root, project = folder.parent, run_project(folder)
+    own, saved = settled(root, project, folder.name), settled(root, project)
+    if not own and not saved:
+        return {}
+    target = folder.name if own else f'--project {project}'
+    return {'answered_statements': own or saved,
+            'next_action': f'{"Esta pregunta" if own else "Este proyecto"} ya tiene {own or saved} afirmaciones cotejadas con sus artículos, sin NotebookLM: '
+                           f'responde con ez support {target}, y el párrafo citado con ez draft {target}. Lo que quedó pendiente es solo la parte de '
+                           'NotebookLM: ' + str(state.get('next_action') or '')}
 
 
 def run_project(folder):
@@ -1008,7 +1024,17 @@ def support_command(root, args):
     folder = run_folder(root, args.run)
     answer = valid_answer(folder)[0] if folder.is_dir() else None
     if not answer:
-        raise ContractError('Esa corrida no tiene una respuesta vigente. Sigue con ez continue.')
+        # NotebookLM gives the panorama; the articles are read here. Without it there is still an answer.
+        state = (Store(folder).state() if folder.is_dir() else None) or {}
+        if run_busy(folder):
+            raise ContractError(f'La investigación sigue en curso ({progress(folder, state)}). Espera con ez wait {folder.name} --seconds 570.')
+        if state.get('phase') not in WITH_NOTEBOOKLM:
+            raise ContractError('Esa corrida todavía no terminó de reunir sus artículos. Sigue con ez continue.')
+        value = review(folder.parent, run_project(folder), folder.name, None, args.say, args.verdicts, args.reader, args.show)
+        value['question'] = read_json(folder / 'research-contract.json')['question']['original']
+        value['without_notebooklm'] = 'Se responde con los artículos leídos por EZ; NotebookLM no intervino.'
+        emit(refresh_reports(root, value), args.json)
+        return 0
     with lock(folder):
         engine = Engine(folder)
         value = review(folder.parent, engine.project(), folder.name, answer, args.say, args.verdicts, args.reader, args.show)
@@ -1072,17 +1098,35 @@ def cited_paragraph(root, project, args, sources, label, title=None):
     return 0 if value['valid'] else 4
 
 
+def paragraph_of_run(folder, args):
+    """The cited paragraph of a research, or the material to write it from: its statements, with or without NotebookLM's answer."""
+    from .answers import library
+    from .paragraph import material
+    from .support import of_run
+    root, project = folder.parent, run_project(folder)
+    sources = library(root, project)
+    if args.check:
+        return cited_paragraph(root, project, args, sources, folder.name, read_json(folder / 'research-contract.json')['question']['original'])
+    value = material(root, project, sources, [row['id'] for row in of_run(root, project, folder.name)])
+    value['next_action'] += f' Compruébalo con ez draft {folder.name} --check <archivo>.'
+    emit(dict(value, **({'report_path': str(folder / 'report.md')} if (folder / 'report.md').is_file() else {})), args.json)
+    return 0
+
+
 def draft_command(folder, args):
     """Read-only: the verified claims to write from, or a check of a draft that cites them as [EZ:<id>]."""
     from .deliver import check_draft, fingerprint as claim_fingerprint
     from .presenter import claim_citation
+    from .support import of_run
     state = Store(folder).state()
     if not state or state.get('answer', {}).get('status') not in ('complete', 'partial'):
         if run_busy(folder):
             # In the live test the agent wrote the paragraph anyway, from NotebookLM's web page, while EZ was still answering.
             raise ContractError(f'La investigación sigue en curso ({progress(folder, state or {})}). Espera con ez wait '
                                 f'{folder.name} --seconds 570 y redacta cuando termine; no escribas el borrador por otra vía.')
-        raise ContractError('Todavía no hay afirmaciones verificadas para redactar.')
+        if state and of_run(folder.parent, run_project(folder), folder.name):
+            return paragraph_of_run(folder, args)
+        raise ContractError('Todavía no hay afirmaciones verificadas para redactar' + (f': empieza por ez support {folder.name}.' if state and state.get('phase') in WITH_NOTEBOOKLM else '.'))
     answer = read_json(folder / 'answer.json')
     if answer.get('contract_hash') != state['contract_hash'] or answer.get('corpus_hash') != state.get('corpus_hash') \
             or answer.get('support_protocol') not in CURRENT_PROTOCOLS:
@@ -1090,13 +1134,10 @@ def draft_command(folder, args):
     from .vault import check_claim_pdfs
     for claim in answer.get('claims', []):
         check_claim_pdfs(claim, folder.parent)
-    from .answers import library
-    from .paragraph import MARK, material
-    from .support import of_run
+    from .paragraph import MARK
     statements = of_run(folder.parent, run_project(folder), folder.name)
     if args.check and MARK.search(args.check.read_text(encoding='utf-8-sig')):
-        return cited_paragraph(folder.parent, run_project(folder), args, library(folder.parent, run_project(folder)), folder.name,
-                               read_json(folder / 'research-contract.json')['question']['original'])
+        return paragraph_of_run(folder, args)
     if args.check:
         project = read_json(folder / 'research-contract.json').get('context', {}).get('project') or 'general'
 
@@ -1146,10 +1187,7 @@ def draft_command(folder, args):
     summary = verification_summary(answer, len(read_json(direct).get('claims', [])) if direct.is_file() else None)
     if statements:
         # What was read against every article is the material; NotebookLM's sentences stay in the report.
-        value = material(folder.parent, run_project(folder), library(folder.parent, run_project(folder)), [row['id'] for row in statements])
-        value['next_action'] += f' Compruébalo con ez draft {folder.name} --check <archivo>.'
-        emit(dict(value, report_path=str(folder / 'report.md')), args.json)
-        return 0
+        return paragraph_of_run(folder, args)
     emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'),
           **({'verification': summary} if summary['withheld'] or summary['not_audited'] else {}),
           'claims': [{'id': c['id'], 'marker': f'[EZ:{c["id"]}]', 'citation': claim_citation(c), 'text': c['text'],
@@ -1387,6 +1425,9 @@ def main(argv=None):
             related = [r for r in rows if r.get('relatedness', 0) >= 0.3]
             if not args.suggest:
                 hint = 'Proyectos guardados.' if rows else 'Todavía no hay proyectos; la primera pregunta crea uno.'
+                if any(row.get('answered_statements') for row in rows):
+                    hint += ' Los que traen answered_statements ya tienen afirmaciones cotejadas con sus estudios: ante una pregunta de eso, ez support ' \
+                            '--project <proyecto>; para un párrafo citado, ez draft --project <proyecto>.'
             elif related:
                 top = related[0]
                 hint = (f'La pregunta parece parte del proyecto «{top["project"]}» ({top["researches"]} investigaciones, '
@@ -1555,7 +1596,7 @@ def main(argv=None):
                 if stopped(folder, state):
                     emit(dict(state, snapshot_only=True, stopped=True, next_action=stopped_action(folder, state)), args.json)
                     return 0
-                emit(dict(state, snapshot_only=True), args.json)
+                emit(dict(state, snapshot_only=True, **answered_here(folder, state)), args.json)
                 return 0
             if args.command == 'status' and run_busy(folder):
                 # status --answer took the run's lock and failed with «escritor activo» while EZ was answering (2026-10-12).

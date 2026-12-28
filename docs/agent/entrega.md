@@ -62,7 +62,8 @@ por separado el juicio que una persona hizo al leer el PDF.
 ## Qué se puede afirmar, y con qué estudios
 
 NotebookLM da el panorama, no la respuesta: le pone una cita a una oración cuando la fuente habla de eso. Para una
-tesis no alcanza. Una introducción que repite lo que midieron otros no es el estudio que hay que citar, y un artículo
+tesis no alcanza; y si NotebookLM falla o pide entrar de nuevo, `ez support <corrida>` responde igual, con los artículos que ya
+están (`without_notebooklm`): ofrécele eso o reintentar. Una introducción que repite lo que midieron otros no es el estudio que hay que citar, y un artículo
 que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a la persona**:
 
 1. Lee la entrega (`ez status <corrida> --answer --json`) y corre `ez support <corrida> --json`. Te dice en qué archivo
@@ -81,16 +82,17 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
    no salga de una oración que cita a otro trabajo; lo que no pasa vuelve en `rejected` y se lee de nuevo. Una frase copiada con
    un guion de menos o de la página vecina la corrige EZ con el texto de la página.
 5. Trae otra vez `sheets`: lo que un solo lector dio como hallazgo, a favor o en contra, lo confirma otro antes de citarlo. Dáselas
-   a subagentes nuevos de un modelo intermedio, no al que leyó ni al más económico: son pocas y deciden qué se cita. Repite el paso 4. Mientras haya `sheets`, falta leer.
+   a subagentes nuevos de un modelo intermedio, no al que leyó ni al más económico: son pocas y deciden qué se cita. De los que quedaron
+   en contra dice además si les salió al revés o si no hallaron ese efecto: en una tesis no es lo mismo. Repite el paso 4. Mientras haya `sheets`, falta leer.
 6. Escribe la respuesta con `statements`, cada una según su `state`:
 
 | `state` | Qué quiere decir | Qué haces |
 |---|---|---|
 | `supported` | Al menos un artículo lo halló | Afírmala y cita a los de `found`, con su página |
-| `disputed` | Unos lo hallaron y otros hallaron lo contrario | Di las dos cosas, cada una con los suyos |
+| `disputed` | Unos lo hallaron y otros no | Di las dos cosas, cada una con los suyos, y separa a los que hallaron lo contrario (`contradicts`) de los que no hallaron ese efecto (`no_effect`) |
 | `partial` | Lo hallaron con menos alcance | Escríbela con el alcance que dice `reason` |
 | `second_hand` | Solo lo dicen artículos que lo toman de otro | Cita al original (`who`), o «citado en» |
-| `contradicted` | Los artículos hallaron lo contrario | No la afirmes |
+| `contradicted` | Los artículos no lo hallaron, o hallaron lo contrario | No la afirmes; di cuál de las dos cosas |
 | `unsure` | El lector no pudo decidir | No la uses sin que la persona lea el pasaje |
 | `mentioned_only` | Hablan del tema y no lo dicen | No la uses |
 | `absent` | Ningún artículo habla de eso | No la uses; ofrece buscar artículos |

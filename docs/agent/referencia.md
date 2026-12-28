@@ -10,6 +10,13 @@ entrar, la respuesta sigue disponible: `answer` conserva su estado y `answer.jso
 de integridad la deja en `unavailable`. Si ves una corrida entregada con la respuesta no disponible y la
 integridad en orden, es un defecto, no una entrega perdida.
 
+## Sin NotebookLM también hay respuesta
+
+Cuando los artículos ya están y lo que falla es NotebookLM (acceso vencido, límite de uso, el servicio caído), la pausa trae en
+`choices` «Responder ya, sin NotebookLM»: `ez support <corrida>` lee los artículos él mismo y `ez draft <corrida>` escribe el párrafo.
+Lo que falta es solo el panorama. Desde entonces `ez status` y `ez projects` dicen cuántas afirmaciones hay (`answered_statements`):
+no le digas a la persona que no hay respuesta por ver una corrida detenida, y no leas los archivos de la corrida para averiguarlo.
+
 ## El chat del notebook (`notebook_chat_not_ours`)
 
 Cada pregunta de EZ arranca una conversación nueva, y eso **borra sin vuelta atrás** la conversación que el

@@ -129,7 +129,7 @@ def cited_as(claim):
     return ' ' + citation if citation else ''
 
 
-NEWS_WORDS = {'contradicts': 'halló lo contrario', 'cites_against': 'cita a otro que halló lo contrario', 'found': 'lo halló',
+NEWS_WORDS = {'contradicts': 'halló lo contrario', 'no_effect': 'no halló ese efecto', 'cites_against': 'cita a otro que halló lo contrario', 'found': 'lo halló',
               'partly': 'lo halló en parte'}
 
 
@@ -146,7 +146,7 @@ def statement_lines(statements):
             who = '; '.join(f'{where(row)} ({NEWS_WORDS[row["kind"]]})' for row in change['articles']) or 'se volvió a leer'
             lines += [f'> **Cambió el {change["at"][:10]}.** ' + (f'Antes: «{STATES[change["was"]]}». ' if change['was'] != change['now'] else '')
                       + f'Se sumó: {who}.', '']
-        for kind, label in (('found', 'Lo halló'), ('contradicts', 'Halló lo contrario'), ('partly', 'Lo halló en parte'), ('cites', 'Lo toma de otro trabajo'), ('cites_against', 'Cita a otro trabajo que halló lo contrario')):
+        for kind, label in (('found', 'Lo halló'), ('contradicts', 'Halló lo contrario'), ('no_effect', 'No halló ese efecto'), ('partly', 'Lo halló en parte'), ('cites', 'Lo toma de otro trabajo'), ('cites_against', 'Cita a otro trabajo que halló lo contrario')):
             for row in found.get(kind, []):
                 detail = row.get('reason') or row.get('who')
                 lines.append(f'- {label}: {where(row)}' + (f' ({detail})' if detail else '') + f': «{row["quote"]}» `{row["marker"]}`')

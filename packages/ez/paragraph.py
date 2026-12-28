@@ -27,13 +27,13 @@ FIGURE = re.compile(r'(?<![\w.,-])\d+(?:[.,]\d+)*(?![\w-])')
 # In the study's own sentence a figure can be stuck to its unit: «2.056-times», «70-nm».
 PRINTED = re.compile(r'\d+(?:[.,]\d+)*')
 ORIGINAL = re.compile(r'([^\W\d_][^()\d;]*?)[\s,(]+((?:19|20)\d\d)[a-z]?\W*')
-ROLE = {'found': 'lo halló', 'partly': 'lo halló en parte', 'contradicts': 'halló lo contrario', 'cites': 'lo toma de otro trabajo',
+ROLE = {'found': 'lo halló', 'partly': 'lo halló en parte', 'contradicts': 'halló lo contrario', 'no_effect': 'no halló ese efecto', 'cites': 'lo toma de otro trabajo',
         'cites_against': 'cita a otro que halló lo contrario'}
-SIDES = {'found': 'for', 'partly': 'for', 'cites': 'for', 'contradicts': 'against', 'cites_against': 'against'}
+SIDES = {'found': 'for', 'partly': 'for', 'cites': 'for', 'contradicts': 'against', 'no_effect': 'against', 'cites_against': 'against'}
 HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con statements y según lo que use dice de cada una. No escribas autores, años ni '
        'referencias: donde va una cita pon el marker del estudio, y EZ la escribe. «…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].» da «(García et al., '
        '2011; Li y Wu, 2015)»; «[EZ:en texto a1b2c3d4] hallaron que…» da «García et al. (2011)». Los que hallaron lo contrario van en su propia oración, con '
-       'lo que hallaron. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
+       'lo que hallaron, y los de no_effect también: no hallar diferencia no es hallar lo contrario. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
 
 READER = '''Encargo: compara cada oración de este texto con los estudios que cita. No uses nada que sepas del tema ni abras otros archivos.
 
@@ -202,7 +202,7 @@ def check(record, sources, late, text):
         what = f'«{found["text"][:80]}»'
         if name in late or found['state'] == 'unread':
             problems.append(f'{what}: faltan leer artículos que entraron después. Corre ez support antes de escribirla.')
-        for side, other, says in (('for', ('contradicts',), 'hallaron lo contrario'), ('against', ('found',), 'sí lo hallaron')):
+        for side, other, says in (('for', ('contradicts',), 'hallaron lo contrario'), ('for', ('no_effect',), 'no hallaron ese efecto'), ('against', ('found',), 'sí lo hallaron')):
             held = [row for kind in other for row in found.get(kind, [])]
             if held and any(SIDES[kind] == side for kind in kinds) and not kinds & set(other):
                 problems.append(f'{what}: el borrador calla a los que {says}: ' + '; '.join(f'{row["citation"]} {row["marker"]}' for row in held) + '. Cuéntalo.')
@@ -330,7 +330,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
                 'next_action': f'Las citas están bien. Falta que otro compare cada oración con sus estudios: dale a un subagente económico solo esto, «Lee {"el texto de sheet" if show else sheet} y haz '
                                f'lo que dice al comienzo», y después {again} --reader "<quién leyó>". Sin subagentes, compáralo tú y dilo en --reader. No entregues el texto antes.'}
     cut = [{'pair': name, 'citation': row['citation'], 'page': row['page'], 'quote': row['quote'], 'goes_on': rest} for name in pairs
-           if (row := record['pairs'][name])['kind'] in ('found', 'contradicts') and (rest := borrowed(root, by_hash[row['sha']], row['page'], row['quote']))]
+           if (row := record['pairs'][name])['kind'] in ('found', 'contradicts', 'no_effect') and (rest := borrowed(root, by_hash[row['sha']], row['page'], row['quote']))]
     prose = '\n\n'.join(' '.join(lines[number]) for number in sorted(lines))
     listed = sorted(cited, key=lambda source: (plain((people(source) or [(source.get('title'), '')])[0][0]), str(names[source['content_sha256']][1])))
     references = [reference(source, names[source['content_sha256']][1]) for source in listed]

@@ -140,6 +140,8 @@ class Pause(Exception):
         self.reason, self.message, self.code, self.choices = reason, message, code, choices or []
 
 
+# The phases where the articles are already here and what is missing is NotebookLM.
+WITH_NOTEBOOKLM = ('upload', 'readiness', 'qa')
 # Answers the user can pick with one click when the agent's interface offers options.
 PDF_CHOICES = [{'label': 'Ya dejé los PDFs en la bandeja', 'action': 'ez continue'},
                {'label': 'Seguir sin ellos', 'action': 'ez continue --skip-missing'},
@@ -1673,6 +1675,20 @@ class Engine:
                             'bibliografía para Zotero (ez export); 3) otra pregunta del mismo proyecto, que reutiliza los PDFs ya cargados.' if delivered else
                             'NotebookLM no respondió con citas verificables. Revisa las preguntas QA o el corpus.')
 
+    def without_notebooklm(self, exc):
+        """The message and choices of a pause, with the way out when only NotebookLM is missing: the articles are here and EZ reads them itself.
+        An outside agent told the person there was no answer, with 26 articles already read, because NotebookLM had not loaded them (2026-12-28)."""
+        held = [s for s in self.sources if s.get('validation_status') == 'valid' and s.get('identity_status') == 'verified'
+                and s.get('screening', 'include') == 'include' and not s.get('duplicate_of')]
+        if exc.code == 4 or self.state.get('phase') not in WITH_NOTEBOOKLM or not held \
+                or self.answer_as_it_stands()['status'] != 'unavailable':
+            return exc.message, exc.choices
+        name = self.folder.name
+        return (f'{exc.message} No hace falta esperarlo para responder: los {len(held)} artículos ya están aquí y ez support {name} los lee sin '
+                'NotebookLM. Ofrécele las dos cosas a la persona.',
+                [*exc.choices, {'label': 'Responder ya, sin NotebookLM', 'action': f'ez support {name}'},
+                 {'label': 'Volver a intentar con NotebookLM', 'action': f'ez continue {name}'}])
+
     def answer_as_it_stands(self):
         """The delivery already made, which a later pause must not take away.
 
@@ -1721,10 +1737,11 @@ class Engine:
                             integrity={'status': 'unknown'}, next_action='No se pudo interpretar o guardar un artefacto: ' + str(exc), answer={'status': 'unavailable'})
             return 4
         except Pause as exc:
-            self.checkpoint(choices=exc.choices,
+            message, choices = self.without_notebooklm(exc)
+            self.checkpoint(choices=choices,
                             execution={'status': 'blocked_integrity' if exc.code == 4 else 'waiting_service' if exc.code == 3 else 'waiting_user'},
                             integrity={'status': 'fail' if exc.code == 4 else 'pending'},
-                            legacy_signals=[exc.reason], next_action=exc.message,
+                            legacy_signals=[exc.reason], next_action=message,
                             answer={'status': 'unavailable'} if exc.code == 4 else self.answer_as_it_stands())
             return exc.code
         except KeyboardInterrupt:
