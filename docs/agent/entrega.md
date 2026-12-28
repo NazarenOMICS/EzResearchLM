@@ -106,7 +106,8 @@ en `statements`: responde con esas y con los mismos estudios.
 **Cuando entran artículos nuevos**, por una investigación o con `ez add`, se comparan con todo lo que ya estaba afirmado.
 `ez support <corrida>` los suma a la lectura de lo nuevo; sin corrida, `ez support --project <proyecto>` lee solo eso. Mientras falte,
 `ez recall` lo dice en `articles_not_compared`: hazlo antes de responder. Lo que cambie viene en `changes`, con lo que valía
-(`was`), lo que vale (`now`) y la frase del artículo. **Dilo antes que nada**: la persona puede haberlo escrito en su tesis como estaba. Si es un
+(`was`), lo que vale (`now`) y la frase del artículo. Si ese artículo ya estaba y se volvió a leer trae `before`, lo que se le había anotado; sin
+artículos trae `why`. No digas que hubo estudios nuevos si no los hubo. **Dilo antes que nada**: la persona puede haberlo escrito en su tesis como estaba. Si es un
 estudio en contra, lee primero esa página con `ez pdf` y confirma que hable de las mismas condiciones; si no, corrige el juicio
 como dice `next_action`. El cambio queda fechado en la afirmación y en los informes de los otros días que la usan, salvo los que la
 persona haya editado (`reports_edited_by_hand`). Si cambia el juicio de un estudio que ya está citado en un párrafo, viene en

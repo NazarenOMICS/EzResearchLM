@@ -203,7 +203,26 @@ class SupportTests(unittest.TestCase):
         self.assertEqual((row['state'], len(row['changes']), 'articles_not_compared' in row), ('disputed', 1, False))
         # Read again and corrected, it changes back, and that is dated too.
         value = self.judge(later='menciona')
-        self.assertEqual((value['changes'][0]['now'], value['changes'][0]['articles']), ('supported', []))
+        [again] = value['changes'][0]['articles']
+        self.assertEqual((value['changes'][0]['now'], again['kind'], again['before']), ('supported', 'mentions', 'halló lo contrario'))
+        # Read once more with the same result there is nothing to tell.
+        self.assertNotIn('changes', self.judge(later='menciona'))
+
+    def test_a_change_with_no_article_behind_says_so(self):
+        self.say(run='ez-1', answer={'claims': []})
+        self.judge(run='ez-1', found=self.ALL['found'], taken='menciona', named='menciona', against='menciona')
+
+        def older(record):
+            for statement in record['statements'].values():
+                statement['settled']['state'] = 'contradicted'
+        support.save(self.root, 'p', older)
+        [change] = support.settle(self.root, 'p')
+        self.assertEqual((change['was'], change['now'], change['articles']), ('contradicted', 'supported', []))
+        self.assertIn('No entró ningún artículo', change['why'])
+        [row] = support.related(self.root, 'p', '¿Sube el contador azul?')
+        self.assertIn('No entró ningún artículo', row['changes'][0]['why'])
+        from ez.deliver import statement_lines
+        self.assertNotIn('Se sumó', ' '.join(statement_lines([row])))
 
     def test_a_new_question_also_compares_what_was_affirmed_other_days(self):
         self.say(run='ez-1', answer={'claims': []})

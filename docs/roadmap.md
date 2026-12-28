@@ -2699,3 +2699,15 @@ el artículo decía de otro. El agente corrigió las dos. Salieron tres cosas pa
   editorial da una referencia que no es ninguna de las dos.
 - **«Bloom et al. (2015) hallaron… (Bloom et al., 2015)»**: si el estudio ya se nombra en la oración, EZ no repite el paréntesis. Lo de segunda mano
   lo conserva, porque ahí va el «citado en».
+
+**La misma pregunta otro día, en otra sesión y con otras palabras:** 53 segundos y 0,13 USD. Respondió con los mismos estudios, sin buscar de nuevo ni
+releer. Mostró dos fallas:
+
+- **Un trabajo tenía un año en la respuesta y otro en la referencia.** El índice da el año en que se publicó en línea y la editorial el del volumen:
+  pasaba en 3 de los 11 trabajos con ficha. Ahora la ficha de la editorial se pide una vez, al bajar el artículo y al correr `ez support`, y con ella
+  citan la respuesta, `ez recall` y el párrafo. Lo que Crossref no tiene se recuerda; lo que no contestó se vuelve a pedir. Queda afuera el informe de
+  NotebookLM de una corrida vieja, que se escribió con el año del índice.
+- **El agente contó que una afirmación había cambiado «al incorporarse nuevos estudios», y no había entrado ninguno**: era la corrección de más arriba.
+  `changes` venía sin artículos y sin motivo, y la guía decía que eran artículos nuevos; el informe también decía «Se sumó». Ahora cada cambio dice si
+  el artículo entró, si se volvió a leer (`before`, lo que se le había anotado) o si no hubo ninguno (`why`). Releer algo con el mismo resultado ya no
+  cuenta como cambio.

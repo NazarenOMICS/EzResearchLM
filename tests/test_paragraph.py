@@ -200,6 +200,29 @@ class ParagraphTests(unittest.TestCase):
     def test_a_marker_that_repeats_its_prefix_is_the_same_marker(self):
         self.assertEqual(self.compose(self.GOOD.replace('<found>, <taken>', '<found>, EZ:<taken>'))['text'], self.compose(self.GOOD)['text'])
 
+    def test_a_work_is_cited_with_the_same_year_in_the_answer_another_day_and_in_the_reference(self):
+        from ez.library import cards, completed, project_sources
+        asked, held = [], project_sources(self.root, 'p')
+        [found] = [source for source in held if source['content_sha256'] == self.sha('found')]
+        # As an index gives it: the year it was put online and the authors in one line.
+        online = dict(found, authors='Ana Pérez; Wei Li; Jane Doe', year=2010, journal=None)
+
+        def registry(doi):
+            asked.append(doi)
+            return dict(lookup(doi), year=2012, volume='7') if doi == found['doi'] else {}
+        [value] = completed(self.root, [online], registry, retry=False)
+        self.assertEqual((value['year'], value['volume']), (2012, '7'))
+        [same] = [source for source in project_sources(self.root, 'p') if source['content_sha256'] == self.sha('found')]
+        self.assertEqual((same['year'], same['title'], same['doi']), (2012, found['title'], found['doi']))
+        self.assertIn('Pérez et al., 2012', [row['citation'] for row in support.current(self.root, 'p')['pairs'].values()])
+        # Not registered is remembered; not answered is asked again.
+        other = dict(online, doi='10.0000/other')
+        completed(self.root, [online, other], registry, retry=False)
+        completed(self.root, [online, other], registry, retry=False)
+        self.assertEqual(asked, [found['doi'], '10.0000/other'])
+        completed(self.root, [dict(online, doi='10.0000/offline')], lambda doi: None, retry=False)
+        self.assertNotIn('10.0000/offline', cards(self.root))
+
     def test_a_study_named_in_the_sentence_is_not_cited_again_in_parentheses(self):
         value = self.compose('[EZ:en texto <found>] y otros [EZ:<found>, <taken>] vieron que sube. En cambio, [EZ:en texto <against>] halló que no [EZ:<against>] y nada más.')
         self.assertEqual(value['text'], 'Pérez et al. (2011a) y otros (Example, 2011, citado en Pérez et al., 2011b) vieron que sube. En cambio, Zuñiga (2011) halló que no y nada más.')

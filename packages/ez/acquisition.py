@@ -524,6 +524,11 @@ def main():
     args = parser.parse_args()
     record = json.loads(Path(args.record).read_text(encoding='utf-8-sig'))
     result = Retriever(Path(args.output).parent, record['source_id'], args.seconds, args.attempts).acquire(record)
+    if result.get('doi') and result.get('identity_status') == 'verified':
+        from .adding import crossref
+        from .library import cited_as
+        # An index gives the year it was put online; the reference carries the one of the volume, and the answer has to say the same.
+        result = cited_as(result, crossref(result['doi']))
     result['acquisition_input_hash'] = digest(record)
     atomic_json(args.output, result)
     return 0

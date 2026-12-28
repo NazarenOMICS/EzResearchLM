@@ -899,7 +899,8 @@ def recall_command(root, args):
             hint = (f'Entraron artículos que todavía no se compararon con esto (articles_not_compared): corre ez support --project {args.project} antes de '
                     'responder. ') + hint
         if any(row.get('changes') for row in settled):
-            hint = 'Alguna cambió desde que se afirmó (changes, con su fecha): díselo a la persona, que puede haberla escrito como estaba. ' + hint
+            hint = ('Alguna cambió desde que se afirmó (changes, con su fecha): díselo a la persona, que puede haberla escrito como estaba, con su motivo: '
+                    'el artículo que entró, el que se volvió a leer (before) o why; no digas que hubo estudios nuevos si no los hubo. ') + hint
         hint = ('Empieza por statements: son afirmaciones de este proyecto que ya se cotejaron con cada artículo. Si responden, usa esas, según su '
                 'state, con los mismos estudios de la otra vez. ') + hint
     emit(dict(result, kind='recall', project=args.project, **({'statements': settled} if settled else {}),
@@ -1022,6 +1023,11 @@ def export_command(folder, args):
 def support_command(root, args):
     """What can be affirmed for a question and which studies stand behind each thing."""
     from .support import review
+    project = run_project(run_folder(root, args.run)) if args.run and run_folder(root, args.run).is_dir() else args.project
+    if project:
+        from .adding import crossref
+        from .library import completed, project_sources
+        completed(root, project_sources(root, project), crossref, retry=False)
     if not args.run:
         if not args.project:
             raise ContractError('Di la corrida, o --project si son los PDFs de un proyecto.')

@@ -9,15 +9,13 @@ What a program cannot check is that a sentence says what its studies say, and wh
 second reader who does not know the question compares each sentence with the ones it rests on before the paragraph is
 delivered, and the file keeps them side by side for the person.
 """
-from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 import re
-import unicodedata
 
 from .contracts import ContractError, digest, now
+from .library import completed, plain
 from .presenter import author_list, surname
-from .state import atomic_json, read_json
 
 MARK = re.compile(r'\[EZ:\s*((?:en texto\s+)?)([0-9a-f]{8}(?:\s*[,;]\s*(?:EZ:\s*)?[0-9a-f]{8})*)\s*\]', re.I)
 # «[EZ:a1b2c3d4, EZ:e5f6a7b8]» is what a writer puts who saw each marker on its own.
@@ -63,11 +61,6 @@ Después responde solo cuántos leíste y cuántos son «no».
 READ = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(fiel)\b.*|no\s*[:,]\s*(\S.*))', re.S | re.I)
 
 
-def plain(text):
-    text = unicodedata.normalize('NFKD', str(text or '').casefold())
-    return ''.join(c for c in text if c.isalnum())
-
-
 def initials(given):
     """«Jean-Luc M.» → «J.-L. M.»; «JM», how PubMed gives it, → «J. M.»."""
     given = str(given or '').strip()
@@ -86,28 +79,6 @@ def people(source):
         if family:
             found.append((family, initials(given)))
     return found
-
-
-def completed(root, sources, lookup):
-    """The sources with volume, pages and structured authors from their DOI. Kept, so that a paragraph has the same references another day."""
-    path = Path(root) / 'support' / 'referencias.json'
-    held = read_json(path) if path.exists() else {}
-    missing = [s['doi'] for s in sources if s.get('doi') and s['doi'].casefold() not in held]
-    with ThreadPoolExecutor(4) as pool:
-        fresh = {doi.casefold(): record for doi, record in zip(missing, pool.map(lookup, missing)) if record}
-    if fresh:
-        held.update(fresh)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_json(path, held)
-    result = []
-    for source in sources:
-        record = held.get(str(source.get('doi') or '').casefold()) or {}
-        # A wrong DOI in an index would put another work's reference under a right sentence.
-        same = record.get('authors') and (plain(record['title']) in plain(source.get('title')) or plain(source.get('title')) in plain(record['title']))
-        # Volume and pages come whole from one record: an index's pages next to the publisher's article number would be neither.
-        rest = {k: v for k, v in source.items() if k not in ('volume', 'issue', 'pages', 'article_number')}
-        result.append(dict(rest, **{k: v for k, v in record.items() if v}) if same and source.get('title') else source)
-    return result
 
 
 def named(sources):

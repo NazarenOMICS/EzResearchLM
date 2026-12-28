@@ -135,7 +135,7 @@ NEWS_WORDS = {'contradicts': 'halló lo contrario', 'no_effect': 'no halló ese 
 
 def statement_lines(statements):
     """What can be affirmed, each thing with the studies behind it: the part of the report that goes into a thesis."""
-    from .support import STATES
+    from .support import KIND_NAMES, STATES
     where = lambda row: row['citation'] + (f', p. {row["page"]}' if row.get('page') else '')
     lines = ['## Qué se puede afirmar, y con qué estudios', '',
              'Cada frase se cotejó con todos los artículos del proyecto que hablan de eso. La leyó un lector automático, no una persona: EZ '
@@ -143,9 +143,11 @@ def statement_lines(statements):
     for found in statements:
         lines += [f'### {found["text"]}', '', f'**{STATES[found["state"]]}**' + (f': {found["count"]}.' if found.get('count') else '.'), '']
         for change in found.get('changes', []):
-            who = '; '.join(f'{where(row)} ({NEWS_WORDS[row["kind"]]})' for row in change['articles']) or 'se volvió a leer'
+            came, again = ('; '.join(f'{where(row)} ({NEWS_WORDS.get(row["kind"], KIND_NAMES[row["kind"]])}' + (f'; antes: {row["before"]}' if row.get('before') else '') + ')'
+                                     for row in change['articles'] if bool(row.get('before')) == read) for read in (False, True))
+            who = ' '.join(filter(None, (came and f'Se sumó: {came}.', again and f'Se volvió a leer: {again}.', change.get('why'))))
             lines += [f'> **Cambió el {change["at"][:10]}.** ' + (f'Antes: «{STATES[change["was"]]}». ' if change['was'] != change['now'] else '')
-                      + f'Se sumó: {who}.', '']
+                      + who, '']
         for kind, label in (('found', 'Lo halló'), ('contradicts', 'Halló lo contrario'), ('no_effect', 'No halló ese efecto'), ('partly', 'Lo halló en parte'), ('cites', 'Lo toma de otro trabajo'), ('cites_against', 'Cita a otro trabajo que halló lo contrario')):
             for row in found.get(kind, []):
                 detail = row.get('reason') or row.get('who')

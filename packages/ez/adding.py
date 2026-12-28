@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 from threading import Lock
+from time import sleep
 
 from .contracts import ContractError, digest, draft, now
 from .state import Store, lock, read_json
@@ -37,12 +38,18 @@ def printed_dois(text, metadata):
 
 
 def crossref(doi):
-    """Title, authors and year of a DOI, or None when it cannot be asked or is not there."""
+    """Title, authors and year of a DOI; {} when it is not registered there and None when it could not be asked."""
     from urllib.parse import quote
     import requests
     try:
-        response = requests.get('https://api.crossref.org/works/' + quote(doi, safe=''), timeout=15,
-                                headers={'User-Agent': 'EZresearchLM', 'Accept': 'application/json'})
+        for last in (False, True):
+            response = requests.get('https://api.crossref.org/works/' + quote(doi, safe=''), timeout=15,
+                                    headers={'User-Agent': 'EZresearchLM', 'Accept': 'application/json'})
+            if response.status_code != 429 or last:
+                break
+            sleep(2)
+        if response.status_code == 404:
+            return {}
         response.raise_for_status()
         return crossref_record(response.json()['message'], doi)
     except (requests.RequestException, ValueError, KeyError, TypeError, IndexError):

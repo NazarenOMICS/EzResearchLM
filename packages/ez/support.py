@@ -520,8 +520,17 @@ def standing(record, name):
                                                ('mentions', 'mentioned_only'), (None, 'absent')) if kind in kinds or kind is None)
     count = ', '.join(f'{len(kinds[kind])} {words[len(kinds[kind]) > 1]}' for kind, words in COUNT.items() if kind in kinds)
     return {'id': name, 'text': statement['text'], 'state': state, **({'count': count} if count else {}), **kinds, **({'waiting': waiting} if waiting else {}),
-            **({'changes': statement['changes']} if statement.get('changes') else {}),
+            **({'changes': [explained(change) for change in statement['changes']]} if statement.get('changes') else {}),
             'articles_that_do_not_speak_of_it': len(statement.get('searched', [])) - len(rows)}
+
+
+def weight(kind):
+    return NEWS.index(kind) if kind in NEWS else len(NEWS)
+
+
+def explained(change):
+    """A change with no article behind says so: without a reason, an agent told a person that new studies had come in (2026-12-28)."""
+    return change if change['articles'] else dict(change, why='No entró ningún artículo ni cambió lo que dice alguno: EZ corrigió cómo resume lo que ya estaba leído.')
 
 
 def settle(root, project):
@@ -535,19 +544,23 @@ def settle(root, project):
             if 'speak' not in statement or found.get('waiting'):
                 continue
             before, at = statement.get('settled'), now()
+            rows = {key: row for sha in statement['speak'] if (row := record['pairs'].get(key := pair_key(name, sha)))}
             if before:
-                rows = {pair_key(name, sha): record['pairs'].get(pair_key(name, sha)) for sha in statement['speak']}
-                news = [{'pair': key, **{k: row[k] for k in ('kind', 'citation', 'page', 'quote', 'who', 'reason') if row.get(k)}}
-                        for key, row in rows.items() if row and row['read_at'] > before['at'] and row['kind'] in NEWS]
+                was = before.get('kinds')
+                # An article read again that says the same is not news; one that now says something else is, and it did not just arrive.
+                news = [{'pair': key, **{k: row[k] for k in ('kind', 'citation', 'page', 'quote', 'who', 'reason') if row.get(k)},
+                         **({'before': KIND_NAMES[was[key]]} if was and key in was else {})}
+                        for key, row in rows.items() if (row['read_at'] > before['at'] and row['kind'] in NEWS if was is None else
+                                                         was.get(key) != row['kind'] and {row['kind'], was.get(key)} & set(NEWS))]
                 if not news and found['state'] == before['state']:
                     continue
-                change = {'at': at, 'was': before['state'], 'now': found['state'], 'articles': sorted(news, key=lambda row: NEWS.index(row['kind']))}
+                change = {'at': at, 'was': before['state'], 'now': found['state'], 'articles': sorted(news, key=lambda row: weight(row['kind']))}
                 statement.setdefault('changes', []).append(change)
-                changed.append({'id': name, 'text': statement['text'], **change, 'runs': list(statement['runs'])})
-            statement['settled'] = {'at': at, 'state': found['state']}
+                changed.append({'id': name, 'text': statement['text'], **explained(change), 'runs': list(statement['runs'])})
+            statement['settled'] = {'at': at, 'state': found['state'], 'kinds': {key: row['kind'] for key, row in rows.items()}}
     if shelf(root, project).exists():
         save(root, project, apply)
-    return sorted(changed, key=lambda row: (row['was'] == row['now'], min([NEWS.index(a['kind']) for a in row['articles']], default=len(NEWS))))
+    return sorted(changed, key=lambda row: (row['was'] == row['now'], min([weight(a['kind']) for a in row['articles']], default=len(NEWS))))
 
 
 def report_file(root, project, row):
@@ -671,8 +684,8 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
     rows, counted, redo = of_run(root, project, label), len(late), [] if files else outgrown(root, project, current(root, project, sources))
     confirming = bool(files) and Path(files[0][0]).name.startswith('confirmar')
     against = any(row['kind'] in ('contradicts', 'no_effect', 'cites_against') for change in changed for row in change['articles'])
-    tell = ('Empieza por changes, antes que nada: es lo que los artículos nuevos le cambian a cosas que ya estaban afirmadas, y la persona puede haberlas '
-            'escrito. ' + ('Las que traen un estudio en contra van primero: lee esa página con ez pdf y confirma que hable de las mismas condiciones; si no, '
+    tell = ('Empieza por changes, antes que nada: son cosas ya afirmadas a las que algo les cambió, y la persona puede haberlas escrito. Di por qué según lo '
+            'que trae cada una: un artículo que entró, uno que se volvió a leer (before: lo que se le había anotado) o why. ' + ('Las que traen un estudio en contra van primero: lee esa página con ez pdf y confirma que hable de las mismas condiciones; si no, '
                            'corrige ese juicio con una línea «<pair>: menciona» en un archivo, --verdicts <archivo> --reader "<quién>". ' if against else '')
             + ('Si trae written_in, ya está en un párrafo citado: dile cuál y ofrécele rehacerlo. ' if any(written_in(root, project, record, row['id']) for row in changed) else '')
             + 'Di qué decía (was), qué vale ahora (now) y muestra la frase del artículo. ' if changed else '')

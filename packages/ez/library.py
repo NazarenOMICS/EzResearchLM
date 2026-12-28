@@ -1,10 +1,12 @@
 """A project's library: the verified PDFs of its earlier researches, reusable without downloading again."""
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+import unicodedata
 
 from .contracts import ContractError
-from .state import link_or_copy, read_json
+from .state import atomic_json, link_or_copy, read_json
 
 
 _DIGESTS, _STORED, _RESOLVED = {}, {}, {}
@@ -90,6 +92,50 @@ def verify_pdf(source, runs_root=None):
         raise ContractError('pdf_integrity_error: PDF ausente o cambiado; no se sirve evidencia ni caché.')
 
 
+def plain(text):
+    text = unicodedata.normalize('NFKD', str(text or '').casefold())
+    return ''.join(c for c in text if c.isalnum())
+
+
+def registered(source, record):
+    """The source as its publisher registered it. Volume and pages come whole from one record: an index's pages next to the
+    publisher's article number would be neither. A record of another title is a wrong DOI in an index, and changes nothing."""
+    if not (record and record.get('authors') and source.get('title')
+            and (plain(record['title']) in plain(source['title']) or plain(source['title']) in plain(record['title']))):
+        return source
+    rest = {k: v for k, v in source.items() if k not in ('volume', 'issue', 'pages', 'article_number')}
+    return dict(rest, **{k: v for k, v in record.items() if v})
+
+
+def cited_as(source, record):
+    """The same, for what is not a reference: the work goes on under the title and the DOI it was found and checked with."""
+    same = registered(source, record)
+    return source if same is source else {**{k: v for k, v in same.items() if k != 'subtitle'}, 'title': source['title'], 'doi': source.get('doi')}
+
+
+def cards(root):
+    path = Path(root) / 'support' / 'referencias.json'
+    return read_json(path) if path.exists() else {}
+
+
+def completed(root, sources, lookup, retry=True):
+    """The sources with the authors, year, volume and pages of their DOI. Kept, so that the answer, a later day and the paragraph
+    cite a work the same way: one was «2014» in the answer and «2015» in its reference (2026-12-28)."""
+    held = cards(root)
+    # What `ez add` brought already comes from there; only its reference needs the volume and pages.
+    missing = list(dict.fromkeys(s['doi'] for s in sources if s.get('doi') and (not held.get(s['doi'].casefold()) if retry else
+                                 s['doi'].casefold() not in held and not (isinstance(s.get('authors'), list) and s.get('journal')))))
+    if missing:
+        with ThreadPoolExecutor(3) as pool:
+            # One that is not registered ({}) is kept as such; one that could not be asked (None) is asked again.
+            fresh = {doi.casefold(): record for doi, record in zip(missing, pool.map(lookup, missing)) if record is not None}
+        held.update(fresh)
+        path = Path(root) / 'support' / 'referencias.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_json(path, held)
+    return [registered(source, held.get(str(source.get('doi') or '').casefold())) for source in sources]
+
+
 def project_sources(runs_root, project, exclude_run=None, runs=None):
     """Verified PDFs of the project's other runs, one per content hash, newest run first (runs: history already read)."""
     from .context import history
@@ -108,7 +154,8 @@ def project_sources(runs_root, project, exclude_run=None, runs=None):
                                                           # The same file with its author beats a newer copy without one.
                                                           or (source.get('authors') and not found[source['content_sha256']].get('authors'))):
                 found[source['content_sha256']] = dict(source, _run_id=row['run_id'])
-    return list(found.values())
+    held = cards(runs_root)
+    return [cited_as(source, held.get(str(source.get('doi') or '').casefold())) for source in found.values()]
 
 
 def matching(library, source):
