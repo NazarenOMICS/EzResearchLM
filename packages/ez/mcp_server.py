@@ -182,10 +182,11 @@ def ez_pdf_claims(project: str, claim: str | None = None, check_text: str | None
               *(['--check-text', check_text] if check_text is not None else []), seconds=120)
 
 
-def ez_add(path: str, project: str):
+def ez_add(path: str, project: str, doi: str | None = None):
     """Agrega a un proyecto todos los PDFs de una carpeta de esta computadora (o uno solo), sin NotebookLM.
-    Devuelve qué entró, qué falló y por qué, y la página local con sus artículos por tema."""
-    return ez('add', path, '--project', project, seconds=900)
+    Devuelve qué entró, qué falló y por qué, y la página local con sus artículos por tema. doi: la ficha de un solo PDF, cuando la
+    persona confirmó cuál es."""
+    return ez('add', path, '--project', project, *(['--doi', doi] if doi else []), seconds=900)
 
 
 def ez_find(question: str, project: str, terms: list[str] | None = None, again: bool = False, start: int = 0,
@@ -365,8 +366,17 @@ def ez_support(run: str | None = None, project: str | None = None, statements: l
     return ez(*arguments, *(['--reader', reader] if reader else []), seconds=300)
 
 
-def ez_draft(run: str, draft_text: str | None = None):
-    """Sin texto: material entregado y su estado de verificación. Con texto: comprueba marcadores, no respaldo científico."""
+def ez_draft(run: str | None = None, draft_text: str | None = None, project: str | None = None):
+    """El párrafo citado para la tesis. Sin texto: lo que se puede afirmar, con el marker de cada estudio. Con texto (prosa y markers, sin
+    autores ni años): comprueba cada cita y devuelve el párrafo con sus citas y referencias. Con run, o con project para los PDFs propios."""
+    if not run:
+        target = ['--project', project or 'general']
+        if draft_text is None:
+            return ez('draft', *target, seconds=60)
+        path = root() / 'support' / f'mcp-{sha256(draft_text.encode()).hexdigest()[:16]}.md'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(draft_text, encoding='utf-8')
+        return ez('draft', *target, '--check', str(path), seconds=120)
     folder = run_folder(run)
     if draft_text is None:
         return ez('draft', str(folder), seconds=60)

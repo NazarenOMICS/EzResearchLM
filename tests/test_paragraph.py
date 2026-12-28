@@ -1,0 +1,203 @@
+"""The cited paragraph: EZ writes every citation and refuses the ones that would not hold. Every PDF and record is synthetic."""
+from pathlib import Path
+import re
+import tempfile
+import unittest
+
+from ez import paragraph, support
+from ez.adding import add, by_title
+from ez.answers import library
+from ez.contracts import ContractError
+from local_pdf_fixture import make_pdf
+import test_support
+from test_support import AGAINST, CLAIM, FOUND, NAMED, OTHER, TAKEN
+import test_v6_rules
+
+PEOPLE = {'found': [{'family': 'Pérez', 'given': 'Ana María'}, {'family': 'Li', 'given': 'Wei'}, {'family': 'Doe', 'given': 'J.'}],
+          'against': [{'family': 'Zuñiga', 'given': 'Jean-Luc'}],
+          'taken': [{'family': 'Pérez', 'given': 'Ana María'}, {'family': 'Rossi', 'given': 'B'}, {'family': 'Doe', 'given': 'J.'}],
+          'named': [{'family': 'Quiet', 'given': 'Q'}]}
+
+
+def lookup(doi):
+    name = doi.partition('/')[2]
+    return {'title': f'Imaginary study called {name}', 'authors': PEOPLE[name], 'year': 2011, 'doi': doi, 'journal': 'Journal of Fiction',
+            'volume': '7', 'issue': '2', 'pages': '10-19'} if name in PEOPLE else None
+
+
+class ParagraphTests(unittest.TestCase):
+    say, judge, sha, ALL = (getattr(test_support.SupportTests, name) for name in ('say', 'judge', 'sha', 'ALL'))
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root, self.papers, self.file = Path(temporary.name) / 'runs', Path(temporary.name) / 'papers', Path(temporary.name) / 'say.txt'
+        self.papers.mkdir()
+        for name, sentence in (('found', FOUND), ('taken', TAKEN), ('against', AGAINST), ('named', NAMED), ('other', OTHER)):
+            self.paper(name, sentence)
+        self.load()
+        self.say()
+        self.judge(**self.ALL)
+
+    def paper(self, name, sentence):
+        make_pdf(self.papers / f'{name}.pdf', [f'Imaginary study called {name}\ndoi: 10.0000/{name}\nIntroduction\nA fictional town.',
+                                               f'Results\n{sentence} Nothing else happened there.\nConclusions\nThe {name} study ends here.'])
+
+    def load(self):
+        add(self.root, 'p', self.papers, lookup=lookup)
+
+    def compose(self, text, using=lookup):
+        name = support.digest(CLAIM)[:8]
+        text = re.sub(r'<(\w+)>', lambda m: support.pair_key(name, self.sha(m[1])), text)
+        return paragraph.compose(self.root, 'p', text, library(self.root, 'p'), 'p', using)
+
+    def refused(self, text):
+        value = self.compose(text)
+        self.assertFalse(value['valid'], value)
+        self.assertNotIn('file', value)
+        return ' '.join(value['problems'])
+
+    GOOD = 'En ensayos cálidos el contador azul sube de 12 a 30 unidades [EZ:<found>, <taken>]. En cambio, [EZ:en texto <against>] halló que no sube [EZ:<against>].'
+
+    def test_ez_writes_the_citations_and_the_references(self):
+        value = self.compose(self.GOOD)
+        self.assertTrue(value['valid'], value)
+        # Two works that would both read «Pérez et al., 2011» are told apart, and what is second hand says so.
+        self.assertEqual(value['text'], 'En ensayos cálidos el contador azul sube de 12 a 30 unidades (Example, 2011, citado en Pérez et al., 2011b; Pérez et al., 2011a). '
+                                        'En cambio, Zuñiga (2011) halló que no sube (Zuñiga, 2011).')
+        self.assertEqual(value['references'][0], 'Pérez, A. M., Li, W. y Doe, J. (2011a). Imaginary study called found. *Journal of Fiction*, *7*(2), 10–19. '
+                                                 'https://doi.org/10.0000/found')
+        self.assertTrue(value['references'][2].startswith('Zuñiga, J.-L. (2011). '))
+        self.assertEqual(value['second_hand'][0]['read_in'], 'Pérez et al., 2011b')
+        written = Path(value['file']).read_text(encoding='utf-8')
+        for part in (value['text'], '## Referencias', f'Pérez et al., 2011a, p. 2: lo halló. «{FOUND}»', 'Zuñiga, 2011, p. 2: halló lo contrario'):
+            self.assertIn(part, written)
+        self.assertNotIn('[EZ:', written)
+        self.assertIn('volume = {7}', Path(value['file']).with_suffix('.bib').read_text(encoding='utf-8'))
+        # Without connection another day, the references are the same.
+        self.assertEqual(self.compose(self.GOOD, using=lambda doi: None)['references'], value['references'])
+
+    def test_a_finding_copied_up_to_just_before_its_reference_is_not_the_article_s_own(self):
+        self.paper('later', 'The blue counter falls slowly in warm trials [24,26], and the town was cold. The red one fell in agreement with others [3]. The green one stayed up there, as opposed to [21].')
+        self.load()
+        support.review(self.root, 'p')
+        value = self.judge(later='contradice: baja | p2: The blue counter falls slowly in warm trials')
+        self.assertIn('sigue «[24,26], and the town was cold.»: lo toma de otro trabajo', value['rejected'][0])
+        self.assertNotIn('rejected', self.judge(later='contradice: baja | p2: The red one fell in agreement with'))
+        self.assertNotIn('rejected', self.judge(later='contradice: no baja | p2: The green one stayed up there'))
+
+    def test_repeating_the_folder_asks_only_about_what_has_no_record(self):
+        asked = []
+        self.assertEqual(add(self.root, 'p', self.papers, lookup=lambda doi: asked.append(doi))['added'], 0)
+        self.assertEqual(asked, ['10.0000/other'])
+
+    def test_a_citation_that_would_not_hold_is_refused(self):
+        self.assertIn('habla del tema y no dice eso', self.refused(self.GOOD + ' Es conocido [EZ:<named>].'))
+        self.assertIn('calla a los que hallaron lo contrario: Zuñiga, 2011', self.refused('En ensayos cálidos el contador azul sube [EZ:<found>].'))
+        self.assertIn('calla a los que sí lo hallaron', self.refused('El contador azul no sube [EZ:<against>].'))
+        self.assertIn('hallaron la contraria', self.refused('El contador azul se estudió en ensayos cálidos [EZ:<found>, <against>].'))
+        self.assertIn('45 no está en la frase', self.refused(self.GOOD.replace('30', '45')))
+        self.assertIn('cita escrita a mano', self.refused(self.GOOD + ' También lo vio Smith (2019).'))
+        self.assertIn('no existe en este proyecto', self.refused(self.GOOD + ' Y más [EZ:00000000].'))
+        self.assertIn('no es el marker de un estudio', self.refused(self.GOOD + ' Y más [EZ:qa1-1].'))
+        self.assertIn('no cita ningún estudio', self.refused('El contador azul sube.'))
+
+    def test_a_sentence_without_study_is_pointed_out_and_a_marker_after_the_full_stop_is_understood(self):
+        value = self.compose('La pregunta por el contador azul tiene una respuesta discutida. Sube en ensayos cálidos. [EZ:<found>] [EZ:en texto <against>] halló que no.')
+        self.assertTrue(value['text'].endswith('Sube en ensayos cálidos (Pérez et al., 2011). Zuñiga (2011) halló que no.'), value)
+        self.assertEqual(value['sentences_without_study'], ['La pregunta por el contador azul tiene una respuesta discutida.'])
+
+    def test_an_article_without_record_leaves_a_visible_gap_and_not_a_file_name(self):
+        make_pdf(self.papers / '1.400.pdf', ['A study nobody has a record of\nIntroduction\nA town.', f'Results\n{FOUND} It was so.'])
+        self.load()
+        support.review(self.root, 'p')
+        self.judge(**{'1.400': f'halló | p2: {FOUND}'})
+        value = self.compose(self.GOOD.replace('<found>', '<1>').replace('<1>', support.pair_key(support.digest(CLAIM)[:8], self.sha('1.400'))))
+        self.assertIn('[COMPLETAR autor y año de «1.400»]', value['text'])
+        self.assertEqual(len(value['incomplete_references']), 1)
+        self.assertIn('no lo completes de memoria', value['next_action'])
+
+    def test_a_paragraph_with_an_article_still_unread_waits_and_one_already_written_is_named_when_something_changes(self):
+        link = self.compose(self.GOOD)['file_link']
+        self.paper('later', 'We found that the blue counter did not rise after two weeks of warm trials.')
+        self.load()
+        self.assertIn('faltan leer artículos', self.refused(self.GOOD))
+        support.review(self.root, 'p')
+        [change] = self.judge(later='contradice: no subió | p2: We found that the blue counter did not rise after two weeks of warm trials.')['changes']
+        self.assertEqual(change['written_in'], [link])
+
+    def test_a_corrected_draft_replaces_its_paragraph_but_not_what_the_person_wrote_in_it(self):
+        first = Path(self.compose(self.GOOD)['file'])
+        self.assertEqual(Path(self.compose(self.GOOD.replace('En cambio, ', ''))['file']), first)
+        first.write_text('Lo que escribí yo.', encoding='utf-8')
+        self.assertNotEqual(Path(self.compose(self.GOOD)['file']), first)
+        self.assertEqual(first.read_text(encoding='utf-8'), 'Lo que escribí yo.')
+
+    def test_the_material_does_not_invite_to_cite_who_only_mentions_it(self):
+        value = paragraph.material(self.root, 'p', library(self.root, 'p'), None)
+        self.assertNotIn('Quiet', str(value['statements']))
+        self.assertEqual(value['articles']['Zuñiga, 2011'], 'Imaginary study called against')
+        self.assertEqual(value['statements'][0]['count'], '1 lo halló, 1 halló lo contrario, 1 lo toma de otro')
+        with self.assertRaisesRegex(ContractError, 'nada afirmado'):
+            paragraph.material(self.root, 'empty', [], None)
+
+
+class RecordByTitleTests(unittest.TestCase):
+    PAGE = 'Slow counters in the warm towns of fiction\nAna Pérez, Wei Li\nUniversity of Nowhere\nAbstract\nWe count.'
+
+    def found(self, *titles, page=PAGE, authors=('Pérez', 'Li'), kind='journal-article', dois=()):
+        rows = [({'title': title, 'authors': [{'family': a} for a in authors], 'year': 2010, 'doi': f'10.0000/{n}'}, kind) for n, title in enumerate(titles)]
+        return tuple(record and record['doi'] for record in by_title(page, list(dois), lambda text: rows))
+
+    def test_only_the_whole_title_and_every_author_give_a_record(self):
+        title = 'Slow counters in the warm towns of fiction'
+        self.assertEqual(self.found('Another title about other counters altogether', title), ('10.0000/1', None))
+        self.assertEqual(self.found(title, authors=('Pérez', 'Li', 'Absent')), (None, None))
+        # The same authors and nearly the same title: only the person knows if it is the same work.
+        self.assertEqual(self.found('Slow counters in warm towns of fiction'), (None, '10.0000/0'))
+        self.assertEqual(self.found(title, title), (None, None))
+        self.assertEqual(self.found(title, page='Comment on ' + self.PAGE), (None, None))
+        self.assertEqual(self.found(title, dois=['10.0000/another']), (None, None))
+
+    def test_the_person_can_say_which_one_it_is(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, paper = Path(temp) / 'runs', Path(temp) / 'copy.pdf'
+            make_pdf(paper, ['Slow counters in the warm towns of fiction\nAna Perez, Wei Li\nAbstract\nWe count.', 'Results\nNothing.'])
+            near = {'title': 'Slow counters in warm towns of fiction', 'authors': [{'family': 'Perez', 'given': 'Ana'}, {'family': 'Li', 'given': 'Wei'}], 'year': 2010, 'doi': '10.0000/near'}
+            value = add(root, 'p', paper, lookup=lambda doi: None, search=lambda text: [(near, 'journal-article')])
+            self.assertEqual((value['without_record'], value['maybe'][0]['doi']), (['copy.pdf'], '10.0000/near'))
+            self.assertIn('pregúntale si es el mismo trabajo', value['must_do'])
+            self.assertEqual(add(root, 'p', paper, lookup=lambda doi: near, doi='10.0000/near')['without_record'], [])
+            [source] = library(root, 'p')
+            self.assertEqual((source['year'], source['identity_basis']), (2010, 'confirmed_by_person'))
+
+
+class ParagraphCommandTests(unittest.TestCase):
+    setUp, cli, run_engine = (getattr(test_v6_rules.DirectDeliveryTests, name) for name in ('setUp', 'cli', 'run_engine'))
+
+    def test_the_draft_of_a_research_is_checked_and_written_from_its_statements(self):
+        self.run_engine()
+        root, papers = Path(self.temp.name), Path(self.temp.name) / 'papers'
+        papers.mkdir()
+        make_pdf(papers / 'found.pdf', ['Imaginary study called found\nIntroduction\nA town.', f'Results\n{FOUND} The end.'])
+        add(root, 'general', papers, lookup=lambda doi: None)
+        say, draft = root / 'say.txt', root / 'draft.md'
+        say.write_text(f'{CLAIM} | blue counter rose after two weeks; blue counter warm trials', encoding='utf-8')
+        sheet = Path(self.cli('support', str(self.folder), '--say', str(say))[1]['sheets'][0]).read_text(encoding='utf-8')
+        pair = re.search(r'^\[([0-9a-f]{8})\] El contador', sheet, re.M)[1]
+        Path(re.search(r'Escribe en (.+?\.txt) una línea', sheet)[1]).write_text(f'{pair}: halló | p2: {FOUND}', encoding='utf-8')
+        self.cli('support', str(self.folder), '--reader', 'otro lector')
+        code, material = self.cli('draft', str(self.folder))
+        self.assertEqual((code, material['statements'][0]['found'][0]['marker']), (0, f'[EZ:{pair}]'))
+        self.assertIn('No escribas autores', material['next_action'])
+        draft.write_text(f'El contador azul sube en ensayos cálidos [EZ:{pair}].', encoding='utf-8')
+        code, value = self.cli('draft', str(self.folder), '--check', str(draft))
+        self.assertEqual((code, value['kind'], value['valid']), (0, 'paragraph', True))
+        self.assertTrue(Path(value['file']).is_file())
+        self.assertEqual(self.cli('draft', '--project', 'general', '--check', str(draft))[0], 0)
+        draft.write_text(f'El contador azul sube 45 veces en ensayos cálidos [EZ:{pair}].', encoding='utf-8')
+        self.assertEqual(self.cli('draft', '--project', 'general', '--check', str(draft))[0], 4)
+
+
+if __name__ == '__main__':
+    unittest.main()

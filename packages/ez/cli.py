@@ -1049,6 +1049,29 @@ def refresh_reports(root, value):
     return value
 
 
+def project_draft(root, args):
+    """The material of a project and its cited paragraph, without a run: also for the person's own PDFs."""
+    if not args.project:
+        raise ContractError('Di la corrida, o --project para escribir con lo que ya está afirmado en un proyecto.')
+    from .answers import library
+    from .paragraph import material
+    sources = library(root, args.project)
+    if args.check:
+        return cited_paragraph(root, args.project, args, sources, args.project)
+    value = material(root, args.project, sources, None)
+    value['next_action'] += f' Compruébalo con ez draft --project {args.project} --check <archivo>.'
+    emit(value, args.json)
+    return 0
+
+
+def cited_paragraph(root, project, args, sources, label, title=None):
+    from .adding import crossref
+    from .paragraph import compose
+    value = compose(root, project, args.check.read_text(encoding='utf-8-sig'), sources, label, crossref, title)
+    emit(value, args.json)
+    return 0 if value['valid'] else 4
+
+
 def draft_command(folder, args):
     """Read-only: the verified claims to write from, or a check of a draft that cites them as [EZ:<id>]."""
     from .deliver import check_draft, fingerprint as claim_fingerprint
@@ -1067,6 +1090,13 @@ def draft_command(folder, args):
     from .vault import check_claim_pdfs
     for claim in answer.get('claims', []):
         check_claim_pdfs(claim, folder.parent)
+    from .answers import library
+    from .paragraph import MARK, material
+    from .support import of_run
+    statements = of_run(folder.parent, run_project(folder), folder.name)
+    if args.check and MARK.search(args.check.read_text(encoding='utf-8-sig')):
+        return cited_paragraph(folder.parent, run_project(folder), args, library(folder.parent, run_project(folder)), folder.name,
+                               read_json(folder / 'research-contract.json')['question']['original'])
     if args.check:
         project = read_json(folder / 'research-contract.json').get('context', {}).get('project') or 'general'
 
@@ -1114,14 +1144,11 @@ def draft_command(folder, args):
     from .deliver import verification_summary
     direct = folder / 'direct' / 'answer.json'
     summary = verification_summary(answer, len(read_json(direct).get('claims', [])) if direct.is_file() else None)
-    from .support import USE, of_run
-    statements = of_run(folder.parent, run_project(folder), folder.name)
     if statements:
         # What was read against every article is the material; NotebookLM's sentences stay in the report.
-        emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'), 'statements': statements,
-              'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in statements)},
-              'next_action': 'Redacta solo con statements, cada una según lo que use dice de su state. Cita a cada artículo con su autor y año '
-                             '(citation) seguido de su marker, y comprueba el borrador con ez draft <corrida> --check <archivo>.'}, args.json)
+        value = material(folder.parent, run_project(folder), library(folder.parent, run_project(folder)), [row['id'] for row in statements])
+        value['next_action'] += f' Compruébalo con ez draft {folder.name} --check <archivo>.'
+        emit(dict(value, report_path=str(folder / 'report.md')), args.json)
         return 0
     emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'),
           **({'verification': summary} if summary['withheld'] or summary['not_audited'] else {}),
@@ -1250,7 +1277,8 @@ def main(argv=None):
     p.add_argument('--claim', help='Con --answer, una afirmación entregable con todas sus referencias y verificación.')
     p = sub.add_parser('wait', help='Esperar a que la corrida se pause o termine (hasta --seconds).'); p.add_argument('run', nargs='?')
     p.add_argument('--project', default='general'); p.add_argument('--seconds', type=int, default=25)
-    p = sub.add_parser('draft', help='Ver material entregado y su estado de verificación o comprobar marcadores.'); p.add_argument('run'); p.add_argument('--check', type=Path, metavar='BORRADOR')
+    p = sub.add_parser('draft', help='El párrafo citado: de qué escribirlo y, con --check, comprobarlo y ponerle sus citas y referencias.'); p.add_argument('run', nargs='?'); p.add_argument('--check', type=Path, metavar='BORRADOR')
+    p.add_argument('--project', help='En vez de una corrida: lo que ya está afirmado en un proyecto.')
     p = sub.add_parser('support', help='Qué se puede afirmar y qué estudio lo respalda: quién lo halló, quién lo toma de otro y quién halló lo contrario.')
     p.add_argument('run', nargs='?'); p.add_argument('--project', help='En vez de una corrida: los PDFs de un proyecto.')
     p.add_argument('--say', metavar='ARCHIVO', help='Lo que se puede afirmar, una por línea: <afirmación> | <búsqueda>; <otra> | <ids de la entrega>.')
@@ -1282,6 +1310,7 @@ def main(argv=None):
     p = sub.add_parser('add', help='Agregar a un proyecto todos los PDFs de una carpeta, sin NotebookLM.')
     p.add_argument('path', type=Path, help='Carpeta (con sus subcarpetas) o un PDF.'); p.add_argument('--project', required=True)
     p.add_argument('--separate', action='store_true', help='Cargarlos aunque ya estén en otro proyecto.')
+    p.add_argument('--doi', help='La ficha de ese PDF, cuando la persona confirmó cuál es.')
     p = sub.add_parser('find', help='Buscar en los artículos del proyecto los pasajes que podrían responder una pregunta.')
     p.add_argument('question'); p.add_argument('--project', required=True)
     p.add_argument('--terms', action='append', metavar='FORMULACIÓN', help='La pregunta con las palabras y el idioma de los artículos (repetible).')
@@ -1399,7 +1428,7 @@ def main(argv=None):
             return 4 if result.get('valid') is False else 0
         if args.command == 'add':
             from .adding import add
-            emit(add(root, args.project, args.path, separate=args.separate), args.json, reminder=OWN_REMINDER)
+            emit(add(root, args.project, args.path, separate=args.separate, doi=args.doi), args.json, reminder=OWN_REMINDER)
             return 0
         if args.command == 'check':
             from .answers import check
@@ -1432,6 +1461,8 @@ def main(argv=None):
             from .knowledge import survey
             emit(survey(root, args.project, args.limit), args.json)
             return 0
+        if args.command == 'draft' and not args.run:
+            return project_draft(root, args)
         if args.command == 'support':
             return support_command(root, args)
         if args.command == 'recall':

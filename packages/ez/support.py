@@ -24,7 +24,8 @@ STATES = {'supported': 'Con respaldo propio', 'disputed': 'Hay estudios a favor 
           'unsure': 'Dudosa', 'mentioned_only': 'Sin respaldo: los artículos hablan del tema y no lo dicen',
           'absent': 'Ningún artículo del proyecto habla de esto', 'unread': 'Falta leer algún artículo'}
 USE = {'supported': 'afírmala y cita a los de found; si hay cites_against, dilo',
-       'disputed': 'di las dos cosas: quiénes lo hallaron (found) y quiénes hallaron lo contrario (contradicts), con su reason',
+       'disputed': 'di las dos cosas: quiénes lo hallaron (found) y quiénes hallaron lo contrario (contradicts), con su reason. Si de un lado no los citas a todos, di '
+                   'cuántos son (count); los de partly solo hacen falta si su reason aclara cuándo vale',
        'partial': 'escríbela con el alcance que dice reason, no como está, y cita a los de partly',
        'second_hand': 'cita al original que dice who si está en el proyecto; si no, «citado en», y ofrece conseguirlo',
        'contradicted': 'no la afirmes: cuenta lo que hallaron los de contradicts',
@@ -32,11 +33,14 @@ USE = {'supported': 'afírmala y cita a los de found; si hay cites_against, dilo
        'absent': 'no la uses; ofrece buscar artículos sobre eso', 'unread': 'no la uses hasta que se lea lo que falta'}
 # MATCH: how much of a search a passage has to hold for its article to be read, the same as in ez find. The rest is size.
 # What an article can bring to a statement that is worth telling, the most serious first.
+COUNT = {'found': ('lo halló', 'lo hallaron'), 'partly': ('lo halló en parte', 'lo hallaron en parte'), 'contradicts': ('halló lo contrario', 'hallaron lo contrario'),
+         'cites': ('lo toma de otro', 'lo toman de otros'), 'cites_against': ('cita lo contrario', 'citan lo contrario')}
 NEWS = ['contradicts', 'cites_against', 'found', 'partly']
 MATCH, PAGES, BEFORE, AFTER, SHEET = 0.30, 2, 350, 250, 45000
 VERDICT = re.compile(r'\W*([0-9a-f]{8})\W*:\s*(hall[oó]|cita en contra|cita|contradice|en parte|menciona|dudoso)\b\s*(?:a\b)?\s*:?\s*(.*?)\s*'
                      r'(?:\|\s*p\.?\s*(\d+)\s*:\s*(\S.*?))?\s*', re.S | re.I)
 NUMBERED = re.compile(r'\[\s*\d+(?:\s*[,;–-]\s*\d+)*\s*\]')
+AGREES = re.compile(r'\b(?:agree\w*|accord\w*|consistent|in line with|similar to|compar\w+|oppos\w+|contrary to|contrast\w*|unlike)\b', re.I)
 OWN_VOICE = re.compile(r"\b(?:we|our|ours|us|(?:this|present|current) (?:study|work|paper|investigation|research|model|analysis|review)|here(?:in)?)\b", re.I)
 CONCLUSION = re.compile(r'(?:^|[\r\n])[ \t]*(?:\d+\.?\d*\.?[ \t]*)?(?:conclusions?|concluding remarks|summary and conclusions?|conclusiones)[ \t:.]*(?=[\r\n])', re.I)
 
@@ -79,12 +83,16 @@ def shelf(root, project):
     return Path(root) / 'support' / (digest(project)[:16] + '.json')
 
 
+def sealed(record):
+    return digest([record.get('statements'), record.get('pairs'), *([record['paragraphs']] if record.get('paragraphs') else [])])
+
+
 def load(root, project):
     path = shelf(root, project)
     if not path.exists():
         return {'project': project, 'statements': {}, 'pairs': {}}
     record = read_json(path)
-    if record.get('hash') != digest([record.get('statements'), record.get('pairs')]):
+    if record.get('hash') != sealed(record):
         raise ContractError(f'El registro {path.name} cambió fuera de EZ; no se sirve.')
     return record
 
@@ -96,7 +104,7 @@ def save(root, project, change):
     with lock(path.parent):
         record = load(root, project)
         change(record)
-        record['hash'] = digest([record['statements'], record['pairs']])
+        record['hash'] = sealed(record)
         atomic_json(path, record)
     return record
 
@@ -107,6 +115,22 @@ def pair_key(statement, sha):
 
 def cite(source):
     return short_citation(source) or source.get('title') or source['content_sha256'][:12]
+
+
+def current(root, project, sources=None):
+    """The registry with every article cited as its record says today: one that entered without author may have got it since."""
+    from .library import project_sources
+    record = load(root, project)
+    if not record['pairs']:
+        return record
+    names = {source['content_sha256']: cite(source) for source in (project_sources(root, project) if sources is None else sources)}
+    for row in record['pairs'].values():
+        row['citation'] = names.get(row['sha'], row['citation'])
+    for statement in record['statements'].values():
+        for change in statement.get('changes', []):
+            for row in change['articles']:
+                row['citation'] = record['pairs'].get(row['pair'], row)['citation']
+    return record
 
 
 def written(path, known, delivered):
@@ -248,6 +272,20 @@ def sheets(root, project, sources, record, names, label):
     return record, left, files, unreadable
 
 
+def borrowed(root, source, page, quote):
+    """How the sentence goes on in the page, when it goes on to cite another work: a reader copied a finding up to just before its «[24,26]»."""
+    from .answers import OTHER_WORK
+    from .vault import page_cache
+    text, start = ' '.join((page_cache(root, source)[page - 1] or '').split()), ' '.join(quote.split())
+    at = text.find(start)
+    if at < 0 or start.endswith(('.', '?', '!')) and not re.match(r'\s*\[', text[at + len(start):]):
+        return None
+    rest = re.split(r'(?<=[.!?])\s+(?=[A-Z])', text[at + len(start):at + len(start) + 300])[0]
+    cited = (NUMBERED.search(rest) or OTHER_WORK.search(rest)) and not OWN_VOICE.search(start + rest)
+    # «…, in agreement with [12]» or «…, as opposed to [21]» is the article's own result beside another's.
+    return ' '.join(rest.split()) if cited and not AGREES.search(f'{start} {rest}') else None
+
+
 def judged(root, sources, known, line):
     """(pair, reading) of one line of a reader, or a refusal that says what is wrong with it."""
     from .answers import OTHER_WORK, check_quote
@@ -270,6 +308,8 @@ def judged(root, sources, known, line):
     checked = check_quote(root, sources, f'{source["content_sha256"][:12]}-p{page}: {quote}')
     if kind in ('found', 'contradicts') and (OTHER_WORK.search(quote) or NUMBERED.search(quote)) and not OWN_VOICE.search(quote):
         raise ContractError(f'{name}: esa frase cita a otro trabajo. Elige la frase donde el artículo da su propio resultado, o es «cita» o «cita en contra».')
+    if kind in ('found', 'contradicts') and (rest := borrowed(root, source, checked['page'], quote)):
+        raise ContractError(f'{name}: en la página esa frase sigue «{rest[:120]}»: lo toma de otro trabajo. Es «cita» o «cita en contra», o elige otra frase.')
     return name, dict(row, page=checked['page'], quote=checked['quote'], marker=checked['marker'])
 
 
@@ -300,9 +340,13 @@ def record_readings(root, project, sources, files, reader):
 def standing(record, name):
     """What a statement is worth with what has been read: its state and, for each kind, the articles with their page and sentence."""
     statement, kinds = record['statements'][name], {}
-    rows = [record['pairs'].get(pair_key(name, sha)) for sha in statement.get('speak', [])]
-    for row in filter(None, rows):
-        kinds.setdefault(row['kind'], []).append({k: row[k] for k in ('citation', 'page', 'marker', 'quote', 'who', 'reason') if row.get(k)})
+    keys = [pair_key(name, sha) for sha in statement.get('speak', [])]
+    rows = [record['pairs'].get(key) for key in keys]
+    for key, row in zip(keys, rows):
+        if row:
+            # The marker names this reading, not the page: a citation has to say what the article is being cited for.
+            kinds.setdefault(row['kind'], []).append({**{k: row[k] for k in ('citation', 'page') if row.get(k)}, **({'marker': f'[EZ:{key}]'} if row.get('quote') else {}),
+                                                      **{k: row[k] for k in ('quote', 'who', 'reason') if row.get(k)}})
     if 'mentions' in kinds:
         kinds['mentions'] = [row['citation'] for row in kinds['mentions']]
     waiting = len(rows) - len(list(filter(None, rows)))
@@ -314,7 +358,8 @@ def standing(record, name):
     else:
         state = next(found for kind, found in (('contradicts', 'contradicted'), ('partly', 'partial'), ('cites', 'second_hand'), ('cites_against', 'mentioned_only'), ('unsure', 'unsure'),
                                                ('mentions', 'mentioned_only'), (None, 'absent')) if kind in kinds or kind is None)
-    return {'id': name, 'text': statement['text'], 'state': state, **kinds, **({'waiting': waiting} if waiting else {}),
+    count = ', '.join(f'{len(kinds[kind])} {words[len(kinds[kind]) > 1]}' for kind, words in COUNT.items() if kind in kinds)
+    return {'id': name, 'text': statement['text'], 'state': state, **({'count': count} if count else {}), **kinds, **({'waiting': waiting} if waiting else {}),
             **({'changes': statement['changes']} if statement.get('changes') else {}),
             'articles_that_do_not_speak_of_it': len(statement.get('searched', [])) - len(rows)}
 
@@ -332,7 +377,7 @@ def settle(root, project):
             before, at = statement.get('settled'), now()
             if before:
                 rows = {pair_key(name, sha): record['pairs'].get(pair_key(name, sha)) for sha in statement['speak']}
-                news = [{'pair': key, **{k: row[k] for k in ('kind', 'citation', 'page', 'marker', 'quote', 'who', 'reason') if row.get(k)}}
+                news = [{'pair': key, **{k: row[k] for k in ('kind', 'citation', 'page', 'quote', 'who', 'reason') if row.get(k)}}
                         for key, row in rows.items() if row and row['read_at'] > before['at'] and row['kind'] in NEWS]
                 if not news and found['state'] == before['state']:
                     continue
@@ -343,6 +388,12 @@ def settle(root, project):
     if shelf(root, project).exists():
         save(root, project, apply)
     return sorted(changed, key=lambda row: (row['was'] == row['now'], min([NEWS.index(a['kind']) for a in row['articles']], default=len(NEWS))))
+
+
+def written_in(record, name):
+    """The cited paragraphs of the project that use a statement."""
+    from .workspace import link
+    return [link(row['file']) for row in record.get('paragraphs', {}).values() if name in row['statements'] and Path(row['file']).is_file()]
 
 
 def outdated(root, project, sources=None):
@@ -358,7 +409,7 @@ def outdated(root, project, sources=None):
 
 def of_run(root, project, run):
     """What can be said to answer a run's question, in the order it was written."""
-    record = load(root, project)
+    record = current(root, project)
     names = [name for name, row in record['statements'].items() if run in row['runs']]
     return [standing(record, name) for name in sorted(names, key=lambda name: record['statements'][name]['runs'][run])]
 
@@ -367,7 +418,7 @@ def related(root, project, question, limit=6):
     """The statements of the project that speak of a question, with their studies: what was already settled another day."""
     from .vault import bm25
     from .workspace import topic_words
-    record = load(root, project)
+    record = current(root, project)
     names = list(record['statements'])
     asked = topic_words(question)
     if not names or not asked:
@@ -437,9 +488,11 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
     tell = ('Empieza por changes, antes que nada: es lo que los artículos nuevos le cambian a cosas que ya estaban afirmadas, y la persona puede haberlas '
             'escrito. ' + ('Las que traen un estudio en contra van primero: lee esa página con ez pdf y confirma que hable de las mismas condiciones; si no, '
                            'corrige ese juicio con una línea «<pair>: menciona» en un archivo, --verdicts <archivo> --reader "<quién>". ' if against else '')
+            + ('Si trae written_in, ya está en un párrafo citado: dile cuál y ofrécele rehacerlo. ' if any(written_in(record, row['id']) for row in changed) else '')
             + 'Di qué decía (was), qué vale ahora (now) y muestra la frase del artículo. ' if changed else '')
     return {'kind': 'support', 'project': project, 'articles': len(sources), 'unread': left,
-            **({'changes': [{k: v for k, v in row.items() if k != 'runs'} for row in changed]} if changed else {}),
+            **({'changes': [{**{k: v for k, v in row.items() if k != 'runs'}, **({'written_in': files_} if (files_ := written_in(record, row['id'])) else {})}
+                            for row in changed]} if changed else {}),
             **({'affected_runs': sorted({name for row in changed for name in row['runs']} - {label})} if changed else {}),
             **({'also_comparing': f'{counted} afirmaciones de otros días con los artículos que entraron después'} if files and counted else {}),
             **({'rejected': wrong} if wrong else {}), **({'unreadable': sorted(set(unreadable))} if unreadable else {}),

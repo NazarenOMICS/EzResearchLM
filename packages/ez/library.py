@@ -104,7 +104,9 @@ def project_sources(runs_root, project, exclude_run=None, runs=None):
             continue
         for source in sources:
             if source.get('validation_status') == 'valid' and source.get('identity_status') == 'verified' \
-                    and source.get('content_sha256') and source['content_sha256'] not in found:
+                    and source.get('content_sha256') and (source['content_sha256'] not in found
+                                                          # The same file with its author beats a newer copy without one.
+                                                          or (source.get('authors') and not found[source['content_sha256']].get('authors'))):
                 found[source['content_sha256']] = dict(source, _run_id=row['run_id'])
     return list(found.values())
 

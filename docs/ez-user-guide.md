@@ -86,7 +86,7 @@ NotebookLM ni modificar investigaciones. `ez --help` enumera las acciones.
 | «Algo falló, ayúdame» | Diagnostica lo ocurrido y conserva el trabajo guardado |
 | «Quiero revisar yo algunas citas» | Te muestra afirmaciones con su pasaje y su PDF y registra lo que concluyas |
 | «Actualiza mi investigación» | Repite la búsqueda conservando lo ya verificado y te dice qué cambió |
-| «Redacta esta sección con lo que encontraste» | Escribe solo con afirmaciones verificadas y comprueba cada marca |
+| «Redacta esta sección con lo que encontraste» | Escribe el párrafo con sus citas y su lista de referencias, y no deja citar un estudio para algo que no halló |
 
 Si vuelves en una conversación nueva, indica el proyecto o la carpeta de la
 investigación. EZ consulta el historial; si hay varias candidatas, te pide elegir.
@@ -194,7 +194,8 @@ respuesta no usó. Un PDF escaneado, sin
 texto, entra pero no se puede buscar adentro.
 
 Los PDFs no salen de tu computadora hacia EZ ni NotebookLM. El agente que usas sí lee los pasajes que EZ
-encuentra, y para completar autor y año EZ consulta el DOI en Crossref.
+encuentra. Para completar autor y año, EZ consulta en Crossref el DOI o, si el PDF no lo trae, sus primeras
+palabras, donde está el título. Sin conexión no manda nada y ese artículo queda sin ficha.
 
 ## Qué puedes esperar de una respuesta
 

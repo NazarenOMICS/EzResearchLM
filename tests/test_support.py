@@ -76,7 +76,7 @@ class SupportTests(unittest.TestCase):
         self.assertEqual((value['unread'], row['state'], row['articles_that_do_not_speak_of_it']), (0, 'disputed', 1))
         self.assertEqual([len(row[kind]) for kind in ('found', 'cites', 'mentions', 'contradicts')], [1, 1, 1, 1])
         self.assertEqual((row['found'][0]['page'], row['found'][0]['quote']), (2, FOUND))
-        self.assertTrue(row['found'][0]['marker'].startswith('[EZ:pdf-'))
+        self.assertRegex(row['found'][0]['marker'], r'^\[EZ:[0-9a-f]{8}\]$')
         self.assertEqual(row['cites'][0]['who'], 'Example 2011')
         self.assertIn('las dos cosas', value['use']['disputed'])
 
@@ -229,7 +229,7 @@ class SupportTests(unittest.TestCase):
         answer = {'claims': [], 'answer': {'status': 'complete'}, 'delivery': 'direct', 'contract_hash': 'c', 'corpus_hash': 'd'}
         contract = {'question': {'original': '¿Subió?'}, 'scope': [{'id': 'sq1', 'question': '¿Subió?'}]}
         report = report_markdown(answer, contract, {'run_id': 'ez-1'}, support.of_run(self.root, 'p', support.digest('p')[:8]))
-        self.assertIn('**Hay estudios a favor y en contra.**', report)
+        self.assertIn('**Hay estudios a favor y en contra**: 1 lo halló, 1 halló lo contrario, 1 lo toma de otro.', report)
         self.assertRegex(report, r'Lo halló: .*, p\. 2: «We measured')
         self.assertIn('no los cites para esto', report)
         self.assertNotIn('Qué se puede afirmar', report_markdown(answer, contract, {'run_id': 'ez-1'}))

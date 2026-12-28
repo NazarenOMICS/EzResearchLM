@@ -10,7 +10,8 @@ los comandos ni el JSON. Cada respuesta de EZ trae `next_action` con el paso que
 porque ahí está lo que ya preguntó. Repetirlo suma solo los nuevos. Si trae `affirmed_before`, haz primero lo que dice `next_action`: compara
 los nuevos con lo que el proyecto ya afirmaba, y lo que cambie se lo dices antes que nada. Dile cuántos entraron y nombra los que no
 se pudieron leer. Los de `without_record` no tienen autor ni año confirmados: nómbralos por su título impreso
-(`starts_with` en la búsqueda) y no les pongas autor ni año de memoria.
+(`starts_with` en la búsqueda) y no les pongas autor ni año de memoria. Si hay `maybe`, pregúntale si es el mismo trabajo y, solo si
+lo confirma, `ez add "<ese PDF>" --project <proyecto> --doi <doi>`.
 
 ## 2. Buscar
 

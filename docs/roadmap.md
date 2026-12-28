@@ -2528,5 +2528,22 @@ tiene algo afirmado. Los estudios que una afirmación ya tenía no se van porque
 eso podía sacarlos. **Caso real:** 5 artículos nuevos contra 7 afirmaciones, 27 pares en 2 lectores y unos 2 minutos. Una que estaba «con respaldo propio»
 pasó a discutida: un artículo de 2018 halló que no hay efecto medible; se confirmó en su página. Otras tres siguieron discutidas con estudios nuevos.
 
-**Falta:** el párrafo citado que sale de estas afirmaciones; medir contra una clave cuántos juicios son correctos (hoy los leyó solo quien cambió el
-código); y que un artículo sin ficha no llegue a la cita con el nombre de su archivo («1.4001304, p. 5»).
+**El párrafo citado** (`packages/ez/paragraph.py`, mismo día): `ez draft` da las afirmaciones y sus estudios; el agente escribe prosa y marcadores, sin un
+autor ni un año, y `--check` pone las citas y las referencias (APA 7, más `.bib`) y guarda, debajo del texto, la frase y la página de cada oración. El
+marcador pasó de nombrar una página a nombrar un juicio (`[EZ:<par>]`: este artículo para esta afirmación), y por eso EZ puede rechazar un estudio que
+solo menciona el tema, un hallazgo contado sin los que hallaron lo contrario, posturas opuestas en la misma cita, una cifra que no está en la frase de sus
+estudios, una cita escrita a mano o una afirmación con artículos sin leer. Lo que es de segunda mano sale «citado en». Si después cambia una afirmación, el
+aviso dice en qué párrafo está escrita.
+
+**Artículos sin ficha:** las copias de autor no imprimen su DOI. EZ busca el título en Crossref y acepta la ficha si el título entero y todos los autores están en
+la primera página; con otro título y los mismos autores la propone (`maybe`) y la persona decide (`ez add --doi`). De 6 sin ficha, 5 la consiguieron solos y 1 quedó
+propuesto. Crossref admite una búsqueda por vez: con cuatro a la vez rechazaba algunas y cada intento dejaba sin ficha a otro artículo. Repetir una carpeta ya no
+vuelve a consultar lo que tiene ficha (22 artículos: de más de un minuto a uno o dos segundos).
+
+**Caso real:** un agente que solo leyó la sección «Redactar» escribió el texto en 75 s, con 16 referencias y sin rechazos. Al comparar con `trace` corrigió solo una
+atribución que `--check` no puede ver. De 22 usos de un estudio, dos no se sostenían: los lectores habían copiado la frase hasta justo antes de «[24,26]» y de
+«Hamilton and Crosser [30]», y pasaron por hallazgos propios. EZ mira ahora cómo sigue la frase en la página, al registrar la lectura y al armar el párrafo.
+En el registro entero eran 6 de 41 hallazgos.
+
+**Falta:** medir contra una clave cuántos juicios son correctos (hoy los leyó solo quien cambió el código), y que otro lector compare cada oración del párrafo con
+las frases de sus estudios: hoy lo hace el mismo agente que la escribió.

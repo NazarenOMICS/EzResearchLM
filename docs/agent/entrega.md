@@ -205,16 +205,29 @@ entrega costaba el 86 % de la respuesta y con ella cada comprobación posterior.
 
 ## Redactar
 
-Con `ez draft <corrida>` obtienes en `statements` lo que se puede afirmar, con los estudios de cada cosa, su página y su
-marcador. Si en su lugar traen `unverified`, falta ese paso: corre antes `ez support`. `ez recall "<pregunta>" --project <proyecto> --full` recupera
-el resultado completo; en MCP usa `full=true`. Su `evidence` (`needs_judgment` o `none`) dice si
-recuperó algo, no si basta: `answer_assessed` queda en `false` y el juicio es tuyo. Escribe solo con las
-afirmaciones entregadas que puedas atribuir (también puedes usar marcadores de `ez recall`:
-`[EZ:<corrida>/<id>]` y `[EZ:pdf-…]`), cita cada una con autor y año más su marcador, y comprueba
-con `ez draft <corrida> --check <archivo>`: rechaza marcadores inexistentes, retenidos o
-renumerados (`moved_markers`: el id nombra hoy otra afirmación que cuando se copió) y lista
-las oraciones sin marcador. Una oración sin marcador que afirme algo de la literatura se
-elimina o se apoya en una afirmación.
+El texto que va en la tesis: la persona lo recibe con sus citas y su lista de referencias, y las escribe EZ.
+
+1. `ez draft <corrida> --json` (o `ez draft --project <proyecto>` si son sus PDFs) trae en `statements` lo que se puede afirmar, con los
+   estudios de cada cosa, lo que halló cada uno (`quote`) y su `marker`. Si en su lugar trae `unverified`, falta `ez support`.
+2. Escribe el párrafo en un archivo, en prosa y **sin autores, años ni referencias**. Donde va una cita pon el marker:
+   `…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].` queda «(García et al., 2011; Li y Wu, 2015)», y
+   `[EZ:en texto a1b2c3d4] hallaron que…` queda «García et al. (2011) hallaron que…».
+3. `ez draft <corrida> --check <archivo> --json`. Si algo no se sostiene vuelve en `problems`: un estudio que solo menciona el tema, los que
+   hallaron lo contrario y no se cuentan, una cifra que no está en la frase de su estudio, una cita escrita a mano. Corrige el texto; no
+   cambies un marker por otro para que pase.
+4. Si pasa, compara cada oración de `trace` con la frase de sus estudios: eso EZ no lo puede saber. Si la oración dice algo más, más general
+   o más seguro, corrígela y vuelve a comprobar.
+5. Muéstrale `text` y `references` tal cual, con `file_link` (ahí está de dónde sale cada oración) y `bibtex_link` para su gestor de
+   referencias. Si hay `may_be_second_hand`, antes corrige ese juicio como dice `next_action`. Dile lo que haya en `second_hand` (falta leer el original) e `incomplete_references` (hay que completarlas a mano), y que qué
+   hizo cada estudio lo decidió un lector automático.
+
+Una corrida sin `ez support` se redacta con las afirmaciones entregadas y sus marcadores de siempre (`[EZ:qa1-2]`, y de `ez recall`,
+`[EZ:<corrida>/<id>]` y `[EZ:pdf-…]`), cada una con autor y año: `--check` rechaza los inexistentes, retenidos o renumerados
+(`moved_markers`: el id nombra hoy otra afirmación) y lista las oraciones sin marcador, pero no escribe las citas. `ez recall "<pregunta>"
+--project <proyecto> --full` recupera el resultado completo; en MCP usa `full=true`. Su `evidence` (`needs_judgment` o `none`) dice si
+recuperó algo, no si basta: `answer_assessed` queda en `false` y el juicio es tuyo.
+
+Siempre:
 
 1. Responde lo que se pidió, en prosa clara; listas o tablas solo si la persona las pide.
 2. Separa la evidencia de la interpretación y marca la interpretación como tal.

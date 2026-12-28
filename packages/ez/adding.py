@@ -2,14 +2,16 @@
 
 A file the person already has needs no proof of being the file they have. What can be wrong is its bibliographic
 record, and a wrong author under a right sentence is the worst citation there is. So a record is only taken from
-Crossref when the PDF prints the same title and DOI; otherwise the article goes in under its own name, without
-author or year, and is reported so that nobody cites it as if it had them.
+Crossref when the PDF prints the same title and DOI, or the same title and all its authors, or when the person says which
+one it is; otherwise the article goes in under its own name, without author or year, and is reported so that nobody cites
+it as if it had them.
 """
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 import re
 import shutil
+from threading import Lock
 
 from .contracts import ContractError, digest, draft, now
 from .state import Store, lock, read_json
@@ -42,7 +44,13 @@ def crossref(doi):
         response = requests.get('https://api.crossref.org/works/' + quote(doi, safe=''), timeout=15,
                                 headers={'User-Agent': 'EZresearchLM', 'Accept': 'application/json'})
         response.raise_for_status()
-        item = response.json()['message']
+        return crossref_record(response.json()['message'], doi)
+    except (requests.RequestException, ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
+def crossref_record(item, doi=None):
+    try:
         authors = [{'family': a['family'], 'given': a.get('given') or ''} if a.get('family') else {'literal': a['name']}
                    for a in item.get('author') or [] if a.get('family') or a.get('name')]
         # «issued» is the first date, often the online one; the volume and the citation carry the year in print.
@@ -53,12 +61,70 @@ def crossref(doi):
         if not title:
             return None
         return {'title': title, 'authors': authors, 'year': dates[0] if dates else None, 'doi': item.get('DOI') or doi,
-                'journal': (item.get('container-title') or [''])[0], **({'subtitle': subtitle} if subtitle else {})}
-    except (requests.RequestException, ValueError, KeyError, TypeError, IndexError):
+                'journal': (item.get('container-title') or [''])[0], **({'subtitle': subtitle} if subtitle else {}),
+                **{name: str(item[key]) for name, key in (('volume', 'volume'), ('issue', 'issue'), ('pages', 'page'), ('article_number', 'article-number'))
+                   if item.get(key)}}
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         return None
 
 
-def describe(path, lookup):
+ONE_SEARCH = Lock()
+
+
+def crossref_titles(text):
+    """The published works whose title is most like the first words of an article, each with its record and kind."""
+    import time
+    import requests
+    try:
+        for wait in (2, 5, 0):
+            # It takes one search at a time and refuses the others: four at once left articles without a record, a different one each time.
+            with ONE_SEARCH:
+                response = requests.get('https://api.crossref.org/works', timeout=20, params={'query.bibliographic': text, 'rows': 6},
+                                        headers={'User-Agent': 'EZresearchLM', 'Accept': 'application/json'})
+            if response.status_code != 429 or not wait:
+                break
+            time.sleep(wait)
+        response.raise_for_status()
+        return [(record, item.get('type')) for item in response.json()['message']['items'] if (record := crossref_record(item))]
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return []
+
+
+ABOUT_ANOTHER = re.compile(r'\b(?:addendum|corrigendum|erratum|correction|retraction|(?:comments?|reply|response|discussion) (?:on|to|of))\b', re.I)
+
+
+def by_title(text, dois, search):
+    """(record, None) of an article that prints no DOI, as an author's own copy does: the one work whose whole title and every author are
+    on its first page. (None, record) when every author is there and the title is not quite the same: the journal may have changed it, or it
+    may be another work of theirs, and only the person can tell."""
+    from .presenter import surname
+    from .words import normalize_doi, plain_words
+    head = text[:4000]
+    page, words = ''.join(plain_words(head)), re.sub(r'^\W*(?:page\s+)?\d*\s+', '', head, flags=re.I).split()
+    if len(words) < 5:
+        return None, None
+    fits, near, there = [], None, set(plain_words(head))
+    # The title and little else: with the affiliation it finds other works of the same university. A long title needs the second try.
+    for record, kind in (held for size in (12, 25) if not fits for held in search(' '.join(words[:size]))):
+        title, names = plain_words(record['title']), [''.join(plain_words(surname(author))) for author in record['authors']]
+        if len(title) < 5 or not names or not all(name and name in page for name in names):
+            continue
+        # A comment prints the title of what it comments on, sometimes by the same authors.
+        if ABOUT_ANOTHER.search(text[:600]) and not ABOUT_ANOTHER.search(record['title']):
+            continue
+        if dois and normalize_doi(record['doi']) not in {normalize_doi(doi) for doi in dois}:
+            continue
+        if ''.join(title) in page:
+            fits.append((record, kind))
+        elif len(names) > 1 and sum(word in there for word in title) >= 0.9 * len(title):
+            near = near or record
+    journals = [record for record, kind in fits if kind == 'journal-article'] or [record for record, _ in fits]
+    longest = max((len(record['title']) for record in journals), default=0)
+    journals = [record for record in journals if len(record['title']) == longest]
+    return (journals[0], None) if len({normalize_doi(record['doi']) for record in journals}) == 1 else (None, near)
+
+
+def describe(path, lookup, search=lambda text: [], doi=None):
     """One PDF as a source record, or the reason it cannot be one."""
     from .acquisition import header_identity
     from .pdf import validate_pdf_bounded
@@ -81,14 +147,24 @@ def describe(path, lookup):
     record = {'title': None, 'source_id': 'pdf-' + report['sha256'][:12], 'content_sha256': report['sha256']}
     found = next((held for doi in printed_dois(text, metadata) if (held := lookup(doi)) and held['authors']
                   and header_identity(text, metadata, held) == 'verified'), None)
+    maybe = None
+    if doi:
+        found, basis = lookup(doi), 'confirmed_by_person'
+        if not found or not found['authors']:
+            raise ContractError(f'Crossref no tiene la ficha de {doi} con sus autores, o no hay conexión.')
+    elif found:
+        basis = 'title_and_doi_printed'
+    else:
+        found, maybe = by_title(text, printed_dois(text, metadata), search)
+        basis = 'title_and_authors_printed'
     if found:
-        record.update({k: v for k, v in found.items() if v}, identity_basis='title_and_doi_printed')
+        record.update({k: v for k, v in found.items() if v}, identity_basis=basis)
     else:
         # The PDF's own title only if the page prints it: many carry the name of a template or of another file.
         title = ' '.join(str(metadata.get('Title') or '').split())
         printed = len(plain_words(title)) >= 3 and ''.join(plain_words(title)) in ''.join(plain_words(text[:6000]))
         record.update(title=title if printed else path.stem, identity_basis='user_file')
-    return {'file': path.name, 'path': path, 'record': record, 'searchable': searchable}
+    return {'file': path.name, 'path': path, 'record': record, 'searchable': searchable, 'maybe': maybe}
 
 
 def elsewhere(root, project, hashes):
@@ -102,11 +178,13 @@ def elsewhere(root, project, hashes):
     return None
 
 
-def add(root, project, given, lookup=crossref, separate=False):
+def add(root, project, given, lookup=crossref, separate=False, search=None, doi=None):
     from .cli import context_path, create_run
     from .library import project_sources
     from .words import normalize_doi
     given = Path(given).expanduser()
+    # Another lookup means no Crossref: a title is not sent there either.
+    search = search or (crossref_titles if lookup is crossref else lambda text: [])
     if given.is_dir():
         files = sorted(p for p in given.rglob('*') if p.is_file() and p.suffix.lower() == '.pdf')
     elif given.is_file():
@@ -115,22 +193,28 @@ def add(root, project, given, lookup=crossref, separate=False):
         raise ContractError(f'No existe {given}.')
     if not files:
         raise ContractError(f'No hay ningún PDF en {given}.')
+    if doi and len(files) != 1:
+        raise ContractError('--doi es la ficha de un solo artículo: da la ruta de ese PDF.')
     held = {s['content_sha256']: s for s in project_sources(root, project)}
     dois = {normalize_doi(s['doi']) for s in held.values() if s.get('doi')}
+    # What is already in with its record has nothing to be asked about: repeating a folder took as long as the first time.
+    settled = {sha for sha, source in held.items() if source.get('identity_basis') != 'user_file'} if not doi else set()
+    known_files = [path for path in files if settled and not path.is_symlink() and sha256(path.read_bytes()).hexdigest() in settled]
+    files = [path for path in files if path not in set(known_files)]
     with ThreadPoolExecutor(4) as pool:
-        described = list(pool.map(lambda path: describe(path, lookup), files))
+        described = list(pool.map(lambda path: describe(path, lookup, search, doi), files))
     hashes = {row['record']['content_sha256'] for row in described if 'record' in row}
     if not held and hashes and not separate and (other := elsewhere(root, project, hashes)):
         raise ContractError(f'Estos PDFs ya están en el proyecto «{other}», con lo que la persona ya preguntó. Usa --project {other} para '
                             'agregar lo nuevo y preguntar. Solo si la persona quiere otro proyecto con los mismos artículos: --separate.')
-    fresh, repeated, problems, scanned = [], [], [], []
+    fresh, repeated, problems, scanned = [], [path.name for path in known_files], [], []
     for row in described:
         if 'problem' in row:
             problems.append({'file': row['file'], 'problem': row['problem']})
             continue
         record, known = row['record'], held.get(row['record']['content_sha256'])
         # A file added before without a record is taken again only when this time its record was confirmed.
-        improves = known and known.get('identity_basis') == 'user_file' and record['identity_basis'] != 'user_file'
+        improves = known and (known.get('identity_basis') == 'user_file' and record['identity_basis'] != 'user_file' or bool(doi))
         if (known and not improves) or (record.get('doi') and normalize_doi(record['doi']) in dois):
             repeated.append(row['file'])
             continue
@@ -145,6 +229,10 @@ def add(root, project, given, lookup=crossref, separate=False):
               # Also the ones already there: a missing author stays missing until it is confirmed.
               'without_record': sorted({row['file'] for row in described if 'problem' not in row
                                         and held.get(row['record']['content_sha256'], {}).get('identity_basis') == 'user_file'})}
+    maybe = [{'file': row['file'], 'title': row['maybe']['title'], 'year': row['maybe']['year'], 'doi': row['maybe']['doi']}
+             for row in described if row.get('maybe') and row['file'] in result['without_record']]
+    if maybe:
+        result['maybe'] = maybe
     if fresh:
         path = context_path(Path(root), project)
         context = read_json(path) if path.exists() else {'language': 'es', 'project': project}
@@ -172,6 +260,8 @@ def add(root, project, given, lookup=crossref, separate=False):
     result['must_do'] = ('Dile cuántos artículos quedaron para preguntar y nombra los de problems, without_text (escaneados: '
                          'EZ no puede buscar adentro) y without_record (entran con el nombre del archivo, sin autor ni año: '
                          'no les pongas ninguno de memoria; al repetir el comando con conexión EZ vuelve a buscar su ficha). '
+                         + ('Los de maybe tienen los mismos autores y otro título que el publicado: muéstrale los dos y pregúntale si es el mismo trabajo. Solo si '
+                            f'dice que sí: ez add "<ese PDF>" --project {project} --doi <doi>. ' if maybe else '') +
                          'Dale page_link: ahí tiene sus artículos por tema y las obras que varios citan y no están en la carpeta. Los '
                          'temas cuentan palabras: no son evidencia de lo que halló ningún artículo.')
     from .support import outdated

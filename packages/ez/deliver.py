@@ -141,7 +141,7 @@ def statement_lines(statements):
              'Cada frase se cotejó con todos los artículos del proyecto que hablan de eso. La leyó un lector automático, no una persona: EZ '
              'comprobó que cada cita esté en su página.', '']
     for found in statements:
-        lines += [f'### {found["text"]}', '', f'**{STATES[found["state"]]}.**', '']
+        lines += [f'### {found["text"]}', '', f'**{STATES[found["state"]]}**' + (f': {found["count"]}.' if found.get('count') else '.'), '']
         for change in found.get('changes', []):
             who = '; '.join(f'{where(row)} ({NEWS_WORDS[row["kind"]]})' for row in change['articles']) or 'se volvió a leer'
             lines += [f'> **Cambió el {change["at"][:10]}.** ' + (f'Antes: «{STATES[change["was"]]}». ' if change['was'] != change['now'] else '')
@@ -368,7 +368,7 @@ def export_bibliography(sources, kind='bibtex'):
         if kind == 'ris':
             lines = ['TY  - JOUR', f'TI  - {source.get("title", "")}']
             lines += [f'AU  - {a}' for a in authors if a]
-            for tag, field in (('PY', 'year'), ('JO', 'journal'), ('DO', 'doi')):
+            for tag, field in (('PY', 'year'), ('JO', 'journal'), ('VL', 'volume'), ('IS', 'issue'), ('SP', 'pages'), ('DO', 'doi')):
                 if source.get(field):
                     lines.append(f'{tag}  - {source[field]}')
             if source.get('pmid'):
@@ -380,7 +380,8 @@ def export_bibliography(sources, kind='bibtex'):
             authors = [('{'+str(author.get('literal'))+'}') if isinstance(author, dict) and author.get('literal')
                        else display for author, display in zip(raw_authors, authors)]
         fields = [('title', '{' + str(source.get('title', '')) + '}'), ('author', ' and '.join(a for a in authors if a)),
-                  ('year', source.get('year')), ('journal', source.get('journal')), ('doi', source.get('doi')),
+                  ('year', source.get('year')), ('journal', source.get('journal')), ('volume', source.get('volume')),
+                  ('number', source.get('issue')), ('pages', source.get('pages') or source.get('article_number')), ('doi', source.get('doi')),
                   ('pmid', source.get('pmid'))]
         body = ',\n'.join(f'  {name} = {{{value}}}' if name != 'title' else f'  title = {value}' for name, value in fields if value)
         chunks.append(f'@article{{{citation_key(source, used)},\n{body}\n}}')
