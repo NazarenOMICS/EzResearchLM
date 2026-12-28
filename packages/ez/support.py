@@ -525,7 +525,7 @@ def standing(record, name):
     for kind, held in cards.items():
         # The ones that prove more go first: whoever writes takes the first ones.
         kinds[kind] = [row for _, _, row in sorted((design.weight(card), at, row) for at, (card, row) in enumerate(zip(held, kinds[kind])))]
-    careful = design.caution(cards.get('found') or cards.get('partly'), cards.get('contradicts', []) + cards.get('no_effect', [])) if known else None
+    careful = design.caution(cards.get('found', []), cards.get('partly', []), cards.get('contradicts', []) + cards.get('no_effect', [])) if known else None
     if 'mentions' in kinds:
         kinds['mentions'] = [row['citation'] for row in kinds['mentions']]
     waiting = sum(not row or pending(row) for row in rows)

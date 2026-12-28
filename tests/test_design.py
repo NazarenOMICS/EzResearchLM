@@ -102,11 +102,13 @@ class DesignTests(unittest.TestCase):
             return support.standing(self.cards(found=f'{found} | contadores | {"dicho" if found == "encuesta" else "medido"} | p2: {FOUND}', second=f'{other} | {second}'), name)
         row = told('encuesta', 'experimento al azar | 80 dueños | medido')
         self.assertEqual([r['study'].split(';')[0] for r in row['found']], ['experimento al azar', 'encuesta'])
-        self.assertEqual((row['by_study'], 'caution' in row), ({'lo hallaron': '1 experimento al azar, 1 encuesta'}, False))
+        self.assertEqual((row['by_study'], 'caution' in row), ({'lo hallaron': '1 experimento al azar, 1 encuesta'}, True))
         self.assertIn('se asocia con', told('encuesta', 'comparación | 80 dueños | dicho')['caution'])
         self.assertIn('por sorteo', told('comparación', 'comparación | 80 dueños | medido')['caution'])
         self.assertIn('Un lado lo midió y el otro lo preguntó: a favor hay 1 encuesta; del otro lado, 1 experimento.',
-                      design.caution([{'kind': 'encuesta', 'how': 'dicho'}], [{'kind': 'experimento', 'how': 'medido'}, None]))
+                      design.caution([{'kind': 'encuesta', 'how': 'dicho'}], [], [{'kind': 'experimento', 'how': 'medido'}, None]))
+        self.assertIn('A favor, solo lo midió: 1 experimento al azar. El resto (1 encuesta, 1 revisión sin resultado propio)',
+                      design.caution([{'kind': 'experimento al azar', 'how': 'medido'}, {'kind': 'encuesta', 'how': 'dicho'}], [{'kind': 'revision', 'how': 'no se aplica'}]))
         self.assertIn('no se midió', told('modelo', 'modelo | 80 dueños | no se aplica')['caution'])
         from ez.deliver import statement_lines
         report = '\n'.join(statement_lines([told('encuesta', 'encuesta | 80 dueños | dicho')]))

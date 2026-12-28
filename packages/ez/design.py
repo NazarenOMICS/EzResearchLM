@@ -153,8 +153,9 @@ def told(cards):
     return ', '.join(f'{count[kind]} {SHOWN[kind][count[kind] > 1] if kind else "sin clasificar"}' for kind in (*ORDER, None) if count[kind])
 
 
-def caution(cards, against=()):
+def caution(found, partly=(), against=()):
     """What the ones that found it do not allow to say, and how the other side came to know it."""
+    cards = found or partly
     if not cards or not all(cards):
         return None
 
@@ -169,6 +170,12 @@ def caution(cards, against=()):
         said.append('Ninguno lo decidió por sorteo: otra cosa que cambió a la vez puede explicarlo.')
     elif all(card['kind'] in ('modelo', 'revision') for card in cards):
         said.append('Sale solo de cálculos o simulaciones: di que no se midió.')
+    for_it = [card for card in (*found, *partly) if card]
+    asked, measured = [card for card in for_it if told_only([card])], [card for card in for_it if not told_only([card])]
+    if asked and measured and not told_only(cards):
+        # «One experiment and one survey found increases»: in the survey, people said that they do better (2026-12-28).
+        said.append(f'A favor, solo lo midió: {told(measured)}. El resto ({told(asked)}) cuenta lo que responden las personas o lo que hallaron otros: no escribas de ellos '
+                    '«aumentó» ni «halló un aumento», sino que lo dicen los encuestados o que se asocia.')
     if against and told_only(cards) != told_only(against):
         said.append('Un lado lo midió y el otro lo preguntó: a favor hay ' + told(cards) + '; del otro lado, ' + told(against) + '. Dilo así, porque puede ser lo que los separa.')
     return ' '.join(said) or None

@@ -37,7 +37,7 @@ HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con state
        'referencias: donde va una cita pon el marker del estudio, y EZ la escribe. «…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].» da «(García et al., '
        '2011; Li y Wu, 2015)»; «[EZ:en texto a1b2c3d4] hallaron que…» da «García et al. (2011)». Los que hallaron lo contrario van en su propia oración, con '
        'lo que hallaron, y los de no_effect también: no hallar diferencia no es hallar lo contrario. Si unos hallaron una cosa y '
-       'otros otra, di con quiénes o con qué trabajó cada lado (está en quote, en reason o en articles): suele ser lo que los separa. No cuentes '
+       'otros otra, di con quiénes o con qué trabajó cada lado (está en quote, en reason o en study): suele ser lo que los separa. No cuentes '
        'votos («siete estudios contra tres»): di qué clase de estudio es cada uno de los que pesan (study, en articles), empezando por los primeros, que son los que más prueban, y '
        'cumple caution. by_study dice cuántos de cada clase hay de cada lado. Sin study, dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
 
@@ -417,19 +417,19 @@ def material(root, project, sources, names):
     # Who only mentions the subject cannot be cited: here it would be an invitation.
     rows = [{k: v for k, v in row.items() if k not in ('mentions', 'unsure', 'changes', 'articles_that_do_not_speak_of_it')} for row in rows]
     waiting = [row['id'] for row in rows if row['id'] in late or row['state'] == 'unread']
-    shown = {row['citation'] for held in rows for kind in ROLE for row in held.get(kind, [])}
-    # A sentence rarely says what was studied, nor how: without the abstract, a writer called a controlled experiment «longitudinal» (2026-12-28).
+    # A sentence rarely says what was studied, nor how: without this, a writer called a controlled experiment «longitudinal» (2026-12-28). Its card says it
+    # and, where there is none, its abstract. Only of those that found something themselves.
     from .themes import abstract
     from .vault import page_cache
-    # Only of those that did it themselves: with everyone's, the material was too long for one answer of the agent's tool and was read twice.
-    own, about = {row['citation'] for held in rows for kind in ('found', 'partly', 'contradicts', 'no_effect') for row in held.get(kind, [])}, {}
+    own, about = {row['citation'] for held in rows for kind in design.OWN for row in held.get(kind, [])}, {}
     for source in sources:
-        if cite(source) in shown:
+        if cite(source) in own:
             card = record.get('studies', {}).get(source['content_sha256'])
-            about.setdefault(cite(source), []).append({'title': source.get('title'), **({'study': design.label(card)} if card else {}),
-                                                       **({'abstract': abstract(page_cache(root, source), 400 if card else 800)} if cite(source) in own else {})})
-    # Said once per article: repeated under every statement it did not fit in one answer of the agent's tool.
-    rows = [{k: [{x: y for x, y in study.items() if x != 'study'} for study in v] if k in design.OWN else v for k, v in row.items()} for row in rows]
+            about.setdefault(cite(source), []).append({'title': source.get('title'), **({'study': design.label(card)} if card else {'abstract': abstract(page_cache(root, source), 800)})})
+    # Once per article, and of who takes it from someone else only from whom: what does not fit in one answer of the agent's tool (30.000 characters) it
+    # cuts with a script of its own, and what it cut was the kind of study and the caution (2026-12-28).
+    rows = [{k: [{x: y for x, y in study.items() if x != ('study' if k in design.OWN else 'quote') or not set(design.OWN) & set(row)} for study in v]
+             if k in ROLE else v for k, v in row.items()} for row in rows]
     return {'kind': 'draft_material', 'statements': rows, 'articles': dict(sorted(about.items())), 'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in rows)},
             **({'not_ready': waiting} if waiting else {}),
             'next_action': ('Las de not_ready tienen artículos sin leer: corre ez support antes de usarlas. ' if waiting else '') + HOW}

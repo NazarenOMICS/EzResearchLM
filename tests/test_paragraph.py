@@ -354,8 +354,13 @@ class ParagraphTests(unittest.TestCase):
         self.assertNotIn('Quiet', str(value['statements']))
         [article] = value['articles']['Zuñiga, 2011']
         self.assertEqual(article['title'], 'Imaginary study called against')
-        self.assertIn('A fictional town.', article['abstract'])
+        self.assertEqual((article['study'], 'abstract' in article), ('experimento; no dice cuántos; medido', False))
         self.assertEqual(value['statements'][0]['count'], '1 lo halló, 1 halló lo contrario, 1 lo toma de otro')
+        self.assertEqual({'who', 'marker'} - set(value['statements'][0]['cites'][0]), set())
+        self.assertNotIn('quote', value['statements'][0]['cites'][0])
+        support.save(self.root, 'p', lambda record: record.pop('studies'))
+        [article] = paragraph.material(self.root, 'p', library(self.root, 'p'), None)['articles']['Zuñiga, 2011']
+        self.assertIn('A fictional town.', article['abstract'])
         with self.assertRaisesRegex(ContractError, 'nada afirmado'):
             paragraph.material(self.root, 'empty', [], None)
 
