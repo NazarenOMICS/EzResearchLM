@@ -359,7 +359,8 @@ def borrowed(root, source, page, quote):
     from .vault import page_cache
     text, start = ' '.join((page_cache(root, source)[page - 1] or '').split()), ' '.join(quote.split())
     at = text.find(start)
-    if at < 0 or start.endswith(('.', '?', '!')) and not re.match(r'\s*\[', text[at + len(start):]):
+    # A sentence that ends there takes nothing from what comes next, unless its reference is printed after the full stop.
+    if at < 0 or re.match(r'\s*[.?!](?!\s*\[)(?:\s|$)', start[-1] + text[at + len(start):] if start[-1] in '.?!' else text[at + len(start):]):
         return None
     rest = re.split(r'(?<=[.!?])\s+(?=[A-Z])', text[at + len(start):at + len(start) + 300])[0]
     cited = (NUMBERED.search(rest) or OTHER_WORK.search(rest)) and not OWN_VOICE.search(start + rest)

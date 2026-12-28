@@ -110,7 +110,8 @@ tomes lo que quedó fuera como ausencia: es una elección de a qué preguntar, n
 
 ## Identidad (`NEEDS_IDENTITY_CONFIRMATION`)
 
-EZ tomó de la bandeja o descargó PDFs cuya identidad no pudo confirmar solo
+EZ confirma solo un PDF cuando la primera página trae el título entero y el DOI del artículo, o el título entero y todos sus
+autores sin el DOI de otro trabajo, como la copia de un autor o la de arXiv. Los demás quedan aquí
 (`identity_review`). Cada entrada trae en `header` el comienzo de la primera página del PDF y los
 DOI que aparecen ahí (`dois_in_page`): coteja título, autores y DOI contra eso. **No abras el PDF**
 salvo que falte el `header` o no alcance para decidir: un PDF entero puede pesar cientos de miles de

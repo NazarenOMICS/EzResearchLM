@@ -2579,3 +2579,18 @@ En las filas del encargo nuevo faltan 32 pares cuya frase no pasó el control. L
 confirma que nombre la condición, que no mejoró nada.
 
 **Falta:** repetir la medición en otro tema, porque el encargo nuevo se escribió mirando estos errores, y una clave leída por una persona.
+
+## 2026-12-28 — La copia del autor se reconoce sola, y se dice cuando es la de arXiv
+
+En un tema nuevo, de otra disciplina, EZ bajó 20 PDFs y pidió confirmar a mano los 20: eran copias de arXiv o de los autores, que no traen el
+DOI de la revista, y sin DOI ninguna pasaba.
+
+- **Vale también el título entero con todos los autores** en la primera página (`signed`, la misma regla que ya usaba `ez add`), si no aparece el
+  DOI de otro trabajo. El DOI de la propia copia en arXiv y el de plantilla sin llenar («nnnnnnn.nnnnnnn») no cuentan como de otro. De los 20
+  quedó 1 por confirmar, con el título impreso de otra manera.
+- **«Correction» ya no frena un artículo** cuando es una palabra del resumen («error correction»), solo cuando encabeza un aviso.
+- **El párrafo citado dice qué se leyó en la copia de arXiv** (`arxiv_copies`, por el sello de la primera página): la referencia es la de la
+  revista, y la página o una cifra pueden ser otras. Eran 17 de los 26 artículos. Que falte el DOI no sirve de señal: en el tema anterior habría
+  dado una falsa alarma en más de diez artículos publicados.
+- **Una frase que termina no toma lo que sigue**: el control de hallazgos ajenos (`borrowed`) rechazaba la última oración de un resumen porque
+  la Introducción empieza con una cita.

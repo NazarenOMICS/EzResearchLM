@@ -39,8 +39,8 @@ class ParagraphTests(unittest.TestCase):
         self.say()
         self.judge(**self.ALL)
 
-    def paper(self, name, sentence):
-        make_pdf(self.papers / f'{name}.pdf', [f'Imaginary study called {name}\ndoi: 10.0000/{name}\nIntroduction\nA fictional town.',
+    def paper(self, name, sentence, first=''):
+        make_pdf(self.papers / f'{name}.pdf', [f'{first}Imaginary study called {name}\ndoi: 10.0000/{name}\nIntroduction\nA fictional town.',
                                                f'Results\n{sentence} Nothing else happened there.\nConclusions\nThe {name} study ends here.'])
 
     def load(self):
@@ -88,6 +88,20 @@ class ParagraphTests(unittest.TestCase):
         # Without connection another day, the references are the same.
         self.assertEqual(self.compose(self.GOOD, using=lambda doi: None)['references'], value['references'])
 
+    def test_an_article_read_in_its_arxiv_copy_is_said_since_its_pages_are_not_the_journal_s(self):
+        self.assertNotIn('arxiv_copies', self.compose(self.GOOD))
+        self.root = self.papers.parent / 'other-runs'
+        self.paper('against', AGAINST, first='arXiv:2501.00001v2 [cs.SE] 9 Apr 2025\n')
+        self.paper('found', FOUND, first='As arXiv:2501.00002 said before.\n')
+        self.load()
+        self.say()
+        self.judge(**self.ALL)
+        value = self.compose(self.GOOD)
+        self.assertEqual(value['arxiv_copies'], [{'citation': 'Zuñiga, 2011', 'read': 'arXiv:2501.00001v2'}])
+        self.assertIn('Zuñiga, 2011 (arXiv:2501.00001v2)', Path(value['file']).read_text(encoding='utf-8'))
+        source = next(source for source in library(self.root, 'p') if source['doi'] == '10.0000/against')
+        self.assertIsNone(paragraph.arxiv_copy(self.root, {**source, 'doi': '10.48550/arxiv.2501.00001'}))
+
     def test_nothing_is_delivered_until_another_reader_compared_each_sentence_with_its_studies(self):
         value = self.compose(self.GOOD, verdict=None)
         self.assertEqual((value['valid'], value['ready'], value['unread']), (True, False, 2))
@@ -120,13 +134,15 @@ class ParagraphTests(unittest.TestCase):
         self.assertIn('no tiene la forma', value['rejected'][0])
 
     def test_a_finding_copied_up_to_just_before_its_reference_is_not_the_article_s_own(self):
-        self.paper('later', 'The blue counter falls slowly in warm trials [24,26], and the town was cold. The red one fell in agreement with others [3]. The green one stayed up there, as opposed to [21].')
+        self.paper('later', 'The blue counter falls slowly in warm trials [24,26], and the town was cold. The red one fell in agreement with others [3]. The green one stayed up there, as opposed to [21]. The grey counter rose in all our warm trials. 1 Introduction Counters are old [1, 2].')
         self.load()
         support.review(self.root, 'p')
         value = self.judge(later='contradice: baja | p2: The blue counter falls slowly in warm trials')
         self.assertIn('sigue «[24,26], and the town was cold.»: lo toma de otro trabajo', value['rejected'][0])
         self.assertNotIn('rejected', self.judge(later='contradice: baja | p2: The red one fell in agreement with'))
         self.assertNotIn('rejected', self.judge(later='contradice: no baja | p2: The green one stayed up there'))
+        for end in ('', '.'):
+            self.assertNotIn('rejected', self.judge(later=f'halló | p2: The grey counter rose in all our warm trials{end}'))
 
     def test_repeating_the_folder_asks_only_about_what_has_no_record(self):
         asked = []

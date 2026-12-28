@@ -440,15 +440,34 @@ HEADER, FIRST_PAGE = 4000, 6000
 DOI_AT_LINE_END = re.compile(r'(10\.\d{4,9}/(?:[^\s<>]*[/-])?)[ \t]*\r?\n[ \t]*(?=\w)')
 
 
+# «Correction» heads a notice; in the middle of an abstract it is a word like any other («error correction»).
+NOTICE = r'\b(?:addendum|corrigendum|erratum|retraction|correction (?:to|notice))\b|^\W*(?:\w+\W+){0,12}correction\s*[:\n]'
+ABOUT_ANOTHER = re.compile(NOTICE + r'|\b(?:comments?|reply|response|discussion) (?:on|to|of)\b', re.I)
+
+
+def signed(text, record):
+    """Whether the first page prints the whole title and every author of a record. An author's own copy, or arXiv's, never prints the DOI of
+    the journal: of 20 articles downloaded for one question EZ recognised none and asked the person for all of them, and 19 were this
+    (2026-12-28). A comment prints the title of what it comments on, sometimes by the same authors."""
+    from .presenter import author_list, surname
+    head = text[:HEADER]
+    title, page = plain_words(record.get('title')), ''.join(plain_words(head))
+    authors = record.get('authors') if isinstance(record.get('authors'), list) else author_list(record)
+    names = [''.join(plain_words(surname(author))) for author in authors]
+    return len(title) >= 5 and bool(names) and all(name and name in page for name in names) and ''.join(title) in page \
+        and not (ABOUT_ANOTHER.search(text[:600]) and not ABOUT_ANOTHER.search(record['title']))
+
+
 def header_identity(text, metadata, record, provider=None):
-    """Conservative identity: the complete title plus one stable identifier of the same work.
+    """Conservative identity: the complete title plus one stable identifier of the same work, or plus every one of its authors when the
+    page prints no identifier.
 
     A correction notice repeats the original title and DOI, so it always needs review.
     """
     try:
         text = unicodedata.normalize('NFKC', text or '').casefold()
         metadata = unicodedata.normalize('NFKC', str(metadata or {})).casefold()
-        if re.search(r'\b(addendum|corrigendum|erratum|correction|retraction)\b', text[:1800] + '\n' + metadata):
+        if re.search(NOTICE, text[:1800] + '\n' + metadata):
             return 'needs_review'
         # Fonts may extract ligatures as "scienti fic". Compare the full title's
         # characters in the header, without permitting approximate title matches.
@@ -462,7 +481,9 @@ def header_identity(text, metadata, record, provider=None):
         window = HEADER if re.search(r'10\.\d{4,9}/', joined[:HEADER] + '\n' + metadata) else FIRST_PAGE
         identity_text = joined[:window] + '\n' + metadata
         doi = normalize_doi(record.get('doi'))
-        listed = [value.rstrip('.,;:)]}') for value in re.findall(r'10\.\d{4,9}/[^\s<>\x27\x22]+', identity_text)]
+        listed = [value.rstrip('.,;:)]}') for value in re.findall(r'10\.\d{4,9}/[^\s<>|\x27\x22]+', identity_text)]
+        # «10.1145/nnnnnnn.nnnnnnn» is the blank of a template that the authors did not fill in.
+        listed = [value for value in listed if 'nnnn' not in value]
         found_dois = set(listed)
         # The DOI must end there: a following letter, slash or ".x" would make it another, longer DOI; a sentence's
         # closing period does not.
@@ -472,6 +493,8 @@ def header_identity(text, metadata, record, provider=None):
             return 'verified'
         if own_doi:
             return 'needs_review'
+        # The one of its arXiv copy is not another work's.
+        found_dois = {value for value in found_dois if not value.startswith('10.48550/arxiv.')}
         if doi and found_dois:
             return 'needs_review'  # the header names another work's DOI and not this one
         pmid = str(record.get('pmid') or '').strip()
@@ -482,6 +505,8 @@ def header_identity(text, metadata, record, provider=None):
             return 'verified'
         if pmcid and provider in PMCID_ROUTES:
             return 'verified'  # fetched from PMC by this PMCID and the complete title matches
+        if not found_dois and signed(text, record):
+            return 'verified'
     except Exception:
         pass
     return 'needs_review'

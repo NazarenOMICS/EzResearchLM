@@ -102,6 +102,17 @@ class OwnBibliographyTests(unittest.TestCase):
         self.assertEqual((improved['added'], improved['articles_in_project']), (1, 3))
         self.assertNotIn('one.pdf', improved['without_record'])
 
+    def test_an_author_s_own_copy_is_known_by_its_whole_title_and_every_author(self):
+        from ez.acquisition import header_identity
+        record = {'title': 'First imaginary study of slow counters', 'authors': [{'family': 'Pérez'}, {'family': 'Li'}], 'doi': '10.0000/journal'}
+        page = 'First Imaginary Study of Slow Counters\nAna Pérez, Wei Li\nUniversity of Nowhere\nAbstract\n'
+        for text, identity in ((page, 'verified'), ('arXiv:2501.00001v1\n' + page + '10.48550/arxiv.2501.00001', 'verified'),
+                               (page + 'https://doi.org/10.1145/nnnnnnn.nnnnnnn', 'verified'), (page + 'We study error correction in counters.', 'verified'),
+                               (page.replace('Wei Li', 'and others'), 'needs_review'), (page.replace('Slow ', ''), 'needs_review'),
+                               (page + 'doi: 10.0000/another', 'needs_review'), ('Comment on ' + page, 'needs_review'),
+                               ('Correction to: ' + page, 'needs_review'), ('CORRECTION\n' + page, 'needs_review'), ('Erratum\n' + page, 'needs_review')):
+            self.assertEqual(header_identity(text, {}, record), identity, text)
+
     def test_the_doi_is_found_at_the_foot_of_the_page_split_or_after_another(self):
         from ez.acquisition import header_identity
         from ez.adding import SUPPLEMENT, printed_dois

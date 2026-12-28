@@ -223,7 +223,7 @@ El texto que va en la tesis: la persona lo recibe con sus citas y su lista de re
    dónde dice de más. Dale ese archivo a un subagente económico, sin contarle la pregunta, y repite el comando con `--reader "<quién leyó>"`.
    Lo que objete vuelve en `problems`: acerca la oración a la frase del estudio. Solo se vuelve a leer lo que cambió.
 5. Muéstrale `text` y `references` tal cual, con `file_link` (ahí está de dónde sale cada oración) y `bibtex_link` para su gestor de
-   referencias. Si hay `may_be_second_hand`, antes corrige ese juicio como dice `next_action`. Dile lo que haya en `second_hand` (falta leer el original) e `incomplete_references` (hay que completarlas a mano), y que qué
+   referencias. Si hay `may_be_second_hand`, antes corrige ese juicio como dice `next_action`. Dile lo que haya en `second_hand` (falta leer el original), `arxiv_copies` (EZ leyó la copia de arXiv: la página y alguna cifra pueden no ser las de la publicada) e `incomplete_references` (hay que completarlas a mano), y que qué
    hizo cada estudio, y que cada oración diga lo mismo, lo decidieron lectores automáticos.
 
 Una corrida sin `ez support` se redacta con las afirmaciones entregadas y sus marcadores de siempre (`[EZ:qa1-2]`, y de `ez recall`,

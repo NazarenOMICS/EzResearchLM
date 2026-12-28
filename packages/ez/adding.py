@@ -90,13 +90,11 @@ def crossref_titles(text):
         return []
 
 
-ABOUT_ANOTHER = re.compile(r'\b(?:addendum|corrigendum|erratum|correction|retraction|(?:comments?|reply|response|discussion) (?:on|to|of))\b', re.I)
-
-
 def by_title(text, dois, search):
     """(record, None) of an article that prints no DOI, as an author's own copy does: the one work whose whole title and every author are
     on its first page. (None, record) when every author is there and the title is not quite the same: the journal may have changed it, or it
     may be another work of theirs, and only the person can tell."""
+    from .acquisition import ABOUT_ANOTHER, signed
     from .presenter import surname
     from .words import normalize_doi, plain_words
     head = text[:4000]
@@ -114,7 +112,7 @@ def by_title(text, dois, search):
             continue
         if dois and normalize_doi(record['doi']) not in {normalize_doi(doi) for doi in dois}:
             continue
-        if ''.join(title) in page:
+        if signed(text, record):
             fits.append((record, kind))
         elif len(names) > 1 and sum(word in there for word in title) >= 0.9 * len(title):
             near = near or record
