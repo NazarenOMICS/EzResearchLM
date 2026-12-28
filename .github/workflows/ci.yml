@@ -1,5 +1,6 @@
 name: offline-validation
-on: [push, pull_request]
+# Only by hand: every failed run sent the owner an email, and they do not want them.
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
