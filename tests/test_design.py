@@ -4,6 +4,7 @@ import unittest
 
 from ez import design, support
 from ez.contracts import ContractError
+from local_pdf_fixture import make_pdf
 import test_support
 from test_support import AGAINST, CLAIM, FOUND
 
@@ -54,6 +55,33 @@ class DesignTests(unittest.TestCase):
                           ('552 dueños: 288 altos, 244 bajos', 'a cuántos, sin confirmar'), ('266 en la primera, 128 en la segunda', '266 en la primera')):
             self.assertEqual(design.counted(who, told), kept)
 
+    def test_where_the_article_says_how_many_took_part_is_found(self):
+        def told(text):
+            return [a or b for a, b in design.HOW_MANY.findall(text)]
+        self.assertEqual(told('a study where 47 participants worked; a sample of 1,612 owners (N = 266), involving 13 builders, final population of 106.'), ['47', '1,612', '266', '13', '106'])
+        self.assertEqual(told('Another 568 owners joined later; with a total of 95% agreement and 12 units.'), [])
+        self.assertEqual(design.counted('47 dueños en 4 pueblos', 'a study where 47 took part'), '47 dueños en 4 pueblos')
+
+    def test_the_draw_of_another_study_does_not_make_an_experiment_of_this_one(self):
+        quote = 'compared owners who were randomly assigned a kettle to a control group'
+        self.assertTrue(design.of_others(f'Similarly, Cui et al. (2024) studied kettles in three towns. They counted the cups, and {quote}. The end.', quote))
+        self.assertFalse(design.of_others(f'Cui et al. (2024) studied kettles. In our study we counted the cups, and {quote}.', quote))
+        self.assertFalse(design.of_others(f'Kettles are familiar. We counted cups. Later we {quote}.', quote))
+
+    def test_the_place_that_tells_of_the_draw_is_shown_first(self):
+        filler = ['We collected data in surveys and interviews, with questionnaires, participants and a sample of owners. ' * 12] * 3
+        shown = design.methods(['A town.', *filler, 'Half of them, assigned to a kettle at random, waited outside. ' + 'The street is narrow. ' * 40], passages=1)
+        self.assertTrue(shown.startswith('p5: ') and 'at random' in shown, shown)
+
+    def test_a_simulation_is_not_an_experiment(self):
+        self.papers.joinpath('found.pdf').unlink()
+        make_pdf(self.papers / 'found.pdf', ['Imaginary study called found\nAbstract\nWe follow blue counters with molecular dynamics simulations of a fictional town.\n' + 'A fictional town has narrow streets.\n' * 26,
+                                             f'Results\n{FOUND}\nConclusions\nThe end.'])
+        self.load()
+        with self.assertRaisesRegex(ContractError, 'habla de una simulación'):
+            self.cards(found=f'experimento | contadores | medido | p2: {FOUND}')
+        self.assertEqual(self.cards(found=f'modelo | contadores | no se aplica | p2: {FOUND}')['studies'][self.sha('found')]['kind'], 'modelo')
+
     def test_figures_are_told_apart(self):
         self.assertEqual(design.FIGURE.findall('266 en la ola 1, 106 en la 2; 10.000 y 1,612 personas, 1.3 millones'), ['266', '1', '106', '2', '10.000', '1,612', '1.3'])
 
@@ -69,6 +97,9 @@ class DesignTests(unittest.TestCase):
         for line, label in ((f'comparación | 40 contadores | medido | p2: {FOUND}', 'comparación sin sorteo; a cuántos, sin confirmar; medido'),
                             (f'síntesis | contadores | medido | p2: {FOUND}', 'revisión sin resultado propio; contadores')):
             self.assertEqual(design.label(self.cards(found=line)['studies'][self.sha('found')]), label)
+        # The page is where the sentence is, whatever the reader says: from the abstract it was given they wrote p0, or none.
+        for page in ('', 'p0: ', 'p1: '):
+            self.assertEqual(self.cards(found=f'comparación | contadores | medido | {page}"{FOUND}"')['studies'][self.sha('found')]['page'], 2)
         card = self.cards(found=f'Comparación | 12 contadores | medido | p2: {FOUND}')['studies'][self.sha('found')]
         self.assertEqual((design.label(card), card['page'], card['quote']), ('comparación sin sorteo; 12 contadores; medido', 2, FOUND))
 
