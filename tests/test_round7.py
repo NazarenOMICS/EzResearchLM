@@ -219,7 +219,7 @@ class ProjectLibraryTests(unittest.TestCase):
         self.assertEqual((code, value['kind'], value['claims'][0]['marker']), (0, 'ask', f'[EZ:{value["run_id"]}/ask1-1]'))
         self.assertEqual(self.service.upload_count, uploads)
         self.assertFalse(any(a[1:3] in (['-m', 'ez.discovery'], ['-m', 'ez.acquisition']) for a in self.service.calls[-6:]))
-        self.assertEqual([c['label'] for c in value['choices']][0], 'Verificar lo central para redactar')
+        self.assertEqual([c['label'] for c in value['choices']][0], 'Redactar un párrafo con estas citas')
 
     def test_a_follow_up_cut_off_midway_resumes_in_the_same_run(self):
         import test_v6_rules

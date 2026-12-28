@@ -2494,3 +2494,32 @@ conocidas: dice que el camino funciona, no que EZ gane. Esos arreglos y volver o
 - **Probado y sacado:** exigir un motivo propio para descartar los artículos que más coinciden. En la pregunta del tamaño siguió en 9 de 10
   obligatorios y pasó de 140 a 264 s. El que falta es una revisión que dice que no hay consenso; el agente la mira y la descarta.
 - Marcadores de las tres respuestas nuevas y de la repetida: ninguno mal escrito.
+
+## 2026-12-28 — Qué se puede afirmar y qué estudio lo respalda (`ez support`)
+
+EZ entregaba como respaldada cada oración a la que NotebookLM le ponía una cita, y NotebookLM cita una fuente porque habla del tema. Para
+una tesis hace falta saber quién lo halló, quién lo toma de otro y quién halló lo contrario.
+
+**Primer intento, descartado:** juzgar las oraciones centrales de NotebookLM contra los artículos que cita. En una corrida real (25 artículos,
+73 oraciones) las centrales eran en parte títulos de lista, 53 tenían un solo artículo detrás y entre los pasajes había una licencia de
+revista y fragmentos de un símbolo. No hay nada que juzgar ahí, y el artículo que contradice nunca está entre las citas.
+
+**Lo que quedó** (`packages/ez/support.py`): el agente escribe de 4 a 8 afirmaciones a partir de ese panorama, con sus búsquedas; EZ las busca en
+todos los artículos del proyecto y arma hojas por artículo (comienzo, conclusión, pasajes); lectores económicos, sin la pregunta, deciden artículo
+por artículo; EZ comprueba cada frase en su página y que un hallazgo no salga de una oración que cita a otro. El registro es del proyecto: otro
+día la misma afirmación conserva sus estudios y solo se leen los artículos nuevos. Aparece en el informe, `ez draft`, `ez recall`,
+`ez status --answer` y MCP (`ez_support`). La entrega ofrece esto en lugar de `--verify`, que sigue estando.
+
+**Caso real:** 7 afirmaciones, 25 artículos, 147 pares, 7 lectores a la vez, 2 min 30 s. En la afirmación sobre un mecanismo discutido, que NotebookLM
+resumía como «debate abierto», quedaron 2 artículos que lo hallaron, 3 que hallaron lo contrario y 8 que solo lo repiten de otros. De las 147 frases
+que copiaron los lectores, una no estaba tal cual en su página y EZ la devolvió. La misma pregunta con otras palabras (`ez recall`) trae la misma
+afirmación con los mismos estudios.
+
+**El encargo del lector:** con el primero deducían («X no cambia, luego Y no aporta» como «contradice»), daban por hallazgo un «podría deberse a» y ponían
+«dudoso» donde el artículo no lo había estudiado. Con el que quedó, 20 de 39 juicios cambiaron, casi todos hacia lo más prudente.
+
+**También:** una carga que se corta porque el programa escribe de más (`output_limit`) se retoma sola. Frenó la corrida dos veces en 25 artículos, con el
+artículo ya en NotebookLM. El journal guarda ahora lo último que dijo un programa que falló; la causa del exceso no se conoce.
+
+**Falta:** el párrafo citado que sale de estas afirmaciones; medir contra una clave cuántos juicios son correctos (hoy los leyó solo quien cambió el
+código); y que un artículo sin ficha no llegue a la cita con el nombre de su archivo («1.4001304, p. 5»).

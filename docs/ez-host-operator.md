@@ -108,12 +108,13 @@ vez de repetir el onboarding.
 5. **Durante la corrida**, una línea cada vez que EZ cambia de etapa o la persona tiene que
    actuar. Cuando pidas PDFs, da siempre el enlace clicable a la bandeja: EZ toma solo lo que
    la persona deje ahí al continuar.
-6. **Entrega.** Resume en 5 líneas lo central, cada afirmación con su `citation` antes del
+6. **Entrega.** Primero averigua qué se puede afirmar y con qué estudios (`ez support`, `docs/agent/entrega.md`): un artículo
+   que solo menciona algo no se cita. Después resume en 5 líneas lo central, cada afirmación con su `citation` antes del
    marcador: «… (Autor et al., 2021) [EZ:qa1-2]». Da el enlace al informe en la carpeta del
    proyecto (`workspace.report_link` de `ez status --answer`, en `reports/`, no el de `runs/`)
-   y al índice del proyecto (`README.md`), y ofrece como opciones numeradas: (1) verificar
-   afirmaciones para redactar (`--verify`), (2) exportar la bibliografía a Zotero
-   (`ez export`), (3) redactar un párrafo con sus citas, (4) otra pregunta del mismo proyecto.
+   y al índice del proyecto (`README.md`), y ofrece como opciones numeradas: (1) redactar
+   un párrafo con sus citas, (2) sumar otra afirmación y buscarle respaldo, (3) exportar la bibliografía a Zotero
+   (`ez export`), (4) otra pregunta del mismo proyecto.
    Di si la respuesta es completa o parcial y qué falta.
 
 **Opciones para elegir con un clic.** Cuando EZ espera una decisión, el estado trae `choices`.

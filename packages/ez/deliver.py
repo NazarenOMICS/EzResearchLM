@@ -129,13 +129,36 @@ def cited_as(claim):
     return ' ' + citation if citation else ''
 
 
-def report_markdown(answer, contract, state):
+def statement_lines(statements):
+    """What can be affirmed, each thing with the studies behind it: the part of the report that goes into a thesis."""
+    from .support import STATES
+    where = lambda row: row['citation'] + (f', p. {row["page"]}' if row.get('page') else '')
+    lines = ['## Qué se puede afirmar, y con qué estudios', '',
+             'Cada frase se cotejó con todos los artículos del proyecto que hablan de eso. La leyó un lector automático, no una persona: EZ '
+             'comprobó que cada cita esté en su página.', '']
+    for found in statements:
+        lines += [f'### {found["text"]}', '', f'**{STATES[found["state"]]}.**', '']
+        for kind, label in (('found', 'Lo halló'), ('contradicts', 'Halló lo contrario'), ('partly', 'Lo halló en parte'), ('cites', 'Lo toma de otro trabajo'), ('cites_against', 'Cita a otro trabajo que halló lo contrario')):
+            for row in found.get(kind, []):
+                detail = row.get('reason') or row.get('who')
+                lines.append(f'- {label}: {where(row)}' + (f' ({detail})' if detail else '') + f': «{row["quote"]}» `{row["marker"]}`')
+        if found.get('unsure'):
+            lines.append('- Dudosos: ' + '; '.join(f'{row["citation"]} ({row["reason"]})' for row in found['unsure']) + '.')
+        if found.get('mentions'):
+            lines.append('- Hablan del tema y no lo dicen, no los cites para esto: ' + '; '.join(found['mentions']) + '.')
+        lines.append('')
+    return lines
+
+
+def report_markdown(answer, contract, state, statements=()):
     sources = bibliography(answer)
     number = {key: n for key, (n, _, _) in sources.items()}
     lines = ['# Informe de evidencia', '',
              f'**Pregunta:** {contract["question"]["original"]}', '',
              f'**Estado:** {STATUS.get(answer["answer"]["status"], answer["answer"]["status"])}', '',
              METHOD.get(answer.get('delivery'), METHOD['verified']), '']
+    if statements:
+        lines += statement_lines(statements)
     if len(answer.get('claims', [])) > 8:
         lines += ['## Lo central', '', f'{len(answer["claims"])} afirmaciones en total; estas son las respaldadas por más fuentes.', '']
         for claim in key_claims(answer):

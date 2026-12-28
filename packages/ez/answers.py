@@ -180,9 +180,8 @@ def asked(root, project, question):
     return [text for _, text in sorted(rows, reverse=True)][:40]
 
 
-def rank(root, project, sources, formulations):
-    """[(match, source, {page: (match, passage)})] of every article with some word of a formulation, best first, and what could
-    not be read. The match of an article is its best passage with its best formulation, from 0 to 1."""
+def index(root, project, sources):
+    """The passages of every article outside its reference list, with how much each word tells them apart, to rank more than once."""
     from collections import Counter
     from math import log
     from .vault import pdf_chunks, words
@@ -194,10 +193,17 @@ def rank(root, project, sources, formulations):
             issues.append({'source_id': source['source_id'], 'problem': str(exc)})
     bags = [set(c['words'] if 'words' in c else words(c['text'])) for _, c in chunks]
     frequency = Counter(word for bag in bags for word in bag)
-    weight = {word: log(1 + (len(bags) - n + 0.5) / (n + 0.5)) for word, n in frequency.items()}
-    wanted = [{word: weight[word] for word in words(text) if word in weight} for text in formulations]
+    return {'chunks': chunks, 'bags': bags, 'issues': issues,
+            'weight': {word: log(1 + (len(bags) - n + 0.5) / (n + 0.5)) for word, n in frequency.items()}}
+
+
+def ranked(held, formulations):
+    """[(match, source, {page: (match, passage)})] of every article with some word of a formulation, best first. The match of an
+    article is its best passage with its best formulation, from 0 to 1."""
+    from .vault import words
+    wanted = [{word: held['weight'][word] for word in words(text) if word in held['weight']} for text in formulations]
     best = {}
-    for (source, chunk), bag in zip(chunks, bags):
+    for (source, chunk), bag in zip(held['chunks'], held['bags']):
         match, query = max(((sum(w for word, w in query.items() if word in bag) / sum(query.values()), number)
                             for number, query in enumerate(wanted) if query), default=(0, 0))
         if match > 0:
@@ -205,7 +211,13 @@ def rank(root, project, sources, formulations):
             if match > pages.get(chunk['page'], (0,))[0]:
                 pages[chunk['page']] = (match, chunk['text'], wanted[query])
     rows = [(max(match for match, *_ in pages.values()), source, pages) for source, pages in best.values()]
-    return sorted(rows, key=lambda row: (-row[0], row[1]['source_id'])), issues
+    return sorted(rows, key=lambda row: (-row[0], row[1]['source_id']))
+
+
+def rank(root, project, sources, formulations):
+    """ranked() for one question, and what could not be read."""
+    held = index(root, project, sources)
+    return ranked(held, formulations), held['issues']
 
 
 def excerpt(text, query):

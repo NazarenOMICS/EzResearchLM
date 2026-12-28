@@ -74,6 +74,12 @@ def call_action(argv):
 GROUPED_COMMANDS = ('source', 'notebook')
 
 
+def said(result):
+    """What a program that failed wrote last, for the journal: «output_limit» alone left no way to know what filled it (2026-12-28)."""
+    text = ' '.join((result.stderr or result.stdout or '')[-2000:].split()) if result.returncode else ''
+    return {'said': text[-400:]} if text else {}
+
+
 def questions_at_once():
     """How many questions go to NotebookLM at the same time.
 
@@ -140,9 +146,9 @@ PDF_CHOICES = [{'label': 'Ya dejé los PDFs en la bandeja', 'action': 'ez contin
                {'label': 'Abrir la bandeja', 'action': 'open the inbox_link'}]
 IDENTITY_CHOICES = [{'label': 'Ya cotejé los PDFs: confirmarlos', 'action': 'ez rescue --confirm-identity --source <ids>'},
                     {'label': 'Seguir sin los que no correspondan', 'action': 'ez continue --skip-missing'}]
-DELIVERY_CHOICES = [{'label': 'Verificar lo central para redactar', 'action': 'ez continue --verify'},
+DELIVERY_CHOICES = [{'label': 'Redactar un párrafo con estas citas', 'action': 'ez draft'},
+                    {'label': 'Sumar otra afirmación y buscarle respaldo', 'action': 'ez support --say <archivo>'},
                     {'label': 'Exportar la bibliografía a Zotero', 'action': 'ez export'},
-                    {'label': 'Redactar un párrafo con estas citas', 'action': 'ez draft'},
                     {'label': 'Hacer otra pregunta en este proyecto', 'action': 'ez ask'}]
 
 
@@ -201,7 +207,7 @@ class Engine:
         self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
                                               'action': call_action(argv), 'started_at': at,
                                               'exit_code': result.returncode, 'reason': result.reason,
-                                              'seconds': round(time.monotonic() - started, 3)})
+                                              'seconds': round(time.monotonic() - started, 3), **said(result)})
         return result
 
     def call_many(self, commands, seconds):
@@ -224,7 +230,7 @@ class Engine:
             self.store.append('external_result', {'operation': str(argv[0]), 'command': str(argv[1]) if len(argv) > 1 else None,
                                                   'action': call_action(argv), 'started_at': at,
                                                   'exit_code': result.returncode, 'reason': result.reason,
-                                                  'seconds': elapsed})
+                                                  'seconds': elapsed, **said(result)})
         return results
 
     def chat_turns_not_ours(self, notebook_id):
@@ -874,6 +880,17 @@ class Engine:
                     'viaja en cada llamada posterior). Confirma los que coincidan juntos con ez rescue <corrida> --confirm-identity '
                     '--source id1,id2 --reviewer host_agent; luego continúa. Los que no coincidan quedan fuera con ez continue '
                     '--skip-missing. Avisa al usuario si alguno es clave (key).', 2, IDENTITY_CHOICES)
+
+    def upload_all(self):
+        """An upload whose program was cut short looks again at what arrived and goes on. It stopped the whole run twice in 25
+        articles, with the article already in NotebookLM both times (2026-12-28)."""
+        for left in (2, 1, 0):
+            try:
+                return self.upload()
+            except Pause as exc:
+                if exc.reason != 'output_limit' or not left:
+                    raise
+                self.store.append('decision', {'kind': 'upload_resumed', 'actor': 'ez', 'reason': exc.reason})
 
     def upload(self):
         verified = [s for s in self.sources if s.get('validation_status') == 'valid' and s.get('identity_status') == 'verified'
@@ -1534,10 +1551,17 @@ class Engine:
         self.state.update(result, review_hash=review_key, phase='done' if delivered else 'audit',
                           execution={'status': 'completed' if delivered else 'waiting_user'}, next_action=next_action)
         self.store.commit(self.state, {'answer.json': report})
+        self.write_report(report)
+        return 0 if delivered and not (self.state.get('require_complete') and result['answer']['status'] != 'complete') else 2
+
+    def write_report(self, report):
+        """The report and its copy in the project; written again when somebody reads which studies stand behind each thing."""
         from .deliver import report_markdown
+        from .support import of_run
+        statements = of_run(self.folder.parent, self.project(), self.folder.name)
         report_path = self.folder / 'report.md'
         temporary = self.folder / '.report.md.tmp'
-        temporary.write_text(report_markdown(report, self.contract, self.state), encoding='utf-8')
+        temporary.write_text(report_markdown(report, self.contract, self.state, statements), encoding='utf-8')
         os.replace(temporary, report_path)
         self.checkpoint(report_sha256=sha256(report_path.read_bytes()).hexdigest())
         try:
@@ -1545,7 +1569,6 @@ class Engine:
             self.checkpoint(workspace=publish(self.folder.parent, self.folder, self.contract, self.state, report))
         except OSError:
             pass  # The project copy is a convenience; the run keeps the canonical report.
-        return 0 if delivered and not (self.state.get('require_complete') and result['answer']['status'] != 'complete') else 2
 
     def skipped_questions(self, answers):
         skipped = []
@@ -1644,11 +1667,10 @@ class Engine:
                   'corpus_exclusions': self.state.get('corpus_exclusions', []), 'review_adjustments': [], 'coverage': rows,
                   'audit_kind': 'notebooklm_native_citations', 'support_protocol': DIRECT_PROTOCOL, 'release_validation': False}
         return self.publish(report, delivered, result, None,
-                            f'Respuesta directa lista. Lee ez status {self.state["run_id"]} --answer --json para obtener '
-                            'las afirmaciones con su citation y su marcador; comparte workspace.report_link con la persona. '
-                            'Resume lo central y ofrece: 1) verificar afirmaciones para redactar (ez continue --verify); '
-                            '2) exportar la bibliografía a Zotero (ez export); 3) redactar con marcas [EZ:<id>] (ez draft); '
-                            '4) otra pregunta del mismo proyecto, que reutiliza los PDFs ya cargados.' if delivered else
+                            f'NotebookLM ya respondió, pero todavía no se sabe qué estudio respalda cada cosa y cuál solo la '
+                            f'menciona: corre ez support {self.state["run_id"]} --json y sigue su next_action antes de responderle a la '
+                            'persona. Después comparte workspace.report_link y ofrece: 1) un párrafo con sus citas (ez draft); 2) la '
+                            'bibliografía para Zotero (ez export); 3) otra pregunta del mismo proyecto, que reutiliza los PDFs ya cargados.' if delivered else
                             'NotebookLM no respondió con citas verificables. Revisa las preguntas QA o el corpus.')
 
     def answer_as_it_stands(self):
@@ -1683,7 +1705,7 @@ class Engine:
             self.acquire()
             self.request_pdfs()
             self.confirm_identities()
-            self.upload()
+            self.upload_all()
             return self.qa(review)
         except ReviewError as exc:
             # The host's review is unusable as submitted; the run's evidence is intact.

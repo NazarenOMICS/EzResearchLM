@@ -28,6 +28,7 @@ class Service:
         self.wrong_citation = False
         self.verdict = 'supported'
         self.interrupt_upload = False
+        self.overflow_uploads = 0
         self.interrupt_create = False
         self.notebooks = []
         self.discovery_records = []
@@ -68,6 +69,9 @@ class Service:
             if self.interrupt_upload:
                 self.interrupt_upload = False
                 return Result(124, '', '', 'deadline_exceeded')
+            if self.overflow_uploads:
+                self.overflow_uploads -= 1
+                return Result(125, '', 'the same warning again and again', 'output_limit')
             value = {'source': {'id': remote_id}}
         elif args[1:3] == ['source', 'list']:
             value = {'sources': self.sources}
@@ -280,6 +284,16 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.run_engine()[0], 2)
         self.assertEqual(self.service.upload_count, 1)
         self.assertEqual(self.service.create_count, 1)
+
+    def test_an_upload_cut_by_its_own_output_goes_on_by_itself(self):
+        self.service.overflow_uploads = 1
+        code, state = self.run_engine()
+        self.assertEqual(code, 2)
+        self.assertEqual((self.service.upload_count, self.service.create_count), (1, 1))
+        journal = (self.folder / 'events.jsonl').read_text(encoding='utf-8')
+        self.assertIn('upload_resumed', journal)
+        # What the program was saying when it was cut is kept: without it nobody could tell why.
+        self.assertIn('the same warning again and again', journal)
 
     def test_lost_create_response_reconciles_without_another_notebook(self):
         self.service.interrupt_create = True

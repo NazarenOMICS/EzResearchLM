@@ -59,6 +59,47 @@ por sí solo la afirmación. La entrega directa conserva la respuesta de Noteboo
 citado, aunque la localización quede pendiente. Una afirmación verificada pasó el cotejo automático de respaldo. `ez verify` registra
 por separado el juicio que una persona hizo al leer el PDF.
 
+## Qué se puede afirmar, y con qué estudios
+
+NotebookLM da el panorama, no la respuesta: le pone una cita a una oración cuando la fuente habla de eso. Para una
+tesis no alcanza. Una introducción que repite lo que midieron otros no es el estudio que hay que citar, y un artículo
+que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a la persona**:
+
+1. Lee la entrega (`ez status <corrida> --answer --json`) y corre `ez support <corrida> --json`. Te dice en qué archivo
+   escribir (`write_to`) y qué afirmaciones ya tiene guardadas el proyecto (`saved_in_project`).
+2. Escribe ahí entre 4 y 8 afirmaciones, las que responden la pregunta, una por línea:
+
+   `<afirmación> | <búsqueda>; <otra búsqueda> | <ids de la entrega de donde sale>`
+
+   Una sola idea en cada una, con su condición, como iría en la tesis: algo que un artículo pudo haber hallado o
+   refutado. «Algunos estudios señalan…» no sirve. Si hay dos posturas, escribe una: la lectura dirá quién halló lo
+   contrario. Las búsquedas van en el idioma de los artículos. Si una guardada ya lo dice, pon su id en vez del texto.
+3. `ez support <corrida> --say <archivo> --json` busca cada afirmación en **todos** los artículos del proyecto, no solo en
+   los que citó NotebookLM, y arma en `sheets` lo que hay que leer. Dale cada archivo a un subagente económico, todos a la
+   vez, con la frase de `next_action` y nada más: no le cuentes la pregunta ni lo que esperas. No los leas tú.
+4. `ez support <corrida> --reader "<quién leyó>" --json`. EZ comprueba que cada frase esté en su página y que un hallazgo
+   no salga de una oración que cita a otro trabajo; lo que no pasa vuelve en `rejected` y se lee de nuevo.
+5. Escribe la respuesta con `statements`, cada una según su `state`:
+
+| `state` | Qué quiere decir | Qué haces |
+|---|---|---|
+| `supported` | Al menos un artículo lo halló | Afírmala y cita a los de `found`, con su página |
+| `disputed` | Unos lo hallaron y otros hallaron lo contrario | Di las dos cosas, cada una con los suyos |
+| `partial` | Lo hallaron con menos alcance | Escríbela con el alcance que dice `reason` |
+| `second_hand` | Solo lo dicen artículos que lo toman de otro | Cita al original (`who`), o «citado en» |
+| `contradicted` | Los artículos hallaron lo contrario | No la afirmes |
+| `unsure` | El lector no pudo decidir | No la uses sin que la persona lea el pasaje |
+| `mentioned_only` | Hablan del tema y no lo dicen | No la uses |
+| `absent` | Ningún artículo habla de eso | No la uses; ofrece buscar artículos |
+
+Los de `mentions` no se citan aunque NotebookLM los haya puesto; `cites_against` son los que cuentan que otro halló lo contrario. Di que lo leyó un lector automático, no una persona. Para
+corregir la lista, edita el archivo y repite desde el paso 3: lo ya leído no se lee otra vez.
+
+Las afirmaciones quedan en el proyecto, no en la corrida. Si la persona vuelve otro día con algo parecido, `ez recall` las trae
+en `statements`: responde con esas y con los mismos estudios. Si entraron artículos nuevos, `ez support` da a leer solo esos. El
+informe las muestra al comienzo y `ez draft` las da como material para redactar. También sirve sin investigación, con los
+PDFs que cargó la persona: `ez support --project <proyecto>`. En MCP: `ez_support`, con las líneas en `statements` y `verdicts`.
+
 ## Preguntarle a la bibliografía propia
 
 Tiene su propia guía, de una página: `docs/agent/pdfs-propios.md`. Para ese uso no hace falta leer nada más.
@@ -117,13 +158,13 @@ mismo texto y los mismos límites sin exigir que el agente abra archivos locales
 propuestas viven en un registro separado bajo la raíz de corridas y no reescriben respuestas,
 contratos ni manifiestos existentes. `ez ask` conserva su comportamiento con NotebookLM.
 
-## Verificar antes de redactar
+## Preguntarle a NotebookLM si se sostiene (`--verify`)
 
 `ez continue <corrida> --verify` le pregunta a NotebookLM si las fuentes respaldan las 10
 afirmaciones centrales, que es una **selección parcial** por respaldo, no lo que pidió la
 persona; `--verify qa1-2,qa3-1` verifica las elegidas y `--verify qa2,qa3` verifica todas las
 afirmaciones de esas preguntas del plan, que es lo que pide quien dice «los puntos 2 y 3»
-(unas 2 consultas por cada 10). No abras otra corrida para verificar otra parte de la misma
+(unas 2 consultas por cada 10). No reemplaza a `ez support`: NotebookLM responde si las fuentes lo dicen, no si lo hallaron. No abras otra corrida para verificar otra parte de la misma
 entrega. Es automático: no leas ni revises a mano la QA. La entrega verificada reemplaza
 `answer.json` y `report.md`; la directa queda en `direct/`. Las afirmaciones sin respaldo
 quedan retenidas con su motivo y no arrastran a las demás. El respaldo automatizado no
@@ -155,8 +196,8 @@ entrega costaba el 86 % de la respuesta y con ella cada comprobación posterior.
 
 ## Redactar
 
-Con `ez draft <corrida>` obtienes las afirmaciones con su `citation` y su marcador; si traen
-`unverified`, verifícalas antes. `ez recall "<pregunta>" --project <proyecto> --full` recupera
+Con `ez draft <corrida>` obtienes en `statements` lo que se puede afirmar, con los estudios de cada cosa, su página y su
+marcador. Si en su lugar traen `unverified`, falta ese paso: corre antes `ez support`. `ez recall "<pregunta>" --project <proyecto> --full` recupera
 el resultado completo; en MCP usa `full=true`. Su `evidence` (`needs_judgment` o `none`) dice si
 recuperó algo, no si basta: `answer_assessed` queda en `false` y el juicio es tuyo. Escribe solo con las
 afirmaciones entregadas que puedas atribuir (también puedes usar marcadores de `ez recall`:

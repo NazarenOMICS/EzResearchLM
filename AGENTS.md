@@ -14,7 +14,7 @@ repeats them in `operator_reminder`.
 2. When the person has their own PDFs, read `docs/agent/pdfs-propios.md`, one page, and nothing else:
    `ez add`, `ez find`, `ez answer` and `ez check` do it without NotebookLM. Of these rules only 1, 3
    and 6 apply there. For a research run, follow-ups go in this order: claims already delivered; `ez recall "<question>" --project
-   <project>` (delivered claims and the full text of the project's PDFs, in seconds).
+   <project>` (what was already affirmed with its studies, in `statements`; delivered claims and the text of the PDFs, in seconds).
    For one identified existing PDF, use `ez pdf "<question>" --project <project> --source
    <id-or-DOI-or-hash>` to read pages and `ez pdf-claim` to preserve a host proposal with its
    literal passage; this checks location, not semantic support. Otherwise use `ez ask`
@@ -52,8 +52,10 @@ offer to resume them.
    papers' language). Show the plan and its estimate; start only after an explicit yes.
 3. `ez continue <run> --contract <proposal> --json`. Every pause gives its state, a
    `next_action` and the section to read (`read`): do what it says.
-4. Delivery is direct: give the central claims with citation and marker, the report link
-   (`workspace.report_link`) and the `choices`. Before drafting, `ez continue <run> --verify`.
+4. NotebookLM's answer is the panorama, not the answer. `ez support <run> --json` before you reply: you write what can be
+   affirmed, EZ looks for it in every article, and cheap readers say which one found it, which takes it from someone
+   else and which found the opposite. Then give each statement by its `state` with its studies and pages, the report
+   link and the `choices`. An article that only mentions something is never cited for it.
 
 ## Waiting
 

@@ -55,7 +55,7 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn('search_advice', result)
         code, result = call('plan', self.run, '--qa', '¿Qué cambia?', '--query', 'pubmed:ethambutol Corynebacterium',
                             '--query', 'openalex:arabinogalactan inhibitor', '--delivery', 'verified', '--root', str(self.root))
-        self.assertIn('--verify', result['search_advice'][0])
+        self.assertIn('ez support', result['search_advice'][0])
 
     def test_plan_warns_when_every_search_is_the_same_intersection(self):
         # A second search that only adds words narrows the first; both keep the same core, so nothing outside it comes up.

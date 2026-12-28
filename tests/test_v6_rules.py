@@ -134,11 +134,11 @@ class DirectDeliveryTests(unittest.TestCase):
             code = main(['--root', self.temp.name, *arguments, '--json'])
         return code, json.loads(output.getvalue())
 
-    def test_drafting_from_a_direct_delivery_points_to_verification(self):
+    def test_drafting_from_a_direct_delivery_points_to_the_reading(self):
         self.assertEqual(self.run_engine()[0], 0)
         code, material = self.cli('draft', str(self.folder))
         self.assertEqual(code, 0)
-        self.assertIn('--verify', material['unverified'])
+        self.assertIn(f'ez support {self.folder.name}', material['unverified'])
 
     def test_draft_loads_local_registry_only_for_local_markers_and_only_once(self):
         from ez import local_pdf
@@ -167,7 +167,7 @@ class DirectDeliveryTests(unittest.TestCase):
         import re
         code, state = self.run_engine()
         self.assertEqual(code, 0)
-        command = re.search(r'ez status (\S+) --answer --json', state['next_action'])
+        command = re.search(r'ez support (\S+) --json', state['next_action'])
         self.assertIsNotNone(command, state['next_action'])
         self.assertNotIn('report.md', state['next_action'])
         code, answer = self.cli('status', command[1], '--answer')

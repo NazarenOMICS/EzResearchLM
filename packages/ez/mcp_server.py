@@ -18,7 +18,8 @@ INSTRUCTIONS = ('Eres EZ, un asistente de investigación bibliográfica que trab
                 'llama a ez_guide y síguela; cuando una pausa nombre una sección (corpus, entrega, referencia), léela con '
                 'ez_guide(section). Con una persona nueva, empieza por el onboarding de la guía: '
                 'ez_setup y sus pasos de a uno, sin mostrar comandos. Nunca afirmes nada de la literatura desde tu memoria: solo '
-                'entrega afirmaciones de EZ con citation, contexto y marcador, distinguiendo entrega directa de verificada. '
+                'entrega afirmaciones de EZ con citation, contexto y marcador. Tras la entrega, ez_support dice qué estudio respalda cada una '
+                'y cuál solo la menciona: va antes de responder. '
                 'Usa ez_plan y ez_screen para plan y cribado; ez_submit importa propuestas revisadas. '
                 'No pidas al usuario que escriba JSON. Recall recupera coincidencias, no prueba suficiencia; '
                 'ez_recall(full=True) amplía la evidencia omitida. Para un único PDF existente identificado, ez_pdf '
@@ -346,6 +347,23 @@ def ez_rescue(run: str, source: str | None = None, import_pdf: str | None = None
     return ez(*arguments, seconds=300)
 
 
+def ez_support(run: str | None = None, project: str | None = None, statements: list[str] | None = None, verdicts: list[str] | None = None,
+               reader: str | None = None):
+    """Qué se puede afirmar para responder y con qué estudios: quién lo halló, quién lo toma de otro, quién halló lo contrario y
+    quién solo lo menciona. Va antes de responder. 1) statements: "<afirmación> | <búsqueda>; <otra> | <ids de la entrega>".
+    2) Que otro lector lea cada texto de sheets. 3) Pasa sus líneas en verdicts, con reader. Con run, o con project para los PDFs propios."""
+    target = [str(run_folder(run))] if run else ['--project', project or 'general']
+    base = run_folder(run).parent if run else root()
+    arguments = ['support', *target, '--show']
+    for flag, lines in (('--say', statements), ('--verdicts', verdicts)):
+        if lines:
+            path = base / 'support' / f'mcp-{sha256(chr(10).join(lines).encode()).hexdigest()[:16]}.txt'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('\n'.join(lines), encoding='utf-8')
+            arguments += [flag, str(path)]
+    return ez(*arguments, *(['--reader', reader] if reader else []), seconds=300)
+
+
 def ez_draft(run: str, draft_text: str | None = None):
     """Sin texto: material entregado y su estado de verificación. Con texto: comprueba marcadores, no respaldo científico."""
     folder = run_folder(run)
@@ -401,7 +419,7 @@ def ez_doctor(run: str):
 
 
 TOOLS = (ez_guide, ez_setup, ez_login, ez_projects, ez_recall, ez_ask, ez_pdf, ez_pdf_claim, ez_pdf_claims, ez_add, ez_find, ez_answer, ez_check, ez_knowledge, ez_curate, ez_context, ez_research, ez_plan, ez_screen, ez_submit, ez_continue, ez_status, ez_read,
-         ez_rescue, ez_draft, ez_verify, ez_export, ez_open_folder, ez_doctor)
+         ez_rescue, ez_support, ez_draft, ez_verify, ez_export, ez_open_folder, ez_doctor)
 
 
 def build_server():

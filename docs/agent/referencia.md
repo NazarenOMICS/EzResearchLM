@@ -66,7 +66,7 @@ CAPTCHA, rotación de identidades ni evasión de controles.
 
 Con `plan.delivery: "verified"`, EZ no entrega hasta que revises tú cada respuesta. En una
 prueba real costó la lectura completa de la QA y entregó 5 afirmaciones; para redactar alcanza
-`ez continue --verify` (`docs/agent/entrega.md`).
+`ez support` (`docs/agent/entrega.md`).
 
 1. Cuando la QA termina (`NEEDS_QA_REVIEW`), lee completos `qa/manifest.json` y sus respuestas;
    revisa pasajes, alcance y límites. `review-request.json` corresponde al corpus vigente; si

@@ -23,7 +23,7 @@ from . import __version__
 OPERATOR_REMINDER = ('Reglas EZ: 1) literatura solo de EZ, con citation y [EZ:…]. 2) Seguimiento: lo entregado, luego ez recall, luego '
                      'para un PDF existente identificado, ez pdf (páginas) y pdf-claim (propuesta con literalidad, no respaldo); '
                      'si no, ez ask; artículos nuevos solo con ez research, y cumple el must_do de recall/pdf. 3) Ni web ni memoria; dato externo pedido: «fuente externa, '
-                     'no del corpus». 4) Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
+                     'no del corpus». 4) Tras la entrega, antes de responder: ez support; un artículo que solo menciona algo no lo respalda. Borradores: ez draft y --check; al verificar, di verification.must_tell tal cual, '
                      'antes de resumir; propuestas locales: pdf-claims --claim y --check, sin dictamen semántico. 5) ez plan / ez screen; no editar la corrida. '
                      '6) No leer docs/history. 7) NotebookLM solo con ez, nunca por su web. 8) Con EZ trabajando, no '
                      'cierres el turno: espera con ez wait, y si podés, delegá esa espera a un subagente barato que no lea nada.')
@@ -266,6 +266,23 @@ def answer_view(report, direct_total=None, claim_id=None):
         shown['next_action'] = summary['must_tell'] + ' ' + (report.get('next_action') or
                                                           'Entrega con marcador y cita cada afirmación.')
     return select_answer_claim(shown, claim_id) if claim_id is not None else shown
+
+
+def with_support(folder, shown):
+    """The delivery with what can be affirmed from it, or how to get there: NotebookLM's sentences are only the panorama."""
+    from .support import of_run
+    statements = of_run(folder.parent, run_project(folder), folder.name)
+    if statements:
+        return dict(shown, statements=statements)
+    # A verified answer and a single claim have their own thing to say first.
+    if shown.get('delivery') != 'direct' or shown.get('selection'):
+        return shown
+    return dict(shown, next_action='Esto es lo que NotebookLM cuenta del corpus, y que cite un artículo no quiere decir que ese artículo lo haya hallado. '
+                                   f'Antes de responder: ez support {folder.name} --json.')
+
+
+def run_project(folder):
+    return read_json(folder / 'research-contract.json').get('context', {}).get('project') or 'general'
 
 
 # The guide section an agent reads at each pause, so it reads the guide by parts and only when it needs them.
@@ -593,8 +610,8 @@ def plan_command(folder, args):
         advice += narrow_search_advice([t for _, t in queries])
     if args.delivery == 'verified':
         advice.append('La entrega verificada exige que revises a mano cada respuesta de NotebookLM. Salvo que la persona '
-                      'lo pida, planea la entrega directa y, para redactar, usa ez continue <corrida> --verify, que '
-                      'verifica automáticamente las afirmaciones centrales.')
+                      'lo pida, planea la entrega directa: ez support <corrida> hace leer qué estudio respalda cada '
+                      'cosa.')
     if args.max_results < 25 and not args.reuse_only:
         advice.append(f'Pediste {args.max_results} resultados por búsqueda; con menos de 25 se pierden artículos relevantes.')
     if advice:
@@ -767,6 +784,8 @@ def recall_command(root, args):
     from .vault import recall
     args.project, args.question = recall_project(root, args)
     result = recall(root, args.project, args.question, args.limit)
+    from .support import related
+    settled = related(root, args.project, args.question)
     pdf_hint = (' Los pdf_passages son pasajes literales de los PDFs del proyecto, con página: cita cada uno con su marcador '
                 '[EZ:pdf-…] y su autor y año, solo para lo que dicen textualmente. Uno con in_references es una cita a otro '
                 'trabajo, no un resultado del artículo.')
@@ -851,8 +870,11 @@ def recall_command(root, args):
         hint = ('Hay evidencia omitida por integridad (PDFs ausentes o cambiados, o una corrida cuyo journal no '
                 'verifica): lo omitido NO está en lo recuperado, así que no lo tomes como ausencia. Revisa '
                 'integrity_issues antes de usar el corpus. ') + hint
-    emit(dict(result, kind='recall', project=args.project, **({'must_do': must_do} if must_do else {}),
-              next_action=hint), args.json)
+    if settled:
+        hint = ('Empieza por statements: son afirmaciones de este proyecto que ya se cotejaron con cada artículo. Si responden, usa esas, según su '
+                'state, con los mismos estudios de la otra vez. ') + hint
+    emit(dict(result, kind='recall', project=args.project, **({'statements': settled} if settled else {}),
+              **({'must_do': must_do} if must_do else {}), next_action=hint), args.json)
     return 0
 
 
@@ -865,14 +887,17 @@ def ask_locally(root, args):
     """
     from .vault import recall
     result = recall(root, args.project, args.question)
+    from .support import related
+    settled = related(root, args.project, args.question)
     if result.get('corpus_fit') != 'covered' or not (result['hits'] or result['pdf_passages']):
         return None
-    emit(dict(result, kind='ask_local', project=args.project,
+    emit(dict(result, kind='ask_local', project=args.project, **({'statements': settled} if settled else {}),
               must_do=('Esto es lo que ya tiene la base del proyecto, sin consultar NotebookLM. Nombra el marcador de '
                        'la afirmación o del pasaje que responde literalmente la pregunta; si ninguno la responde, dilo '
                        f'y vuelve a preguntar con ez ask "{args.question}" --project {args.project} --notebook, que sí '
                        'consulta NotebookLM. No presentes el veredicto como respuesta y no afirmes ausencia.'),
-              next_action=('Responde con estos marcadores si responden la pregunta. Si no, una sola llamada más con '
+              next_action=(('Empieza por statements: ya se cotejaron con cada artículo. ' if settled else '')
+                           + 'Responde con estos marcadores si responden la pregunta. Si no, una sola llamada más con '
                            '--notebook le pregunta a NotebookLM con los mismos PDFs, en uno o dos minutos.')),
          args.json)
     return 0
@@ -965,6 +990,29 @@ def export_command(folder, args):
     return 0
 
 
+def support_command(root, args):
+    """What can be affirmed for a question and which studies stand behind each thing."""
+    from .support import review
+    if not args.run:
+        if not args.project:
+            raise ContractError('Di la corrida, o --project si son los PDFs de un proyecto.')
+        emit(review(root, args.project, say=args.say, verdicts=args.verdicts, reader=args.reader, show=args.show), args.json)
+        return 0
+    from .vault import valid_answer
+    folder = run_folder(root, args.run)
+    answer = valid_answer(folder)[0] if folder.is_dir() else None
+    if not answer:
+        raise ContractError('Esa corrida no tiene una respuesta vigente. Sigue con ez continue.')
+    with lock(folder):
+        engine = Engine(folder)
+        value = review(folder.parent, engine.project(), folder.name, answer, args.say, args.verdicts, args.reader, args.show)
+        if args.reader or args.say:
+            engine.write_report(answer)
+        value['report_link'] = (engine.state.get('workspace') or {}).get('report_link')
+    emit(value, args.json)
+    return 0
+
+
 def draft_command(folder, args):
     """Read-only: the verified claims to write from, or a check of a draft that cites them as [EZ:<id>]."""
     from .deliver import check_draft, fingerprint as claim_fingerprint
@@ -1030,13 +1078,22 @@ def draft_command(folder, args):
     from .deliver import verification_summary
     direct = folder / 'direct' / 'answer.json'
     summary = verification_summary(answer, len(read_json(direct).get('claims', [])) if direct.is_file() else None)
+    from .support import USE, of_run
+    statements = of_run(folder.parent, run_project(folder), folder.name)
+    if statements:
+        # What was read against every article is the material; NotebookLM's sentences stay in the report.
+        emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'), 'statements': statements,
+              'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in statements)},
+              'next_action': 'Redacta solo con statements, cada una según lo que use dice de su state. Cita a cada artículo con su autor y año '
+                             '(citation) seguido de su marker, y comprueba el borrador con ez draft <corrida> --check <archivo>.'}, args.json)
+        return 0
     emit({'kind': 'draft_material', 'report_path': str(folder / 'report.md'),
           **({'verification': summary} if summary['withheld'] or summary['not_audited'] else {}),
           'claims': [{'id': c['id'], 'marker': f'[EZ:{c["id"]}]', 'citation': claim_citation(c), 'text': c['text'],
                       **({'context': c['context']} if c.get('context') else {}),
                       'scope_ids': c['scope_ids']} for c in answer['claims']],
           **({'unverified': ('Estas afirmaciones son la entrega directa: no pasaron la verificación de respaldo. Antes '
-                               'de redactar para una tesis o un artículo, corre ez continue ' + str(folder) + ' --verify.')}
+                               'de redactar para una tesis o un artículo, corre ez support ' + folder.name + '.')}
              if answer.get('delivery') == 'direct' else {}),
           'next_action': ((summary['must_tell'] + ' ') if summary['withheld'] or summary['not_audited'] else '')
                          + 'Redacta solo con estas afirmaciones; cita cada una con su autor y año (citation) seguido de su '
@@ -1158,6 +1215,12 @@ def main(argv=None):
     p = sub.add_parser('wait', help='Esperar a que la corrida se pause o termine (hasta --seconds).'); p.add_argument('run', nargs='?')
     p.add_argument('--project', default='general'); p.add_argument('--seconds', type=int, default=25)
     p = sub.add_parser('draft', help='Ver material entregado y su estado de verificación o comprobar marcadores.'); p.add_argument('run'); p.add_argument('--check', type=Path, metavar='BORRADOR')
+    p = sub.add_parser('support', help='Qué se puede afirmar y qué estudio lo respalda: quién lo halló, quién lo toma de otro y quién halló lo contrario.')
+    p.add_argument('run', nargs='?'); p.add_argument('--project', help='En vez de una corrida: los PDFs de un proyecto.')
+    p.add_argument('--say', metavar='ARCHIVO', help='Lo que se puede afirmar, una por línea: <afirmación> | <búsqueda>; <otra> | <ids de la entrega>.')
+    p.add_argument('--reader', metavar='QUIÉN', help='Quién leyó, por ejemplo «subagente Haiku»: registra lo que escribieron los lectores.')
+    p.add_argument('--verdicts', action='append', metavar='ARCHIVO', help='Lo que escribió un lector, si no está donde EZ le dijo (repetible).')
+    p.add_argument('--show', action='store_true', help='Devolver la lectura en la respuesta en vez de en un archivo.')
     p = sub.add_parser('ask', help='Pregunta de seguimiento respondida solo con los PDFs ya verificados del proyecto.')
     p.add_argument('question'); p.add_argument('--project', default='general')
     p.add_argument('--notebook', action='store_true', help='Preguntar a NotebookLM sin consultar antes la base local.')
@@ -1333,6 +1396,8 @@ def main(argv=None):
             from .knowledge import survey
             emit(survey(root, args.project, args.limit), args.json)
             return 0
+        if args.command == 'support':
+            return support_command(root, args)
         if args.command == 'recall':
             return recall_command(root, args)
         if args.command == 'wait':
@@ -1461,6 +1526,7 @@ def main(argv=None):
                     direct = folder / 'direct' / 'answer.json'
                     shown = answer_view(report, len(read_json(direct).get('claims', [])) if direct.is_file() else None,
                                         args.claim)
+                    shown = with_support(folder, shown)
                     emit(dict(shown, **extra, **({'workspace': state['workspace']} if state.get('workspace') else {})),
                          args.json, complete_claims=args.claim is not None, claim_access=True)
                 else:
