@@ -2734,3 +2734,8 @@ preferencia por la de la revista es posterior y se probó solo en la lista de ca
 
 **Y otra vez la pregunta de siempre, en una sesión nueva:** 53 segundos y 0,12 USD, los mismos estudios que la primera vez, con el nuevo del lado en
 contra y un solo año por trabajo. En la prueba anterior de «otro día» el agente tenía además una nota de su propia memoria; en esta se le quitó.
+
+**El párrafo ya escrito, rehecho con ese estudio:** 8 minutos y 1,25 USD. Puso el estudio nuevo del lado en contra, separó a los que hallaron lo
+contrario de los que no hallaron diferencia, avisó que de uno se leyó el documento de trabajo y que a dos referencias les falta la revista (la
+corrida es anterior a guardarla). Lo que EZ sigue sin hacer: pesar la calidad de cada estudio. Un experimento y una encuesta de una revista poco
+conocida entran igual en la cuenta de «cuántos lo hallaron», y eso lo tiene que mirar la persona.
