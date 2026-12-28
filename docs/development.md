@@ -27,6 +27,12 @@ python -m pip install -e ".[dev]"
 python -m pyflakes packages/ez tests scripts
 ```
 
+The GitHub validation (`.github/workflows/ci.yml`) runs only by hand, so that it sends no emails:
+nobody is told when something fails only there. On its Windows machines the temporary folder is a
+short path (`C:\Users\RUNNER~1\...`) that resolves to another one, so a test that compares paths
+must resolve both. To reproduce it here, point `TEMP` and `TMP` at a folder junction
+(`New-Item -ItemType Junction`).
+
 If packaging changes, install the wheel outside the checkout and run
 `python -I scripts/check_installed.py` with that environment's Python.
 

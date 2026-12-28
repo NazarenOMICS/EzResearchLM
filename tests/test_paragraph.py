@@ -351,7 +351,7 @@ class ParagraphTests(unittest.TestCase):
             shutil.copytree(self.root.parent / folder, place / folder)
         self.root = copied = place / 'runs'
         corrected = Path(self.compose(self.GOOD.replace('En cambio, ', ''))['file'])
-        self.assertEqual((corrected.name, corrected.is_relative_to(place)), (first.name, True))
+        self.assertEqual((corrected.name, corrected.resolve().is_relative_to(place.resolve())), (first.name, True))
         self.assertEqual(first.read_bytes(), written)
         # The copy still says that what the paragraph rests on has changed. An older record kept the whole path.
         support.save(copied, 'p', lambda held: [row.update(file=f'C:\\\\gone\\\\reports\\\\{row["file"]}') for row in held['paragraphs'].values()])
