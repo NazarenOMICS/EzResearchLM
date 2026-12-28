@@ -188,6 +188,28 @@ class ParagraphTests(unittest.TestCase):
         self.assertIn('no es el marker de un estudio', self.refused(self.GOOD + ' Y más [EZ:qa1-1].'))
         self.assertIn('no cita ningún estudio', self.refused('El contador azul sube.'))
 
+    def test_the_two_sides_of_one_question_are_told_once(self):
+        fall = 'El contador azul no sube a las dos semanas en ensayos cálidos.'
+        self.say(f'{fall} | blue counter rose after two weeks; blue counter warm trials')
+        self.judge(fall, found=f'contradice: sube | p2: {FOUND}', against=f'halló | p2: {AGAINST}', taken='menciona', named='menciona')
+        name = support.digest(fall)[:8]
+        other = support.pair_key(name, self.sha('against'))
+        self.assertTrue(self.compose(f'El contador azul sube [EZ:<found>], aunque otro estudio halló que no sube [EZ:{other}].')['valid'])
+        record = support.load(self.root, 'p')
+        self.assertTrue(paragraph.opposite(record, name, support.digest(CLAIM)[:8]))
+        for row in record['pairs'].values():
+            if row['statement'] == name and row['sha'] == self.sha('against'):
+                row['kind'] = 'mentions'
+        self.assertFalse(paragraph.opposite(record, name, support.digest(CLAIM)[:8]))
+
+    def test_how_many_were_studied_can_be_said_from_the_card(self):
+        def card(record):
+            record['studies'][self.sha('found')]['who'] = '1.612 contadores'
+        text = self.GOOD.replace('el contador azul sube', 'el contador azul de 1.612 vecinos sube')
+        self.assertIn('1.612 no está en la frase', self.refused(text))
+        support.save(self.root, 'p', card)
+        self.assertTrue(self.compose(text)['valid'])
+
     def test_a_sentence_without_study_is_pointed_out_and_a_marker_after_the_full_stop_is_understood(self):
         value = self.compose('La pregunta por el contador azul tiene una respuesta discutida. Sube en ensayos cálidos. [EZ:<found>] [EZ:en texto <against>] halló que no.')
         self.assertTrue(value['text'].endswith('Sube en ensayos cálidos (Pérez et al., 2011). Zuñiga (2011) halló que no.'), value)

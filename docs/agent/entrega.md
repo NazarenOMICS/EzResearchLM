@@ -222,7 +222,8 @@ El texto que va en la tesis: la persona lo recibe con sus citas y su lista de re
 
 1. `ez draft <corrida> --json` (o `ez draft --project <proyecto>` si son sus PDFs) trae en `statements` lo que se puede afirmar, con los
    estudios de cada cosa, lo que halló cada uno (`quote`) y su `marker`, y en `articles` qué clase de estudio es (`study`). Si en su lugar trae `unverified`, falta `ez support`.
-2. Escribe el párrafo en un archivo, en prosa y **sin autores, años ni referencias**. Donde va una cita pon el marker:
+2. Escribe el párrafo en un archivo, en prosa y **sin autores, años ni referencias**. Uno, de 150 a 250 palabras, con lo que responde la pregunta:
+   lo demás ofrécelo. Cada hallazgo de un estudio se cuenta una vez. Donde va una cita pon el marker:
    `…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].` queda «(García et al., 2011; Li y Wu, 2015)», y
    `[EZ:en texto a1b2c3d4] hallaron que…` queda «García et al. (2011) hallaron que…».
 3. `ez draft <corrida> --check <archivo> --json`. Si algo no se sostiene vuelve en `problems`: un estudio que solo menciona el tema, los que

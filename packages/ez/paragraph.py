@@ -31,7 +31,9 @@ ORIGINAL = re.compile(r'([^\W\d_][^()\d;]*?)[\s,(]+((?:19|20)\d\d)[a-z]?\W*')
 ROLE = {'found': 'lo halló', 'partly': 'lo halló en parte', 'contradicts': 'halló lo contrario', 'no_effect': 'no halló ese efecto', 'cites': 'lo toma de otro trabajo',
         'cites_against': 'cita a otro que halló lo contrario'}
 SIDES = {'found': 'for', 'partly': 'for', 'cites': 'for', 'contradicts': 'against', 'no_effect': 'against', 'cites_against': 'against'}
-HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con statements y según lo que use dice de cada una. No escribas autores, años ni '
+HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con statements y según lo que use dice de cada una. Es un párrafo, de 150 a 250 palabras, y no un '
+       'repaso de todo lo afirmado: usa las statements que responden la pregunta, cuenta cada hallazgo de un estudio una sola vez y ofrécele las demás a la persona; más largo, '
+       'solo si lo pide. Todo en su idioma, también los términos de los artículos. No escribas autores, años ni '
        'referencias: donde va una cita pon el marker del estudio, y EZ la escribe. «…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].» da «(García et al., '
        '2011; Li y Wu, 2015)»; «[EZ:en texto a1b2c3d4] hallaron que…» da «García et al. (2011)». Los que hallaron lo contrario van en su propia oración, con '
        'lo que hallaron, y los de no_effect también: no hallar diferencia no es hallar lo contrario. Si unos hallaron una cosa y '
@@ -148,11 +150,21 @@ def sentences(text):
     return found
 
 
+def opposite(record, one, other):
+    """Whether two statements are the two sides of one question: at least two studies read for both, and each found one and the contrary of the other."""
+    roles = {one: {}, other: {}}
+    for row in record['pairs'].values():
+        if row['statement'] in roles and row['kind'] in ('found', 'contradicts'):
+            roles[row['statement']][row['sha']] = row['kind']
+    both = roles[one].keys() & roles[other].keys()
+    return one != other and len(both) > 1 and all(roles[one][sha] != roles[other][sha] for sha in both)
+
+
 def check(record, sources, late, text):
     """(problems, [(line, sentence, [pairs])]): everything a program can tell is wrong with the draft, all at once."""
     from .support import standing
     known = {source['content_sha256'] for source in sources}
-    problems, rows, used = [], [], {}
+    problems, rows, used, cited = [], [], {}, {}
     for number, sentence in sentences(text):
         short = f'«{" ".join(ANY_MARK.sub("", sentence).split())[:70]}…»'
         pairs = []
@@ -173,13 +185,16 @@ def check(record, sources, late, text):
                 else:
                     pairs.append(name)
                     used.setdefault(row['statement'], set()).add(row['kind'])
+                    cited.setdefault(row['statement'], set()).add(row['sha'])
                     sides.setdefault(row['statement'], set()).add(SIDES[row['kind']])
             if any(len(side) > 1 for side in sides.values()):
                 problems.append(f'{mark}: en la misma cita van estudios que hallaron una cosa y estudios que hallaron la contraria. Sepáralos y di qué halló cada uno.')
         if BY_HAND.search(ANY_MARK.sub(' ', sentence)):
             problems.append(f'{short}: tiene una cita escrita a mano. Saca el autor y el año y pon el marker; para nombrarlo en la oración, [EZ:en texto <id>].')
         if pairs:
-            given = {figure.replace(',', '.') for name in pairs for figure in PRINTED.findall(record['pairs'][name]['quote'])}
+            # How many were studied is on the card of the study, checked against its abstract: a writer had to take out «more than 10.000» (2026-12-28).
+            cards = [record.get('studies', {}).get(record['pairs'][name]['sha'], {}).get('who', '') for name in pairs]
+            given = {figure.replace(',', '.') for said in [*cards, *(record['pairs'][name]['quote'] for name in pairs)] for figure in PRINTED.findall(said)}
             lost = [figure for figure in FIGURE.findall(ANY_MARK.sub(' ', sentence)) if figure.replace(',', '.') not in given]
             if lost:
                 problems.append(f'{short}: {", ".join(lost)} no está en la frase de ninguno de sus estudios.')
@@ -187,12 +202,14 @@ def check(record, sources, late, text):
     for name, kinds in used.items():
         found = standing(record, name)
         what = f'«{found["text"][:80]}»'
+        # «It rises» and «it falls» are one question: who found the rise is already told, and asking for it again under the fall counted one study twice.
+        told = set().union(*(shas for other, shas in cited.items() if opposite(record, name, other)))
         if name in late or found['state'] == 'unread':
             problems.append(f'{what}: faltan leer artículos que entraron después. Corre ez support antes de escribirla.')
         for side, other, says in (('for', ('contradicts',), 'hallaron lo contrario'), ('for', ('no_effect',), 'no hallaron ese efecto'), ('against', ('found',), 'sí lo hallaron'),
                                   ('against', () if found.get('found') else ('partly',), 'lo hallaron en parte')):
             held = [row for kind in other for row in found.get(kind, [])]
-            if held and any(SIDES[kind] == side for kind in kinds) and not kinds & set(other):
+            if held and any(SIDES[kind] == side for kind in kinds) and not kinds & set(other) and not told & {record['pairs'][row['marker'][4:-1]]['sha'] for row in held}:
                 problems.append(f'{what}: el borrador calla a los que {says}: ' + '; '.join(f'{row["citation"]} {row["marker"]}' for row in held) + '. Cuéntalo.')
     if not used and not problems:
         problems.append('El borrador no cita ningún estudio. ' + HOW)
