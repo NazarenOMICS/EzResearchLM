@@ -76,7 +76,8 @@ Registra las decisiones con
 (`--uncertain "ids: razón"` para los dudosos; `--check` solo valida). Después del primer
 cribado, EZ busca en Europe PMC y OpenAlex los artículos que citan a los incluidos y los que
 ellos citan, y vuelve a pausar una sola vez («Segunda ronda»); esos candidatos traen
-`linked_to_included`. Solo se descargan los incluidos, hasta `budgets.max_sources` (40 por
+`linked_to_included`. Ahí suelen venir los trabajos que todo el mundo cita: si no queda lugar, `included` trae los que ya entraron y puedes
+cambiar uno flojo por uno de estos, con `--exclude` y `--include` juntos. Solo se descargan los incluidos, hasta `budgets.max_sources` (40 por
 defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
 `corpus_exclusions`.
 

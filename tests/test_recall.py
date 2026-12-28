@@ -1,12 +1,15 @@
 """Recall beyond keywords (citation expansion) and when a follow-up question needs new sources."""
+import argparse
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 from ez import cli
+from ez.contracts import ContractError
 
 from ez.cli import sufficiency
 from ez.citations import expand, text_of
+from ez.engine import Engine
 from ez.state import Store, atomic_json, lock, read_json
 import test_screening
 
@@ -98,11 +101,28 @@ class CitationExpansionTests(test_screening.ScreeningTests):
         request = read_json(self.folder / 'screening-request.json')
         self.assertEqual([(c['title'], c['linked_to_included']) for c in request['candidates']],
                          [('Ethambutol query effect on cell wall', 1)])
+        self.assertNotIn('included', request)
         self.assertEqual(engine.state['citation_expansion']['added'], 1)
         self.assertEqual(self.acquired, [])
         code, engine = self.execute(self.decisions([('Ethambutol query effect on cell wall', 'include')]))
         self.assertNotEqual(engine.state['legacy_signals'], ['NEEDS_SCREENING'])
         self.assertEqual(self.citation_calls, 1)
+
+    def test_with_no_room_left_the_second_round_can_take_the_place_of_a_weak_one(self):
+        self.execute()
+        with patch.object(Engine, 'max_sources', return_value=2):
+            code, engine = self.execute(self.decisions([('Relevant work', 'include'), ('Off topic work', 'exclude')]))
+            self.assertIn('Quedan 0 lugares de 2', engine.state['next_action'])
+            request = read_json(self.folder / 'screening-request.json')
+            self.assertIn('Relevant work', [row['title'] for row in request['included']])
+            better, weak = request['candidates'][0]['source_id'], next(row['source_id'] for row in request['included'] if row['title'] == 'Relevant work')
+            chosen = argparse.Namespace(include=[f'{better}: answers better'], exclude=[f'{weak}: leaves its place'], uncertain=None, exclude_rest=None, key=[better])
+            self.execute(read_json(cli.screen_document(self.folder, chosen)))
+            with self.assertRaisesRegex(ContractError, 'no es un candidato'):
+                cli.screen_document(self.folder, argparse.Namespace(include=[f'{weak}: again'], exclude=None, uncertain=None, exclude_rest=None, key=None))
+        chosen = [s['title'] for s in read_json(self.folder / 'sources.json') if s.get('screening') == 'include']
+        self.assertIn('Ethambutol query effect on cell wall', chosen)
+        self.assertNotIn('Relevant work', chosen)
 
     def test_a_failed_expansion_does_not_stop_the_research(self):
         self.expansion = None

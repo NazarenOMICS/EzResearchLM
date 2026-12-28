@@ -566,9 +566,17 @@ class Engine:
                                   | ({'linked_to_included': len({l['seed'] for l in s['citation_links']})} if s.get('citation_links') else {})
                                   | ({'abstract': s['abstract'][:800]} if s.get('abstract') else {}) for s in pending],
                    'decisions': []}
+        round_note = ''
+        if all(s.get('discovery_origin') == 'citations' for s in pending):
+            held = [s for s in self.sources if s.get('screening', 'include') == 'include']
+            room = max(0, self.max_sources() - len(held))
+            round_note = 'Segunda ronda: son artículos que citan a los incluidos o que ellos citan (linked_to_included dice a cuántos). '
+            if room < len(pending):
+                # The first round took 38 of 40 places, and the second, where the works everyone cites come in, had room for two (2026-12-28).
+                request['included'] = [{k: s[k] for k in ('source_id', 'title', 'year', 'key', 'screening_reason') if s.get(k)} for s in held]
+                round_note += (f'Quedan {room} lugares de {self.max_sources()}. Si uno de estos responde mejor que uno que ya entró (están en included), '
+                               'cámbialo: --include el nuevo y --exclude "<id del otro>: <razón>". ')
         atomic_json(self.folder / 'screening-request.json', request)
-        round_note = ('Segunda ronda: son artículos que citan a los incluidos o que ellos citan (linked_to_included dice a '
-                      'cuántos). ') if all(s.get('discovery_origin') == 'citations' for s in pending) else ''
         raise Pause('NEEDS_SCREENING', round_note + f'Hay {len(pending)} candidatos por decidir en screening-request.json. Decídelos con '
                     'ez screen <run> --include "ids: razón" --exclude "ids: razón" (o --exclude-rest "razón") y --key con los '
                     'incluidos centrales para responder; no escribas el JSON a mano.', 2)

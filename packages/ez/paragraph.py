@@ -415,10 +415,11 @@ def material(root, project, sources, names):
     # A sentence rarely says what was studied, nor how: without the abstract, a writer called a controlled experiment «longitudinal» (2026-12-28).
     from .themes import abstract
     from .vault import page_cache
-    about = {}
+    # Only of those that did it themselves: with everyone's, the material was too long for one answer of the agent's tool and was read twice.
+    own, about = {row['citation'] for held in rows for kind in ('found', 'partly', 'contradicts', 'no_effect') for row in held.get(kind, [])}, {}
     for source in sources:
         if cite(source) in shown:
-            about.setdefault(cite(source), []).append({'title': source.get('title'), 'abstract': abstract(page_cache(root, source))})
+            about.setdefault(cite(source), []).append({'title': source.get('title'), **({'abstract': abstract(page_cache(root, source), 800)} if cite(source) in own else {})})
     return {'kind': 'draft_material', 'statements': rows, 'articles': dict(sorted(about.items())), 'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in rows)},
             **({'not_ready': waiting} if waiting else {}),
             'next_action': ('Las de not_ready tienen artículos sin leer: corre ez support antes de usarlas. ' if waiting else '') + HOW}

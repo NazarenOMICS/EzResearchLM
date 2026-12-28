@@ -493,8 +493,9 @@ def header_identity(text, metadata, record, provider=None):
             return 'verified'
         if own_doi:
             return 'needs_review'
-        # The one of its arXiv copy is not another work's.
-        found_dois = {value for value in found_dois if not value.startswith('10.48550/arxiv.')}
+        # Not another work's: the one of its arXiv copy, its own cut at the end of a line, and the number Zenodo gives to one version of it.
+        found_dois = {value for value in found_dois if not value.startswith('10.48550/arxiv.') and not doi.startswith(value)
+                      and not (value.startswith('10.5281/zenodo.') and doi.startswith('10.5281/zenodo.'))}
         if doi and found_dois:
             return 'needs_review'  # the header names another work's DOI and not this one
         pmid = str(record.get('pmid') or '').strip()
@@ -505,7 +506,8 @@ def header_identity(text, metadata, record, provider=None):
             return 'verified'
         if pmcid and provider in PMCID_ROUTES:
             return 'verified'  # fetched from PMC by this PMCID and the complete title matches
-        if not found_dois and signed(text, record):
+        # A record without DOI cannot be contradicted by the one the page prints.
+        if (not doi or not found_dois) and signed(text, record):
             return 'verified'
     except Exception:
         pass

@@ -112,6 +112,11 @@ class OwnBibliographyTests(unittest.TestCase):
                                (page + 'doi: 10.0000/another', 'needs_review'), ('Comment on ' + page, 'needs_review'),
                                ('Correction to: ' + page, 'needs_review'), ('CORRECTION\n' + page, 'needs_review'), ('Erratum\n' + page, 'needs_review')):
             self.assertEqual(header_identity(text, {}, record), identity, text)
+        # Its own DOI cut at the end of a line, the number of one version in Zenodo, and a record that has no DOI to contradict.
+        for doi, printed, identity in (('10.0000/qj.v6i3.72', '10.0000/qj.\nv6i3.72', 'verified'), ('10.5281/zenodo.111', '10.5281/zenodo.112', 'verified'),
+                                       (None, '10.0000/any', 'verified'), ('10.5281/zenodo.111', '10.0000/zenodo.112', 'needs_review')):
+            self.assertEqual(header_identity(page + 'doi: ' + printed + ' ', {}, dict(record, doi=doi)), identity, printed)
+        self.assertEqual(header_identity(page.replace('Wei Li', 'and others') + 'doi: 10.0000/any', {}, dict(record, doi=None)), 'needs_review')
 
     def test_the_doi_is_found_at_the_foot_of_the_page_split_or_after_another(self):
         from ez.acquisition import header_identity

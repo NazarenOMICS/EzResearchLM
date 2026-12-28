@@ -703,6 +703,8 @@ def screen_document(folder, args):
         raise ContractError('Esta corrida no espera cribado: no hay screening-request.json.')
     request = read_json(request_path)
     candidates = [c['source_id'] for c in request['candidates']]
+    # In the second round one that is already in can leave its place to a better one.
+    entered = {c['source_id'] for c in request.get('included', [])}
     decisions = {}
     for decision, groups in (('include', args.include), ('exclude', args.exclude), ('uncertain', args.uncertain)):
         for raw in groups or []:
@@ -710,7 +712,7 @@ def screen_document(folder, args):
             if not ids or not reason:
                 raise ContractError(f'Cada --{decision} va como "id1,id2: razón breve": {raw!r}.')
             for source_id in ids:
-                if source_id not in candidates:
+                if source_id not in candidates and not (decision == 'exclude' and source_id in entered):
                     raise ContractError(f'{source_id} no es un candidato de screening-request.json.')
                 if source_id in decisions:
                     raise ContractError(f'{source_id} tiene más de una decisión.')
@@ -727,7 +729,7 @@ def screen_document(folder, args):
                                 'usa --exclude-rest para el resto.')
         for source_id in candidates:
             decisions.setdefault(source_id, {'source_id': source_id, 'decision': 'exclude', 'reason': args.exclude_rest.strip()})
-    for source_id in [i.strip() for i in (args.key or '').split(',') if i.strip()]:
+    for source_id in [i.strip() for i in ','.join(args.key or []).split(',') if i.strip()]:
         if decisions.get(source_id, {}).get('decision') != 'include':
             raise ContractError(f'--key solo marca candidatos incluidos: {source_id}.')
         decisions[source_id]['key'] = True
@@ -1316,7 +1318,7 @@ def main(argv=None):
     p = sub.add_parser('screen', help='Decidir los candidatos del cribado sin escribir JSON.'); p.add_argument('run')
     p.add_argument('--include', action='append', metavar='"IDS: RAZÓN"'); p.add_argument('--exclude', action='append', metavar='"IDS: RAZÓN"')
     p.add_argument('--uncertain', action='append', metavar='"IDS: RAZÓN"'); p.add_argument('--exclude-rest', metavar='RAZÓN')
-    p.add_argument('--key', metavar='IDS', help='Incluidos centrales para responder, separados por comas.')
+    p.add_argument('--key', action='append', metavar='IDS', help='Incluidos centrales para responder, separados por comas.')
     p.add_argument('--check', action='store_true', help='Validar sin modificar la corrida.')
     p.add_argument('--seconds', type=int, default=None, metavar='SEGUNDOS',
                    help='Esperar hasta tantos segundos a que el cribado termine antes de responder.')

@@ -2668,3 +2668,12 @@ NotebookLM ni quiero abrir una».
   no por la oración. Ahora se pregunta también por la oración entera: las dos lecturas que se repitieron la objetaron, y en la prueba de las 25
   oraciones el modelo intermedio sigue acertando las 25.
 - **Las referencias, completas.** El agente las recibía enteras y al copiarlas abreviaba autores y revistas. La instrucción lo dice ahora.
+- **La segunda ronda ya no llega tarde.** El agente incluyó 38 de los 40 lugares en la primera, y para los trabajos que todos citan, que vienen en
+  la segunda, quedaron dos. Cuando no alcanza el lugar, EZ dice cuántos quedan, trae los que ya entraron (`included`) y deja cambiar uno por otro
+  con `--exclude` y `--include` juntos.
+- **`--key` repetido marca todos.** Se quedaba con el último sin avisar.
+- **Tres PDFs más se reconocen solos**, de los cuatro que pedían confirmación entre 26: el registro no tenía DOI y la página sí, el DOI venía
+  cortado al final de un renglón, y Zenodo da un número a la obra y otro a cada versión. En los tres la página imprime el título entero y a todos
+  los autores. El cuarto imprime el DOI de otro trabajo y se sigue preguntando.
+- **El material para redactar pesa menos**: el abstract va solo en los estudios que lo hallaron ellos mismos (de 43 a 35 KB en la pregunta de los
+  asistentes de IA).
