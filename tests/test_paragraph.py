@@ -111,7 +111,7 @@ class ParagraphTests(unittest.TestCase):
         # The sentence as it will be read, the study's own inside its page, and what the article is; never the question.
         self.assertIn('Zuñiga (2011) halló que no sube.', sheet)
         self.assertIn(f'»{FOUND}« Nothing else happened there.', sheet)
-        self.assertIn('Zuñiga, 2011: Imaginary study called against', sheet)
+        self.assertIn('Zuñiga, 2011: CLASE: experimento; no dice cuántos; medido. Imaginary study called against', sheet)
         self.assertFalse(list(self.root.rglob('*parrafo*')))
         done = self.compose(self.GOOD)
         self.assertEqual((done['ready'], done['compared_by']), (True, 'otro lector'))

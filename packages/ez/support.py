@@ -14,6 +14,7 @@ statement, because somebody may have written it down as it was.
 from pathlib import Path
 import re
 
+from . import design
 from .contracts import ContractError, digest, now
 from .presenter import short_citation
 from .state import atomic_json, lock, read_json
@@ -23,10 +24,10 @@ STATES = {'supported': 'Con respaldo propio', 'disputed': 'Hay estudios a favor 
           'second_hand': 'De segunda mano: falta el estudio original', 'contradicted': 'Los artículos no lo hallaron, o hallaron lo contrario',
           'unsure': 'Dudosa', 'mentioned_only': 'Sin respaldo: los artículos hablan del tema y no lo dicen',
           'absent': 'Ningún artículo del proyecto habla de esto', 'unread': 'Falta leer algún artículo'}
-USE = {'supported': 'afírmala y cita a los de found; si hay cites_against, dilo',
+USE = {'supported': 'afírmala según lo que permite caution, y cita a los de found; si hay cites_against, dilo',
        'disputed': 'di las dos cosas: quiénes lo hallaron (found) y quiénes no, con su reason. Separa a los que hallaron lo contrario (contradicts) de los que no '
                    'hallaron ese efecto (no_effect): no es lo mismo. Si de un lado no los citas a todos, di '
-                   'cuántos son (count). A los de partly nómbralos con el alcance que dice su reason; si nadie más lo halló, son los que están a favor',
+                   'cuántos son (count), y nunca decidas por cuántos: un experimento y una encuesta no prueban lo mismo (study). A los de partly nómbralos con el alcance que dice su reason; si nadie más lo halló, son los que están a favor',
        'partial': 'escríbela con el alcance que dice reason, no como está, y cita a los de partly',
        'second_hand': 'cita al original que dice who si está en el proyecto; si no, «citado en», y ofrece conseguirlo',
        'contradicted': 'no la afirmes: cuenta lo que hallaron los de contradicts, y que los de no_effect no hallaron ese efecto, que no es lo mismo que lo contrario',
@@ -298,10 +299,14 @@ def sheets(root, project, sources, record, names, label):
         # Only when nobody has anything left to read for the first time: the two kinds of sheet are never given out together.
         files = confirmation(root, project, sources, record, names, label)
         left = sum(pending(record['pairs'][key]) for name in names for sha in speak[name] if (key := pair_key(name, sha)) in record['pairs']) if files else left
+        # What kind of study each one is, asked once per article and only of those that something rests on.
+        if without := design.missing(record, sources, names):
+            files += batched(shelf(root, project).parent, 'estudios', label, design.blocks(root, without, held), design.READER, texts(root, project, sources), 'e')
+            left += len(without)
     return record, left, files, unreadable
 
 
-def batched(folder, kind, label, blocks, instructions, library):
+def batched(folder, kind, label, blocks, instructions, library, mark=''):
     """The sheets, cut so that several readers can work at once, each with the file where its reader writes."""
     batches, files = [], []
     for block in blocks:
@@ -311,7 +316,7 @@ def batched(folder, kind, label, blocks, instructions, library):
     for old in folder.glob(f'{kind}-{label}-*.txt'):
         old.unlink()
     for number, batch in enumerate(batches, 1):
-        sheet, verdicts = folder / f'{kind}-{label}-{number}.txt', folder / f'veredictos-{label}-{number}.txt'
+        sheet, verdicts = folder / f'{kind}-{label}-{number}.txt', folder / f'veredictos-{label}-{mark}{number}.txt'
         sheet.write_text(instructions.format(verdicts=verdicts, texts=library) + '\n\n' + '\n\n\n'.join(batch) + '\n', encoding='utf-8')
         files.append((str(sheet), str(verdicts)))
     return files
@@ -469,15 +474,19 @@ def record_readings(root, project, sources, files, reader):
     if missing and not lines:
         raise ContractError(' '.join(missing))
     known = {pair_key(name, s['content_sha256']): (name, s) for name in load(root, project)['statements'] for s in sources}
-    kept, wrong, second = {}, missing, []
+    kept, wrong, second, cards, articles = {}, missing, [], {}, {design.key(s['content_sha256']): s for s in sources}
     for line in lines:
         # A heading or a count that the reader left in the file is not a reading.
         if not re.match(r'\W*[0-9a-f]{8}\b', line):
             continue
-        if CONFIRMED.fullmatch(line):
-            second.append(line)
-            continue
         try:
+            if (found := re.search(r'[0-9a-f]{8}', line)) and found[0] in articles:
+                sha, card = design.read(root, sources, articles, line)
+                cards[sha] = dict(card, reader=' '.join(reader.split()), read_at=now())
+                continue
+            if CONFIRMED.fullmatch(line):
+                second.append(line)
+                continue
             name, row = judged(root, sources, known, line)
             kept[name] = dict(row, reader=' '.join(reader.split()), read_at=now())
         except ContractError as exc:
@@ -485,6 +494,8 @@ def record_readings(root, project, sources, files, reader):
 
     def apply(record):
         record['pairs'].update(kept)
+        if cards:
+            record.setdefault('studies', {}).update(cards)
         for line in second:
             try:
                 confirm(record, line, ' '.join(reader.split()))
@@ -495,7 +506,8 @@ def record_readings(root, project, sources, files, reader):
 
 
 def standing(record, name):
-    """What a statement is worth with what has been read: its state and, for each kind, the articles with their page and sentence."""
+    """What a statement is worth with what has been read: its state and, for each kind, the articles with their page, their sentence and what
+    kind of study they are."""
     statement, kinds = record['statements'][name], {}
     keys = [pair_key(name, sha) for sha in statement.get('speak', [])]
     rows = [record['pairs'].get(key) for key in keys]
@@ -503,7 +515,14 @@ def standing(record, name):
         if row:
             # The marker names this reading, not the page: a citation has to say what the article is being cited for.
             kinds.setdefault(row['kind'], []).append({**{k: row[k] for k in ('citation', 'page') if row.get(k)}, **({'marker': f'[EZ:{key}]'} if row.get('quote') else {}),
-                                                      **{k: row[k] for k in ('quote', 'who', 'reason') if row.get(k)}})
+                                                      **{k: row[k] for k in ('quote', 'who', 'reason') if row.get(k)},
+                                                      **({'study': design.label(card)} if row['kind'] in design.OWN and (card := record.get('studies', {}).get(row['sha'])) else {})})
+    cards = {kind: [record.get('studies', {}).get(row['sha']) for row in rows if row and row['kind'] == kind] for kind in design.OWN if kind in kinds}
+    known = any(card for held in cards.values() for card in held)
+    for kind, held in cards.items():
+        # The ones that prove more go first: whoever writes takes the first ones.
+        kinds[kind] = [row for _, _, row in sorted((design.weight(card), at, row) for at, (card, row) in enumerate(zip(held, kinds[kind])))]
+    careful = design.caution(cards.get('found') or cards.get('partly')) if known else None
     if 'mentions' in kinds:
         kinds['mentions'] = [row['citation'] for row in kinds['mentions']]
     waiting = sum(not row or pending(row) for row in rows)
@@ -519,7 +538,9 @@ def standing(record, name):
         state = next(found for kind, found in (('contradicts', 'contradicted'), ('no_effect', 'contradicted'), ('partly', 'partial'), ('cites', 'second_hand'), ('cites_against', 'mentioned_only'), ('unsure', 'unsure'),
                                                ('mentions', 'mentioned_only'), (None, 'absent')) if kind in kinds or kind is None)
     count = ', '.join(f'{len(kinds[kind])} {words[len(kinds[kind]) > 1]}' for kind, words in COUNT.items() if kind in kinds)
-    return {'id': name, 'text': statement['text'], 'state': state, **({'count': count} if count else {}), **kinds, **({'waiting': waiting} if waiting else {}),
+    kinds_of_study = {COUNT[kind][len(held) > 1]: design.told(held) for kind, held in cards.items()} if known else {}
+    return {'id': name, 'text': statement['text'], 'state': state, **({'count': count} if count else {}), **({'by_study': kinds_of_study} if kinds_of_study else {}),
+            **({'caution': careful} if careful else {}), **kinds, **({'waiting': waiting} if waiting else {}),
             **({'changes': [explained(change) for change in statement['changes']]} if statement.get('changes') else {}),
             'articles_that_do_not_speak_of_it': len(statement.get('searched', [])) - len(rows)}
 
@@ -657,7 +678,7 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
         # Where the readers wrote is known: listing seven paths in a command is seven chances to get one wrong.
         if not written_down:
             raise ContractError('Ningún lector escribió todavía lo que leyó. Dale a cada uno su archivo de sheets.')
-    changed = settle(root, project)
+    changed, sorted_before = settle(root, project), len(load(root, project).get('studies', {}))
     if verdicts or written_down:
         wrong = record_readings(root, project, sources, verdicts or written_down, reader)
         changed += settle(root, project)
@@ -667,8 +688,10 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
     record = load(root, project)
     own = [name for name, row in record['statements'].items() if label in row['runs']]
     late = [name for name in outdated(root, project, sources) if name not in own]
-    names, target = own + late, run or f'--project {project}'
-    if not own and (run or not (late or verdicts or written_down)):
+    # What was affirmed before EZ asked what kind of study each one is: asked when the project is looked at, not in the middle of another question.
+    untold = [] if run else [name for name in record['statements'] if name not in own + late and design.missing(record, sources, [name])]
+    names, target = own + late + untold, run or f'--project {project}'
+    if not own and (run or not (names or verdicts or written_down)):
         path = shelf(root, project).parent / f'afirmaciones-{label}.txt'
         path.parent.mkdir(parents=True, exist_ok=True)
         saved = [{'id': name, 'text': row['text'], 'state': standing(record, name)['state']} for name, row in record['statements'].items()]
@@ -682,7 +705,7 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
     record, left, files, unreadable = sheets(root, project, sources, record, names, label)
     changed += settle(root, project)
     rows, counted, redo = of_run(root, project, label), len(late), [] if files else outgrown(root, project, current(root, project, sources))
-    confirming = bool(files) and Path(files[0][0]).name.startswith('confirmar')
+    confirming, studying = (any(Path(sheet).name.startswith(kind) for sheet, _ in files) for kind in ('confirmar', 'estudios'))
     against = any(row['kind'] in ('contradicts', 'no_effect', 'cites_against') for change in changed for row in change['articles'])
     tell = ('Empieza por changes, antes que nada: son cosas ya afirmadas a las que algo les cambió, y la persona puede haberlas escrito. Di por qué según lo '
             'que trae cada una: un artículo que entró, uno que se volvió a leer (before: lo que se le había anotado) o why. ' + ('Las que traen un estudio en contra van primero: lee esa página con ez pdf y confirma que hable de las mismas condiciones; si no, '
@@ -703,11 +726,14 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
             **({} if files else {'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in [*rows, *({'state': c['now']} for c in changed)])}}),
             **({'sheets': [Path(sheet).read_text(encoding='utf-8') if show else sheet for sheet, _ in files]} if files else {}),
             'next_action': tell + (('Las líneas de rejected no se guardaron: van otra vez en la lectura. ' if wrong else '')
+                            + ('Los de estudios-… preguntan qué clase de estudio es cada artículo que se va a citar; se pregunta una sola vez. ' if studying else '')
                             + ('Falta confirmar lo que un solo lector dio como hallazgo, que es lo que se va a citar. Son pocas y deciden todo: usa un modelo intermedio, no el más '
                                'económico, y no al que leyó. ' if confirming else '')
                             + f'Dale cada archivo de sheets a un subagente{"" if confirming else " económico"}, todos a la vez, con solo esto: «Lee <archivo> y haz lo que dice al '
                             f'comienzo». Después: ez support {target} --reader "<quién leyó>"' if files else
-                            ('' if changed else 'Los artículos nuevos no cambian nada de lo que ya estaba afirmado: dilo. ')
+                            ('' if changed else 'Ya se sabe qué clase de estudio es cada uno de los que sostienen lo afirmado: ez recall lo trae en study, by_study y caution. '
+                             if len(record.get('studies', {})) > sorted_before else 'Los artículos nuevos no cambian nada de lo que ya estaba afirmado: dilo. ')
                             + f'Para responder algo más con estos artículos: ez support {target} --say <archivo>.' if not rows else
-                            'Escribe la respuesta con statements, cada una según lo que use dice de su state, con la cita y la página de sus artículos. Los '
+                            'Escribe la respuesta con statements, cada una según lo que use dice de su state, con la cita y la página de sus artículos. No cuentes votos: di con '
+                            'qué clase de estudio lo halló cada uno (study, by_study) y cumple caution si lo trae. Los '
                             'de mentions no se citan. Di qué quedó discutido, en parte o sin respaldo, y que lo leyó un lector automático.')}

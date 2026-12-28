@@ -13,6 +13,7 @@ from hashlib import sha256
 from pathlib import Path
 import re
 
+from . import design
 from .contracts import ContractError, digest, now
 from .library import completed, plain
 from .presenter import author_list, surname
@@ -34,8 +35,9 @@ HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con state
        'referencias: donde va una cita pon el marker del estudio, y EZ la escribe. «…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].» da «(García et al., '
        '2011; Li y Wu, 2015)»; «[EZ:en texto a1b2c3d4] hallaron que…» da «García et al. (2011)». Los que hallaron lo contrario van en su propia oración, con '
        'lo que hallaron, y los de no_effect también: no hallar diferencia no es hallar lo contrario. Si unos hallaron una cosa y '
-       'otros otra, di con quiénes o con qué trabajó cada lado (está en quote, en reason o en articles): suele ser lo que los separa. Qué clase de estudio fue '
-       '(experimento, encuesta, revisión) dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
+       'otros otra, di con quiénes o con qué trabajó cada lado (está en quote, en reason o en articles): suele ser lo que los separa. No cuentes '
+       'votos («siete estudios contra tres»): di qué clase de estudio es cada uno de los que pesan (study), empezando por los primeros, que son los que más prueban, y '
+       'cumple caution. Sin study, dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
 
 READER = '''Encargo: compara cada oración de este texto con los estudios que cita, de a uno. No uses nada que sepas del tema ni abras otros
 archivos.
@@ -43,13 +45,13 @@ archivos.
 Debajo de cada oración van sus estudios, cada uno con su [xxxxxxxx] y un trozo de la página, con la frase en que se apoya la cita entre »« .
 Más abajo está cómo empieza cada artículo. Una oración puede hablar de varios: para cada uno busca lo que dice DE ÉL y contesta tres cosas:
 1. ¿Halló eso? La misma relación, en el mismo sentido, sobre lo mismo que midió, con sus condiciones y su cautela.
-2. ¿Es la clase de estudio que dice (experimento, encuesta, longitudinal, revisión…) y con esa gente o ese material? Míralo en cómo empieza.
+2. ¿Es la clase de estudio que dice (experimento, encuesta, longitudinal, revisión…) y con esa gente o ese material? Míralo en CLASE, si la trae, y en cómo empieza.
 3. ¿La cifra es la suya y mide lo que la oración dice que mide?
 
 Es «fiel» si nada de lo que dice de él contradice lo que ves. Resumir, traducir y nombrar una cosa con otras palabras está bien, y un dato de
 contexto que no aparece en lo que tienes no alcanza para objetar.
 Es «no» si la oración dice más que el estudio: suma un hallazgo, lo invierte, lo lleva a casos que no estudió, lo afirma con más seguridad,
-pasa de «puede» a «es» o de «se asocia» a «causa», cambia una cifra o lo que mide, le pone una clase de estudio que no es, o le da lo que
+pasa de «puede» a «es», de «se asocia» a «causa» o de lo que responden las personas a un efecto medido, cambia una cifra o lo que mide, le pone una clase de estudio que no es, o le da lo que
 dijo otro. En la que dice (la oración entera) mira lo que queda sin estudio, casi siempre al final: es «no» si explica, compara o concluye algo
 que ninguno de los suyos dice. En la que dice (sin cita), si cuenta un hallazgo que las demás no traen; si presenta, une o resume, es fiel.
 
@@ -258,7 +260,8 @@ def compared(root, project, record, rows, sources, key, reader=None, verdicts=No
                 f'[{name}] {study["citation"]}, p. {study["page"]}, {study["role"]}' + (f' ({study["detail"]})' if study.get('detail') else '') + ': '
                 + around(root, sources[study['sha']], study['page'], study['quote']) if study else f'[{name}] ({"la oración entera" if row["studies"] else "sin cita"})' for name, study in parts(row))])
                 for row in left)
-            + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n' + '\n\n'.join(f'{name}: {opening(sources[sha], page_cache(root, sources[sha]))}' for sha, name in starts.items()) + '\n', encoding='utf-8')
+            + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n' + '\n\n'.join(f'{name}: ' + (f'CLASE: {design.label(card)}. ' if (card := record.get('studies', {}).get(sha)) else '')
+                                                              + opening(sources[sha], page_cache(root, sources[sha])) for sha, name in starts.items()) + '\n', encoding='utf-8')
     return readings, len(left), sheet.read_text(encoding='utf-8') if show and left else str(sheet), str(target), wrong
 
 
@@ -312,7 +315,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
         row = record['pairs'][name]
         detail = row.get('reason') or row.get('who')
         return {'citation': ', '.join(filter(None, names[row['sha']])), 'sha': row['sha'], 'page': row['page'], 'role': ROLE[row['kind']], 'quote': row['quote'],
-                **({'detail': detail} if detail else {})}
+                **({'detail': detail} if detail else {}), **({'study': design.label(card)} if (card := record.get('studies', {}).get(row['sha'])) else {})}
     lines, trace = {}, []
     for number, sentence, held in rows:
         told = {record['pairs'][name]['sha'] for mark in MARK.finditer(sentence) if mark[1].strip() for name in re.split(r'\s*[,;]\s*', mark[2].lower())}
@@ -357,7 +360,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     for row in trace:
         if row['studies']:
             body += [f'**{row["sentence"]}**', '']
-            body += [f'- {s["citation"]}, p. {s["page"]}: {s["role"]}' + (f' ({s["detail"]})' if s.get('detail') else '') + f'. «{s["quote"]}»' for s in row['studies']]
+            body += [f'- {s["citation"]}, p. {s["page"]}: {s["role"]}' + (f' ({s["detail"]})' if s.get('detail') else '') + f'. «{s["quote"]}»' + (f' Es {s["study"]}.' if s.get('study') else '') for s in row['studies']]
             body.append('')
     content = '\n'.join(body).rstrip() + '\n'
     folder = Path(ensure(root, project)['reports'])

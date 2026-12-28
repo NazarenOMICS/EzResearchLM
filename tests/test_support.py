@@ -53,15 +53,27 @@ class SupportTests(unittest.TestCase):
 
     @staticmethod
     def confirmed(value, line='sí'):
-        """Whether what is left is to confirm, with every finding confirmed by a second reader."""
-        if not value.get('sheets') or not Path(value['sheets'][0]).name.startswith('confirmar'):
+        """Whether what is left is to confirm, with every finding confirmed by a second reader and every study told apart."""
+        if not value.get('sheets') or not Path(value['sheets'][0]).name.startswith(('confirmar', 'estudios')):
             return False
         for sheet in value['sheets']:
             text = Path(sheet).read_text(encoding='utf-8')
+            if Path(sheet).name.startswith('estudios'):
+                SupportTests.studied(text)
+                continue
             Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text(
                 '\n'.join(f'{name}: ' + ('sí, al revés' if line == 'sí' and against else line) for name, against in
                           re.findall(r'^\[([0-9a-f]{8})\].*\n.*quedó (?:A FAVOR|(EN CONTRA))', text, re.M)), encoding='utf-8')
         return True
+
+    @staticmethod
+    def studied(text, said='experimento | no dice cuántos | medido'):
+        """Every article of a sheet told to be an experiment, with a sentence of its last page."""
+        folder, lines = Path(re.search(r'busca en (.+?)\\<artículo>', text)[1]), []
+        for name, card in re.findall(r'^ARTÍCULO (\w+) \[([0-9a-f]{8})\]', text, re.M):
+            *_, number, page = re.split(r'=====.*?-p(\d+) =====', (folder / f'{name}.txt').read_text(encoding='utf-8'))
+            lines.append(f'{card}: {said} | p{number}: ' + ' '.join(page.split()[:12]))
+        Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text('\n'.join(lines), encoding='utf-8')
 
     def judge(self, claim=CLAIM, reader='otro lector', run=None, second='sí', **verdicts):
         from ez.contracts import digest
@@ -103,7 +115,7 @@ class SupportTests(unittest.TestCase):
     def test_a_finding_is_not_cited_until_a_second_reader_confirms_it(self):
         self.say()
         value = self.judge(**self.ALL, second=None)
-        self.assertEqual((value['unread'], value['statements'][0]['state']), (2, 'unread'))
+        self.assertEqual((value['unread'], value['statements'][0]['state']), (4, 'unread'))
         self.assertIn('Falta confirmar', value['next_action'])
         sheet = Path(value['sheets'][0]).read_text(encoding='utf-8')
         self.assertIn(f'Afirmación: {CLAIM}\n  El lector dice que quedó A FAVOR.', sheet)

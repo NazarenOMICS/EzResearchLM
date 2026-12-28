@@ -142,6 +142,8 @@ def statement_lines(statements):
              'comprobó que cada cita esté en su página.', '']
     for found in statements:
         lines += [f'### {found["text"]}', '', f'**{STATES[found["state"]]}**' + (f': {found["count"]}.' if found.get('count') else '.'), '']
+        if found.get('by_study'):
+            lines += ['Qué clase de estudios son: ' + '; '.join(f'{side}: {kinds}' for side, kinds in found['by_study'].items()) + '.' + (f' **{found["caution"]}**' if found.get('caution') else ''), '']
         for change in found.get('changes', []):
             came, again = ('; '.join(f'{where(row)} ({NEWS_WORDS.get(row["kind"], KIND_NAMES[row["kind"]])}' + (f'; antes: {row["before"]}' if row.get('before') else '') + ')'
                                      for row in change['articles'] if bool(row.get('before')) == read) for read in (False, True))
@@ -151,7 +153,7 @@ def statement_lines(statements):
         for kind, label in (('found', 'Lo halló'), ('contradicts', 'Halló lo contrario'), ('no_effect', 'No halló ese efecto'), ('partly', 'Lo halló en parte'), ('cites', 'Lo toma de otro trabajo'), ('cites_against', 'Cita a otro trabajo que halló lo contrario')):
             for row in found.get(kind, []):
                 detail = row.get('reason') or row.get('who')
-                lines.append(f'- {label}: {where(row)}' + (f' ({detail})' if detail else '') + f': «{row["quote"]}» `{row["marker"]}`')
+                lines.append(f'- {label}: {where(row)}' + (f' ({detail})' if detail else '') + f': «{row["quote"]}»' + (f' Es {row["study"]}.' if row.get('study') else '') + f' `{row["marker"]}`')
         if found.get('unsure'):
             lines.append('- Dudosos: ' + '; '.join(f'{row["citation"]} ({row["reason"]})' for row in found['unsure']) + '.')
         if found.get('mentions'):
