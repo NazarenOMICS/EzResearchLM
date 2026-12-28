@@ -2769,4 +2769,5 @@ la primera, y el lector que compara frenó dos mal puestas («asignación aleato
   Mide 26.600: la ficha va una vez por artículo y reemplaza al resumen, y de quien lo toma de otro va solo de quién.
 - **«Una encuesta halló un aumento».** `caution` separa ahora, dentro de un mismo lado, a los que midieron de los que preguntaron.
 - **«Dos estudios no hallaron diferencias», y eran tres.** Un párrafo tiene que elegir, pero no en silencio: `left_out` dice, antes de comparar y al entregar, qué estudios que
-  hallaron algo sobre lo mismo no se nombran, los que más prueban primero. Queda también en el informe.
+  hallaron algo sobre lo mismo no se nombran, los que más prueban primero. Queda también en el informe. El aviso solo no alcanzó: el agente pasó la lista y dejó
+  «dos estudios», así que `check` rechaza un número que no cuenta a todos los que hallaron lo mismo.

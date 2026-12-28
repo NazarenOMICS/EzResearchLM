@@ -41,8 +41,7 @@ HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con state
        'votos («siete estudios contra tres»): di qué clase de estudio es cada uno de los que pesan (study, en articles), empezando por los primeros, que son los que más prueban, y '
        'cumple caution. by_study dice cuántos de cada clase hay de cada lado. Sin study, dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
 
-LEFT_OUT = ('left_out son los que hallaron algo sobre lo mismo y el texto no nombra. Si el texto da un número («dos estudios no hallaron…»), tiene que contarlos o no darlo; y si uno prueba '
-            'más que otro que sí está (study), ponlo. Corrige eso antes de que otro lo lea. ')
+LEFT_OUT = ('left_out son los que hallaron algo sobre lo mismo y el texto no nombra: si uno prueba más que otro que sí está (study), ponlo antes de que otro lo lea. ')
 
 READER = '''Encargo: compara cada oración de este texto con los estudios que cita, de a uno. No uses nada que sepas del tema ni abras otros
 archivos.
@@ -163,6 +162,9 @@ def opposite(record, one, other):
     return one != other and len(both) > 1 and all(roles[one][sha] != roles[other][sha] for sha in both)
 
 
+COUNTED = re.compile(r'\b(?:un solo|una sola|un único|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|\d+)\s+(?:estudios?|trabajos?|investigaci(?:ones|ón)|artículos?)\b', re.I)
+
+
 def check(record, sources, late, text):
     """(problems, [(line, sentence, [pairs])]): everything a program can tell is wrong with the draft, all at once."""
     from .support import standing
@@ -214,6 +216,13 @@ def check(record, sources, late, text):
             held = [row for kind in other for row in found.get(kind, [])]
             if held and any(SIDES[kind] == side for kind in kinds) and not kinds & set(other) and not told & {record['pairs'][row['marker'][4:-1]]['sha'] for row in held}:
                 problems.append(f'{what}: el borrador calla a los que {says}: ' + '; '.join(f'{row["citation"]} {row["marker"]}' for row in held) + '. Cuéntalo.')
+    cited_somewhere = set().union(*cited.values()) if cited else set()
+    for _, sentence, pairs in rows:
+        if counted := COUNTED.search(ANY_MARK.sub(' ', sentence)):
+            same = {(record['pairs'][name]['statement'], record['pairs'][name]['kind']) for name in pairs}
+            if missing := sorted({row['citation'] for row in record['pairs'].values() if (row['statement'], row['kind']) in same and row['kind'] in design.OWN
+                                  and row['sha'] in known - cited_somewhere}):
+                problems.append(f'«{" ".join(ANY_MARK.sub("", sentence).split())[:70]}…»: dice «{counted[0]}» y hay más que lo hallaron igual: {"; ".join(missing)}. Cuéntalos o saca el número.')
     if not used and not problems:
         problems.append('El borrador no cita ningún estudio. ' + HOW)
     return list(dict.fromkeys(problems)), rows
