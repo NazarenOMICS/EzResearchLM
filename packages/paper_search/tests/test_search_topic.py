@@ -18,6 +18,25 @@ class TestSearchTopic(unittest.TestCase):
         self.assertEqual([(r["title"], r["doi"], r["authors"], r["queries"]) for r in records],
                          [("A work", "10.1/X", "Ana B", ["query"])])
 
+    def test_where_a_work_was_published_reaches_the_record_and_a_repository_is_not_a_journal(self):
+        from unittest.mock import Mock
+        from paper_search_mcp.academic_platforms.openalex import OpenAlexSearcher
+
+        def item(kind, **biblio):
+            return {"id": "https://openalex.org/W1", "title": "A work", "biblio": biblio,
+                    "primary_location": {"landing_page_url": "https://example.org/1", "source": {"display_name": "Somewhere", "type": kind}}}
+        searcher = OpenAlexSearcher()
+        searcher.session = Mock()
+        searcher.session.get.return_value = Mock(status_code=200, json=lambda: {"results": [
+            item("journal", volume="7", issue="2", first_page="10", last_page="19"), item("journal", first_page="104", last_page="104"),
+            item("repository", volume="7"), {"id": "https://openalex.org/W2", "title": "Another", "primary_location": None}]})
+        records = [search_topic.record_from_paper(paper, "query", "openalex") for paper in searcher.search("query", 5)]
+        self.assertEqual([{key: record[key] for key in search_topic.PUBLISHED_IN if key in record} for record in records],
+                         [{"journal": "Somewhere", "volume": "7", "issue": "2", "pages": "10-19"}, {"journal": "Somewhere", "pages": "104"}, {}, {}])
+        # A richer record without its journal takes it, with its volume, from the poorer one.
+        merged = search_topic.merge_records(dict(records[2], abstract="Text", doi="10.1/x"), records[0])
+        self.assertEqual((merged["doi"], merged["journal"], merged["volume"]), ("10.1/x", "Somewhere", "7"))
+
     def base_record(self, **overrides):
         record = {
             "title": "Comparative proteome analysis of Mycobacterium smegmatis in response to ethambutol",

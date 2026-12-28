@@ -371,6 +371,8 @@ def export_bibliography(sources, kind='bibtex'):
             for tag, field in (('PY', 'year'), ('JO', 'journal'), ('VL', 'volume'), ('IS', 'issue'), ('SP', 'pages'), ('DO', 'doi')):
                 if source.get(field):
                     lines.append(f'{tag}  - {source[field]}')
+            if source.get('url') and not source.get('doi'):
+                lines.append(f'UR  - {source["url"]}')
             if source.get('pmid'):
                 lines.append(f'AN  - PMID:{source["pmid"]}')
             chunks.append('\n'.join(lines + ['ER  - ']))
@@ -382,7 +384,7 @@ def export_bibliography(sources, kind='bibtex'):
         fields = [('title', '{' + str(source.get('title', '')) + '}'), ('author', ' and '.join(a for a in authors if a)),
                   ('year', source.get('year')), ('journal', source.get('journal')), ('volume', source.get('volume')),
                   ('number', source.get('issue')), ('pages', source.get('pages') or source.get('article_number')), ('doi', source.get('doi')),
-                  ('pmid', source.get('pmid'))]
+                  ('pmid', source.get('pmid')), ('url', None if source.get('doi') else source.get('url'))]
         body = ',\n'.join(f'  {name} = {{{value}}}' if name != 'title' else f'  title = {value}' for name, value in fields if value)
         chunks.append(f'@article{{{citation_key(source, used)},\n{body}\n}}')
     return '\n\n'.join(chunks) + '\n'

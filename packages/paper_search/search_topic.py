@@ -69,13 +69,21 @@ def extract_ids(paper: Paper) -> tuple[str | None, str | None]:
     return pmid, pmcid
 
 
+PUBLISHED_IN = ("journal", "volume", "issue", "pages")
+
+
 def record_from_paper(paper: Paper, query: str, source: str) -> dict[str, Any]:
     pmid, pmcid = extract_ids(paper)
     authors = (list(paper.authors) if any(isinstance(author, dict) for author in paper.authors)
                else "; ".join(paper.authors) if paper.authors else "")
     year = year_from_paper(paper)
     url = paper.url or ""
+    extra = paper.extra or {}
+    journal = extra.get("journal") or extra.get("container_title")
+    # Where it was published: a work without DOI has nowhere else to take its reference from.
+    published_in = {"journal": journal, **{key: str(extra[key]) for key in PUBLISHED_IN[1:] if extra.get(key)}} if journal else {}
     return {
+        **published_in,
         "title": paper.title,
         "authors": authors,
         "year": year,
@@ -121,6 +129,10 @@ def merge_records(best: dict[str, Any], candidate: dict[str, Any]) -> dict[str, 
     for field in ("doi", "pmid", "pmcid", "abstract", "url", "pdf_url", "tgz_url", "year", "authors", "paper_id"):
         if not primary.get(field) and secondary.get(field):
             primary[field] = secondary[field]
+
+    # The volume and pages go with their journal, never with another's.
+    if not primary.get("journal"):
+        primary.update({key: secondary[key] for key in PUBLISHED_IN if secondary.get(key)})
 
     primary["is_oa"] = bool(primary.get("is_oa") or secondary.get("is_oa"))
     primary["oa_sources"] = sorted(set((primary.get("oa_sources") or []) + (secondary.get("oa_sources") or [])))

@@ -104,9 +104,21 @@ class OpenAlexSearcher(PaperSource):
                 pdf_url = ""
 
                 primary_location = item.get("primary_location")
+                published_in = {}
                 if primary_location:
                     url = primary_location.get("landing_page_url", "")
                     pdf_url = primary_location.get("pdf_url", "")
+                    venue = primary_location.get("source") or {}
+                    # A repository keeps a copy; it is not where the work was published.
+                    if venue.get("type") in ("journal", "conference", "book series"):
+                        biblio = item.get("biblio") or {}
+                        first, last = biblio.get("first_page"), biblio.get("last_page")
+                        published_in = {
+                            "journal": venue.get("display_name"),
+                            "volume": biblio.get("volume"),
+                            "issue": biblio.get("issue"),
+                            "pages": f"{first}-{last}" if first and last and first != last else first,
+                        }
 
                 if not url:
                     url = item.get("id", "")
@@ -145,6 +157,7 @@ class OpenAlexSearcher(PaperSource):
                         categories=concepts[:5],  # Keep top 5 concepts to reduce size
                         doi=doi,
                         citations=item.get("cited_by_count", 0),
+                        extra={k: v for k, v in published_in.items() if v},
                     )
                 )
 

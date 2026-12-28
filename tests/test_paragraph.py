@@ -76,7 +76,7 @@ class ParagraphTests(unittest.TestCase):
         self.assertTrue(value['valid'], value)
         # Two works that would both read «Pérez et al., 2011» are told apart, and what is second hand says so.
         self.assertEqual(value['text'], 'En ensayos cálidos el contador azul sube de 12 a 30 unidades (Example, 2011, citado en Pérez et al., 2011b; Pérez et al., 2011a). '
-                                        'En cambio, Zuñiga (2011) halló que no sube (Zuñiga, 2011).')
+                                        'En cambio, Zuñiga (2011) halló que no sube.')
         self.assertEqual(value['references'][0], 'Pérez, A. M., Li, W. y Doe, J. (2011a). Imaginary study called found. *Journal of Fiction*, *7*(2), 10–19. '
                                                  'https://doi.org/10.0000/found')
         self.assertTrue(value['references'][2].startswith('Zuñiga, J.-L. (2011). '))
@@ -109,7 +109,7 @@ class ParagraphTests(unittest.TestCase):
         self.assertNotIn('text', value)
         sheet = Path(value['sheet']).read_text(encoding='utf-8')
         # The sentence as it will be read, the study's own inside its page, and what the article is; never the question.
-        self.assertIn('Zuñiga (2011) halló que no sube (Zuñiga, 2011).', sheet)
+        self.assertIn('Zuñiga (2011) halló que no sube.', sheet)
         self.assertIn(f'»{FOUND}« Nothing else happened there.', sheet)
         self.assertIn('Zuñiga, 2011: Imaginary study called against', sheet)
         self.assertFalse(list(self.root.rglob('*parrafo*')))
@@ -199,6 +199,19 @@ class ParagraphTests(unittest.TestCase):
 
     def test_a_marker_that_repeats_its_prefix_is_the_same_marker(self):
         self.assertEqual(self.compose(self.GOOD.replace('<found>, <taken>', '<found>, EZ:<taken>'))['text'], self.compose(self.GOOD)['text'])
+
+    def test_a_study_named_in_the_sentence_is_not_cited_again_in_parentheses(self):
+        value = self.compose('[EZ:en texto <found>] y otros [EZ:<found>, <taken>] vieron que sube. En cambio, [EZ:en texto <against>] halló que no [EZ:<against>] y nada más.')
+        self.assertEqual(value['text'], 'Pérez et al. (2011a) y otros (Example, 2011, citado en Pérez et al., 2011b) vieron que sube. En cambio, Zuñiga (2011) halló que no y nada más.')
+
+    def test_a_reference_without_doi_says_where_it_is_and_what_is_missing(self):
+        from ez.paragraph import reference
+        source = {'title': 'An imaginary study', 'authors': [{'family': 'Li', 'given': 'Wei'}], 'url': 'https://journal.example/view/7'}
+        self.assertEqual(reference(source, '2020'), 'Li, W. (2020). An imaginary study. [COMPLETAR dónde se publicó]. https://journal.example/view/7')
+        published = dict(source, journal='Journal of Fiction', volume='7', issue='2', pages='10-19')
+        self.assertEqual(reference(published, '2020'), 'Li, W. (2020). An imaginary study. *Journal of Fiction*, *7*(2), 10–19. https://journal.example/view/7')
+        self.assertEqual(reference(dict(source, url='https://openalex.org/W1'), '2020'), 'Li, W. (2020). An imaginary study. [COMPLETAR dónde se publicó].')
+        self.assertTrue(reference(dict(source, doi='10.0000/x'), '2020').endswith('An imaginary study. https://doi.org/10.0000/x'))
 
     def test_an_article_without_record_leaves_a_visible_gap_and_not_a_file_name(self):
         make_pdf(self.papers / '1.400.pdf', ['A study nobody has a record of\nIntroduction\nA town.', f'Results\n{FOUND} It was so.'])

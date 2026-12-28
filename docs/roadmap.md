@@ -2687,3 +2687,15 @@ qué artículo clave no se pudo bajar. Unos cinco minutos se fueron en la espera
   respuesta ni el párrafo pueden callar a los que lo hallaron en parte. Lo ya guardado se corrige solo la próxima vez que se consulta, y se avisa
   como cambio.
 - **No se midió cuánto acierta en este tema**: no hay clave. Se leyó la respuesta contra lo que EZ registró, no contra los artículos.
+
+**El párrafo para la tesis, pedido después:** 9 minutos y 1,88 USD más, así que de la pregunta al párrafo con sus referencias fueron 34 minutos y
+6,95 USD. El segundo lector objetó dos oraciones: una atribuía a un estudio algo que ese estudio citaba de otro, y otra le atribuía a un factor lo que
+el artículo decía de otro. El agente corrigió las dos. Salieron tres cosas para EZ:
+
+- **Una referencia sin revista ni DOI pasaba sin aviso.** La búsqueda en OpenAlex y en Crossref traía revista, volumen y páginas, y EZ los descartaba;
+  de los 40 artículos elegidos, 7 no tienen DOI y no había de dónde completarlos. Ahora se guardan. Un repositorio no cuenta como revista. Si aun así
+  falta, la referencia dice `[COMPLETAR dónde se publicó]`, da el enlace y sale en `incomplete_references`.
+- **El volumen y las páginas salen de un solo registro**, el de la editorial cuando está: juntar páginas de un índice con el número de artículo de la
+  editorial da una referencia que no es ninguna de las dos.
+- **«Bloom et al. (2015) hallaron… (Bloom et al., 2015)»**: si el estudio ya se nombra en la oración, EZ no repite el paréntesis. Lo de segunda mano
+  lo conserva, porque ahí va el «citado en».

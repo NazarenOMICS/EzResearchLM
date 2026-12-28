@@ -104,7 +104,9 @@ def completed(root, sources, lookup):
         record = held.get(str(source.get('doi') or '').casefold()) or {}
         # A wrong DOI in an index would put another work's reference under a right sentence.
         same = record.get('authors') and (plain(record['title']) in plain(source.get('title')) or plain(source.get('title')) in plain(record['title']))
-        result.append(dict(source, **{k: v for k, v in record.items() if v}) if same and source.get('title') else source)
+        # Volume and pages come whole from one record: an index's pages next to the publisher's article number would be neither.
+        rest = {k: v for k, v in source.items() if k not in ('volume', 'issue', 'pages', 'article_number')}
+        result.append(dict(rest, **{k: v for k, v in record.items() if v}) if same and source.get('title') else source)
     return result
 
 
@@ -144,7 +146,10 @@ def reference(source, year):
         elif source.get('article_number'):
             line += f', Artículo {source["article_number"]}'
         line += '.'
-    return line + (f' https://doi.org/{source["doi"]}' if source.get('doi') else '')
+    if source.get('doi'):
+        return line + f' https://doi.org/{source["doi"]}'
+    url = str(source.get('url') or '')
+    return line + ('' if source.get('journal') else ' [COMPLETAR dónde se publicó].') + (f' {url}' if re.match(r'https?://(?!openalex\.org/)', url) else '')
 
 
 def original(root, source, who):
@@ -310,7 +315,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
             by_original[name] = original(root, by_hash[row['sha']], row.get('who'))
             second_hand.append({'original': row.get('who'), 'read_in': ', '.join(filter(None, names[row['sha']]))})
 
-    def write(match):
+    def write(match, told=()):
         held = list(dict.fromkeys(re.split(r'\s*[,;]\s*', match[2].lower())))
         if match[1].strip():
             parts = []
@@ -320,6 +325,10 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
             parts = list(dict.fromkeys(parts))
             return parts[0] if len(parts) == 1 else ', '.join(parts[:-1]) + ' y ' + parts[-1]
         parts = []
+        # Named in the sentence itself, its year is already there: APA does not repeat it in parentheses.
+        held = [name for name in held if name in by_original or record['pairs'][name]['sha'] not in told]
+        if not held:
+            return ''
         for name in held:
             where = ', '.join(filter(None, names[record['pairs'][name]['sha']]))
             parts.append((f'{by_original[name]}, citado en {where}' if by_original[name] else f'citado en {where}') if name in by_original else where)
@@ -332,7 +341,9 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
                 **({'detail': detail} if detail else {})}
     lines, trace = {}, []
     for number, sentence, held in rows:
-        written = re.sub(r'\s+([.,;:])', r'\1', MARK.sub(write, sentence))
+        told = {record['pairs'][name]['sha'] for mark in MARK.finditer(sentence) if mark[1].strip() for name in re.split(r'\s*[,;]\s*', mark[2].lower())}
+        written = re.sub(r'\s+([.,;:])', r'\1', MARK.sub(lambda mark: write(mark, told), sentence))
+        written = re.sub(r'(?<=\S) {2,}', ' ', written) if told else written
         lines.setdefault(number, []).append(written)
         if held or len(sentence) >= 40 and not sentence.startswith(('#', '>', '|')):
             # With its studies: if one of them is read again and says something else, the sentence is compared again.
