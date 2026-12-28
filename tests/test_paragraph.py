@@ -168,6 +168,16 @@ class ParagraphTests(unittest.TestCase):
         [change] = self.judge(later='contradice: no subió | p2: We found that the blue counter did not rise after two weeks of warm trials.')['changes']
         self.assertEqual(change['written_in'], [link])
 
+    def test_a_paragraph_that_cites_a_study_for_what_it_no_longer_says_is_named(self):
+        link = self.compose(self.GOOD)['file_link']
+        self.assertNotIn('paragraphs_to_redo', support.review(self.root, 'p'))
+        # The statement is worth the same, disputed with one study less behind it, and what was written is no longer true.
+        value = self.judge(taken='menciona')
+        self.assertNotIn('changes', value)
+        self.assertEqual(value['paragraphs_to_redo'][0]['file_link'], link)
+        self.assertEqual([(row['was'], row['now']) for row in value['paragraphs_to_redo'][0]['studies']], [('lo toma de otro', 'solo lo menciona')])
+        self.assertIn('paragraphs_to_redo', value['next_action'])
+
     def test_a_corrected_draft_replaces_its_paragraph_but_not_what_the_person_wrote_in_it(self):
         first = Path(self.compose(self.GOOD)['file'])
         self.assertEqual(Path(self.compose(self.GOOD.replace('En cambio, ', ''))['file']), first)

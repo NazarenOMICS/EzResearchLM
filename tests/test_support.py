@@ -100,8 +100,8 @@ class SupportTests(unittest.TestCase):
         self.assertEqual((value['unread'], value['statements'][0]['state']), (2, 'unread'))
         self.assertIn('Falta confirmar', value['next_action'])
         sheet = Path(value['sheets'][0]).read_text(encoding='utf-8')
-        self.assertIn(f'halló esto: {CLAIM}', sheet)
-        self.assertIn(f'halló lo contrario de esto: {CLAIM}', sheet)
+        self.assertIn(f'Afirmación: {CLAIM}\n  El lector dice que quedó A FAVOR.', sheet)
+        self.assertIn(f'Afirmación: {CLAIM}\n  El lector dice que quedó EN CONTRA: no subió', sheet)
         self.assertIn(f'»{AGAINST}«', sheet)
         self.assertNotIn(TAKEN, sheet)
         # When the two disagree, what claims less stays, with its reason.

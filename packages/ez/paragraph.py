@@ -346,7 +346,8 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     file.with_suffix('.bib').write_text(export_bibliography(listed), encoding='utf-8')
 
     def keep(held):
-        held.setdefault('paragraphs', {})[key] = {'file': str(file), 'sha256': sha256(file.read_bytes()).hexdigest(), 'statements': used, 'at': now()}
+        held.setdefault('paragraphs', {})[key] = {'file': str(file), 'sha256': sha256(file.read_bytes()).hexdigest(), 'statements': used, 'at': now(),
+                                                  'pairs': {name: record['pairs'][name]['kind'] for name in pairs}}
     save(root, project, keep)
     return {'kind': 'paragraph', 'valid': True, 'ready': True, 'text': prose, 'references': references,
             **({'second_hand': second_hand} if second_hand else {}), **({'may_be_second_hand': cut} if cut else {}), **({'incomplete_references': gaps} if gaps else {}),

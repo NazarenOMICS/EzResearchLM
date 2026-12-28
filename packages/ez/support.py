@@ -35,6 +35,8 @@ USE = {'supported': 'afírmala y cita a los de found; si hay cites_against, dilo
 # What an article can bring to a statement that is worth telling, the most serious first.
 COUNT = {'found': ('lo halló', 'lo hallaron'), 'partly': ('lo halló en parte', 'lo hallaron en parte'), 'contradicts': ('halló lo contrario', 'hallaron lo contrario'),
          'cites': ('lo toma de otro', 'lo toman de otros'), 'cites_against': ('cita lo contrario', 'citan lo contrario')}
+KIND_NAMES = {'found': 'lo halló', 'partly': 'lo halló en parte', 'contradicts': 'halló lo contrario', 'cites': 'lo toma de otro', 'cites_against': 'cita lo contrario',
+              'mentions': 'solo lo menciona', 'unsure': 'dudoso'}
 NEWS = ['contradicts', 'cites_against', 'found', 'partly']
 MATCH, PAGES, BEFORE, AFTER, SHEET = 0.30, 2, 350, 250, 45000
 VERDICT = re.compile(r'\W*([0-9a-f]{8})\W*:\s*(hall[oó]|cita en contra|cita|contradice|en parte|menciona|dudoso)\b\s*(?:a\b)?\s*:?\s*(.*?)\s*'
@@ -81,15 +83,17 @@ Después responde solo cuántos hay de cada clase.
 CONFIRM = '''Encargo: otro lector dice que cada uno de estos artículos halló algo, y hay que confirmarlo antes de citarlo en una tesis. Desconfía de lo que
 dice. No uses nada que sepas del tema.
 
-De cada artículo tienes cómo empieza y qué concluye, y de cada cosa que le atribuyen, la frase en que se apoya el lector, entre »« dentro de
-su página. Si con eso no alcanza, busca en {texts}\\<artículo>.txt, que lo trae entero, por página.
+De cada artículo tienes cómo empieza y qué concluye. De cada cosa que le atribuye el lector tienes una afirmación, si el artículo quedó A FAVOR
+o EN CONTRA de ella, y la frase en que se apoya, entre »« dentro de su página. Si con eso no alcanza, busca en {texts}\\<artículo>.txt, que
+lo trae entero, por página.
 
 Responde «sí» solo si las tres son ciertas:
-1. Es un resultado del propio artículo: sale de lo que midió, calculó o modeló o, si es una revisión, de su propio análisis. No lo es si lo
-   cuenta de otros trabajos, si lo da por sabido o si lo propone como explicación posible.
+1. Es un resultado del propio artículo. Vale lo que midió, lo que calculó, lo que le dio un modelo o una simulación suyos y, si es una
+   revisión, lo que concluye de su propio análisis. No vale lo que cuenta de otros trabajos, lo que da por sabido ni lo que propone como
+   explicación posible.
 2. En lo que estudió se dan las condiciones que pone la afirmación (cuando…, si…, a igual…, los que…).
-3. Le salió eso mismo, o lo contrario si es lo que dice el lector, sin que tengas que deducirlo tú de otra cosa. «No hay tal efecto» es lo
-   contrario. Que haya estudiado un solo material o un solo rango no importa.
+3. A FAVOR: le salió lo que dice la afirmación. EN CONTRA: le salió lo opuesto, o que ese efecto no existe o es despreciable. Lo tiene que
+   decir el artículo, sin que lo deduzcas tú. Que haya estudiado un solo material o un solo rango no importa.
 
 Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más:
 <xxxxxxxx>: sí
@@ -418,7 +422,8 @@ def confirmation(root, project, sources, record, names, label):
         if rows:
             pages = page_cache(root, source)
             blocks.append(f'ARTÍCULO {held[source["content_sha256"]]}\n\nEMPIEZA: {front(pages, 1500)}\n\nCONCLUYE: {conclusion(pages, 1000) or "(sin apartado de conclusiones)"}\n\n'
-                          + '\n\n'.join(f'[{key}] El lector dice que halló {"esto" if row["kind"] == "found" else "lo contrario de esto"}: {record["statements"][row["statement"]]["text"]}\n'
+                          + '\n\n'.join(f'[{key}] Afirmación: {record["statements"][row["statement"]]["text"]}\n  El lector dice que quedó '
+                                        + ('A FAVOR.' if row['kind'] == 'found' else f'EN CONTRA: {row["reason"]}') + '\n'
                                         f'  p{row["page"]}: {around(root, source, row["page"], row["quote"])}' for key, row in rows))
     return batched(folder, 'confirmar', label, blocks, CONFIRM, texts(root, project, sources) if blocks else '')
 
@@ -538,6 +543,18 @@ def written_in(record, name):
     return [link(row['file']) for row in record.get('paragraphs', {}).values() if name in row['statements'] and Path(row['file']).is_file()]
 
 
+def outgrown(record):
+    """The cited paragraphs that rest on a reading that has changed since: a study they cite for something it is no longer said to have found."""
+    from .workspace import link
+    found = []
+    for row in record.get('paragraphs', {}).values():
+        changed = [{'citation': now_['citation'], 'was': KIND_NAMES[kind], 'now': KIND_NAMES[now_['kind']], **({'reason': why} if (why := now_.get('reason') or now_.get('who')) else {})}
+                   for name, kind in row.get('pairs', {}).items() if (now_ := record['pairs'][name])['kind'] != kind]
+        if changed and Path(row['file']).is_file():
+            found.append({'file_link': link(row['file']), 'studies': changed})
+    return found
+
+
 def outdated(root, project, sources=None):
     """{statement: how many articles of the project it has not been compared with} of the ones that already had a worth."""
     from .library import project_sources
@@ -625,16 +642,21 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
                                + f' Después: ez support {target} --say "{path}"'}
     record, left, files, unreadable = sheets(root, project, sources, record, names, label)
     changed += settle(root, project)
-    rows, counted = of_run(root, project, label), len(late)
+    rows, counted, redo = of_run(root, project, label), len(late), [] if files else outgrown(current(root, project, sources))
+    confirming = bool(files) and Path(files[0][0]).name.startswith('confirmar')
     against = any(row['kind'] in ('contradicts', 'cites_against') for change in changed for row in change['articles'])
     tell = ('Empieza por changes, antes que nada: es lo que los artículos nuevos le cambian a cosas que ya estaban afirmadas, y la persona puede haberlas '
             'escrito. ' + ('Las que traen un estudio en contra van primero: lee esa página con ez pdf y confirma que hable de las mismas condiciones; si no, '
                            'corrige ese juicio con una línea «<pair>: menciona» en un archivo, --verdicts <archivo> --reader "<quién>". ' if against else '')
             + ('Si trae written_in, ya está en un párrafo citado: dile cuál y ofrécele rehacerlo. ' if any(written_in(record, row['id']) for row in changed) else '')
             + 'Di qué decía (was), qué vale ahora (now) y muestra la frase del artículo. ' if changed else '')
+    if redo:
+        tell += ('Los párrafos de paragraphs_to_redo ya están escritos y citan un estudio por algo que ya no se sostiene (was, now): dile cuál y qué cita, y ofrécele '
+                 'rehacerlo con ez draft. ')
     return {'kind': 'support', 'project': project, 'articles': len(sources), 'unread': left,
             **({'changes': [{**{k: v for k, v in row.items() if k != 'runs'}, **({'written_in': files_} if (files_ := written_in(record, row['id'])) else {})}
                             for row in changed]} if changed else {}),
+            **({'paragraphs_to_redo': redo} if redo else {}),
             **({'affected_runs': sorted({name for row in changed for name in row['runs']} - {label})} if changed else {}),
             **({'also_comparing': f'{counted} afirmaciones de otros días con los artículos que entraron después'} if files and counted else {}),
             **({'rejected': wrong} if wrong else {}), **({'unreadable': sorted(set(unreadable))} if unreadable else {}),
@@ -642,8 +664,9 @@ def review(root, project, run=None, answer=None, say=None, verdicts=(), reader=N
             **({} if files else {'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in [*rows, *({'state': c['now']} for c in changed)])}}),
             **({'sheets': [Path(sheet).read_text(encoding='utf-8') if show else sheet for sheet, _ in files]} if files else {}),
             'next_action': tell + (('Las líneas de rejected no se guardaron: van otra vez en la lectura. ' if wrong else '')
-                            + ('Falta confirmar lo que un solo lector dio como hallazgo, que es lo que se va a citar. ' if files and Path(files[0][0]).name.startswith('confirmar') else '')
-                            + 'Dale cada archivo de sheets a un subagente económico, todos a la vez, con solo esto: «Lee <archivo> y haz lo que dice al '
+                            + ('Falta confirmar lo que un solo lector dio como hallazgo, que es lo que se va a citar. Son pocas y deciden todo: usa un modelo intermedio, no el más '
+                               'económico, y no al que leyó. ' if confirming else '')
+                            + f'Dale cada archivo de sheets a un subagente{"" if confirming else " económico"}, todos a la vez, con solo esto: «Lee <archivo> y haz lo que dice al '
                             f'comienzo». Después: ez support {target} --reader "<quién leyó>"' if files else
                             ('' if changed else 'Los artículos nuevos no cambian nada de lo que ya estaba afirmado: dilo. ')
                             + f'Para responder algo más con estos artículos: ez support {target} --say <archivo>.' if not rows else

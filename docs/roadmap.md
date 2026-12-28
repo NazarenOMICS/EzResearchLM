@@ -2557,14 +2557,18 @@ segunda» cuenta las dos.
 |---|---|---|---|
 | Encargo anterior, 174 pares | 27 de 39 (31) | 27 de 41 | 42 |
 | Encargo nuevo, solo, 142 pares | 25 de 39 (31) | 25 de 30 | 5 |
-| Encargo nuevo y otro lector que confirma, 142 pares | 24 de 33 (29) | 24 de 30 | 5 |
+| Encargo nuevo y otro económico que confirma, 142 pares | 24 de 35 (29) | 24 de 30 | 5 |
+| Encargo anterior y un modelo intermedio que confirma, 174 pares | 27 de 32 (30) | 27 de 41 | 42 |
 
 En las filas del encargo nuevo faltan 32 pares cuya frase no pasó el control. Lo que cambió:
 
 - **El encargo pregunta en orden**: si el artículo tiene algo propio, si se dan las condiciones de la afirmación, y qué le salió. Antes, uno de
   cada cuatro juicios era «dudoso» y casi todos eran citas o menciones.
 - **Un hallazgo no se cita hasta que otro lector lo confirma** (`confirmar-…txt`, una segunda vuelta de `sheets`). Si no coinciden, queda lo
-  que afirma menos. De 8 errores graves quedaron 4; en dos de ellos el artículo no cumplía la condición de la afirmación.
+  que afirma menos. De 8 errores graves, un lector económico dejó 6 y uno intermedio 2, sin descartar ninguno cierto. Por eso el económico
+  lee todo y el intermedio solo confirma: son unas 40 de 174, en dos hojas.
+- **Cómo se le pregunta importa**: la primera versión decía «halló lo contrario de esto» y el lector se perdía en la doble negación; descartó cinco
+  estudios en contra que eran ciertos. Ahora dice A FAVOR o EN CONTRA y qué le salió al artículo.
 - **EZ recupera la frase de la página** (`as_printed`) cuando el lector la copió con un guion menos, sin la referencia o con la página vecina:
   se guarda el texto de la página, nunca la copia. Una negación o una cifra distinta no se corrige: se rechaza.
 - **Otro lector compara el párrafo con sus estudios** antes de entregarlo (`ez draft --check`, `--reader`). Con 25 oraciones, 12 de ellas con un
@@ -2572,6 +2576,6 @@ En las filas del encargo nuevo faltan 32 pares cuya frase no pasó el control. L
   objetó ninguna de las 13 buenas.
 
 **Se probó y no quedó:** darle toda la lectura a un modelo intermedio (en 106 pares no juzgó mejor y costó varias veces más), y pedirle al que
-confirma que nombre la condición (quedaron 6 errores graves en vez de 4).
+confirma que nombre la condición, que no mejoró nada.
 
 **Falta:** repetir la medición en otro tema, porque el encargo nuevo se escribió mirando estos errores, y una clave leída por una persona.

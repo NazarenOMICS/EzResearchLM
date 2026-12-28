@@ -81,7 +81,7 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
    no salga de una oración que cita a otro trabajo; lo que no pasa vuelve en `rejected` y se lee de nuevo. Una frase copiada con
    un guion de menos o de la página vecina la corrige EZ con el texto de la página.
 5. Trae otra vez `sheets`: lo que un solo lector dio como hallazgo, a favor o en contra, lo confirma otro antes de citarlo. Dáselas
-   a subagentes nuevos, no al que leyó, y repite el paso 4. Mientras haya `sheets`, falta leer.
+   a subagentes nuevos de un modelo intermedio, no al que leyó ni al más económico: son pocas y deciden qué se cita. Repite el paso 4. Mientras haya `sheets`, falta leer.
 6. Escribe la respuesta con `statements`, cada una según su `state`:
 
 | `state` | Qué quiere decir | Qué haces |
@@ -107,7 +107,8 @@ en `statements`: responde con esas y con los mismos estudios.
 (`was`), lo que vale (`now`) y la frase del artículo. **Dilo antes que nada**: la persona puede haberlo escrito en su tesis como estaba. Si es un
 estudio en contra, lee primero esa página con `ez pdf` y confirma que hable de las mismas condiciones; si no, corrige el juicio
 como dice `next_action`. El cambio queda fechado en la afirmación y en los informes de los otros días que la usan, salvo los que la
-persona haya editado (`reports_edited_by_hand`).
+persona haya editado (`reports_edited_by_hand`). Si cambia el juicio de un estudio que ya está citado en un párrafo, viene en
+`paragraphs_to_redo` con lo que se decía de él y lo que se dice ahora: avísale, porque puede estar en su tesis.
 
 El informe las muestra al comienzo y `ez draft` las da como material para redactar. También sirve sin investigación, con los
 PDFs que cargó la persona: `ez support --project <proyecto>`. En MCP: `ez_support`, con las líneas en `statements` y `verdicts`.
