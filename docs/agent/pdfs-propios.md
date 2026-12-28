@@ -30,7 +30,7 @@ se pudieron leer. Los de `without_record` no tienen autor ni año confirmados: n
 
 Cada artículo de `articles` va en la respuesta con su frase o queda descartado con su motivo. Va también el que contradice a
 los demás, y la revisión que dice que no hay acuerdo. Un fragmento no alcanza para descartar uno que trata el tema: abre sus
-páginas. Los marcados `strong` son los que más coinciden: cada uno se descarta con su propio motivo.
+páginas.
 
 Con una o dos frases:
 

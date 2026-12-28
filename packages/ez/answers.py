@@ -39,9 +39,6 @@ PASSAGES, PASSAGE_WORDS, BATCH, CLAIMS = 3, 34, 24000, 4
 # How much of one formulation, weighing each word by how rare it is, a passage holds for its article to need a decision.
 # On 90 facts of 47 articles 0,30 misses 1 and leaves out seven in ten articles about something else (2026-12-27).
 MATCH = 0.30
-# From here on an article is set aside with a reason of its own. A review that said «there is no consensus» on the very question went out
-# in one reason for thirty articles, «mentions it in passing, measures one size or does not deal with it» (2026-12-27).
-STRONG, SHARED = 0.50, 3
 MARKER = re.compile(r'\s*\[?(?:EZ:)?(?:pdf-)?([0-9a-f]{6,12})[\s-]*p(\d+)\]?\s*:\s*(.+)', re.S)
 SET_ASIDE = re.compile(r'\s*(\S.*?)\s*:\s*((?:[0-9a-f]{6,12}\b[\s,;]*)+)', re.S)
 REFERENCE = re.compile(r'\s*((?:\[\d+\]\s*)+)([.;,:]?)')
@@ -252,9 +249,6 @@ def find(root, project, question, formulations=(), again=False, start=0, new=Fal
         if formulations or 'matched' not in record:
             record['matched'] = sorted({*(record.get('matched') or [] if record.get('by_terms') else []),
                                         *(source['content_sha256'] for _, source, _ in matched)})
-            record['strong'] = {**(record.get('strong') or {} if record.get('by_terms') else {}), **{
-                source['content_sha256']: sorted(sorted(pages, key=lambda page: (-pages[page][0], page))[:PASSAGES])
-                for match, source, pages in matched if match >= STRONG}}
             record['by_terms'] = bool(formulations)
         record['searched'] = list(dict.fromkeys([*record['searched'], *formulations]))
         record['searched_at'] = now()
@@ -265,7 +259,7 @@ def find(root, project, question, formulations=(), again=False, start=0, new=Fal
     articles, size = [], 0
     for match, source, pages in listed[start:]:
         best = sorted(pages, key=lambda page: (-pages[page][0], page))[:PASSAGES]
-        row = {'id': held[source['content_sha256']], **names(root, source), **({'strong': True} if match >= STRONG else {}),
+        row = {'id': held[source['content_sha256']], **names(root, source),
                'passages': [f'p{page}: {excerpt(*pages[page][1:])}' for page in best]}
         size += len(str(row))
         if articles and size > BATCH:
@@ -293,7 +287,7 @@ def find(root, project, question, formulations=(), again=False, start=0, new=Fal
             **({'integrity_issues': issues} if issues else {}),
             'must_do': ('Cada fila es un artículo que coincide con lo buscado, con sus mejores fragmentos: coincidir no es responder. '
                         'Decide sobre todos: o va en la respuesta con su frase, también si contradice a los demás, o queda descartado con '
-                        'su motivo; los strong son los que más coinciden y cada uno lleva el suyo. Distingue lo que el artículo halló de lo que cuenta de otros. Para leer las páginas o buscar a tu '
+                        'su motivo. Distingue lo que el artículo halló de lo que cuenta de otros. Para leer las páginas o buscar a tu '
                         'manera, texts tiene un archivo por artículo (<id>.txt, con cada página marcada). barely_match casi no '
                         'coinciden: mira si alguno te suena por el título.'),
             'next_action': ((f'Quedan {left} artículos sin mostrar: sigue con next_batch antes de responder. ' if left else '')
@@ -401,18 +395,6 @@ def undecided(record, sources):
     return [s for s in sources if s['content_sha256'] in set(record.get('matched', [])) - settled]
 
 
-def lumped(root, record, aside, sources):
-    """What to say of the articles that match most and went out in a reason shared with many others."""
-    count = {}
-    for why in aside.values():
-        count[why] = count.get(why, 0) + 1
-    held, by_hash = ids(sources), {s['content_sha256']: s for s in sources}
-    rows = [f'{held[sha]} ({(start_of(root, by_hash[sha]) or about(by_hash[sha])["citation"])[:70]}, páginas {", ".join(map(str, record["strong"][sha]))})'
-            for sha, why in aside.items() if sha in record.get('strong', {}) and sha in by_hash and count[why] > SHARED]
-    return [f'Estos están entre los que más coinciden y comparten un motivo con muchos otros: {"; ".join(rows)}. Vuelve a mirar esas páginas y da a '
-            'cada uno su motivo, o cítalo: una revisión que dice que no hay acuerdo también responde.'] if rows else []
-
-
 def pair_id(question, part, quotes):
     """The id is of what is read: another wording or another quotation is another pair, still unread."""
     return digest([question, part['text'], [quotes[n - 1]['quote'] for n in part['quotes']]])[:8]
@@ -488,8 +470,6 @@ def answer(root, project, question, text=None, quotes=(), missing=None, search=(
                                 + '. Cita la frase que los trae, o escríbelos como los escribe el artículo.')
     with lock(folder(root, project)):
         record = load(path)
-        cited = {q['source']['content_sha256'] for q in checked if q}
-        problems += lumped(root, record, {sha: why for sha, why in aside.items() if sha not in cited}, sources)
         if not only_aside and not_found:
             if len(record['searched']) < 2:
                 problems.append('Antes de decir que no está, busca con al menos dos formulaciones en el idioma de los artículos: ez find '

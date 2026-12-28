@@ -222,19 +222,6 @@ class OwnBibliographyTests(unittest.TestCase):
         self.refuses('motivo en dos palabras', set_aside=[f'no: {two}'])
         self.refuses('no es un artículo', set_aside=['habla de otra cosa: 000000'])
 
-    def test_what_matches_most_is_not_set_aside_in_a_reason_for_everything(self):
-        for n in range(4):
-            make_pdf(self.folder / f'near{n}.pdf', article(f'Imaginary note number {n} on towns', 'Blue counter increase, blue counter units after two weeks. ' * 4))
-        self.load()
-        rows = self.search()['articles']
-        strong = [row['id'] for row in rows if row.get('strong')]
-        self.assertTrue(4 <= len(strong) < len(rows))
-        every = ', '.join(row['id'] for row in rows)
-        self.refuses(strong[0], set_aside=[f'lo nombra de paso o no lo trata: {every}'])
-        self.assertEqual(answers.load(answers.record_path(self.root, 'p', QUESTION)).get('set_aside'), None)
-        given = answers.answer(self.root, 'p', QUESTION, set_aside=[f'dice algo propio número {n}: {name}' for n, name in enumerate(strong)])
-        self.assertEqual(len(given['undecided']), len(rows) - len(strong))
-
     def test_articles_can_be_set_aside_while_reading(self):
         self.load()
         self.search()

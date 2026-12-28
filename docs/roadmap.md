@@ -2480,4 +2480,17 @@ Lo que pedía el diagnóstico de la auditoría, construido en `answers.py`:
 Probado con un agente Sonnet en dos preguntas de la auditoría: leyó solo esa guía, decidió sobre los 47 artículos, citó los 15 obligatorios de la
 pregunta de Maxwell (antes omitió uno) y registró el «no está» como tal. Tardó 309 s, más que antes, y mostró tres defectos ya corregidos
 (rechazaba «TiO2» por el 2, repetía 25 KB antes de poder entregar, y el agente escribía mal los marcadores). Es una corrida sobre preguntas ya
-conocidas: dice que el camino funciona, no que EZ gane. Falta probar con un agente esos arreglos y volver otro día.
+conocidas: dice que el camino funciona, no que EZ gane. Esos arreglos y volver otro día se probaron después (entrada siguiente).
+
+## 2026-12-27 — Volver otro día, y lo que un artículo imprime después de sus referencias
+
+- **Lo guardado se entrega.** Un agente nuevo, con la misma pregunta en otras palabras, reconoció la respuesta guardada y aun así rehízo todo: 198 s,
+  ningún artículo nuevo y uno menos. Ya tenía los artículos a la vista. Ahora `ez find` muestra primero las preguntas ya respondidas, y los artículos
+  recién con `--new`. Con eso la entregó en 72 s y 0,18 USD (una prueba; en la auditoría, 245 s y 0,59 USD). `ez add` avisa si esos PDFs ya están en
+  otro proyecto, porque ese agente los había cargado de nuevo con otro nombre (`--separate` para insistir).
+- **Tablas, figuras y apéndices tras las referencias** (`APPENDIX_HEADING`): en 95 documentos se recuperan 109 páginas de contenido, ninguna con aspecto
+  de lista de referencias. El diagnóstico lo daba por menor porque en su clave no costaba ningún dato. También cambia los pasajes de `ez recall`.
+- **DOI impreso solo al final**, junto a «Cite this article as»: se toma ese (`OWN_DOI`). Quedan 6 de 47 artículos sin ficha.
+- **Probado y sacado:** exigir un motivo propio para descartar los artículos que más coinciden. En la pregunta del tamaño siguió en 9 de 10
+  obligatorios y pasó de 140 a 264 s. El que falta es una revisión que dice que no hay consenso; el agente la mira y la descarta.
+- Marcadores de las tres respuestas nuevas y de la repetida: ninguno mal escrito.
