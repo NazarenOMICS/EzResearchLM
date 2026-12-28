@@ -2643,5 +2643,9 @@ Con la hoja nueva, sobre el mismo borrador de 20 citas, las tres lecturas vieron
 abstract, no había alcanzado. El modelo intermedio encontró además una cifra que medía otra cosa, que el económico vio en una de dos: por eso
 la guía pide ahora uno intermedio para esta lectura. Es un solo borrador, y no hay una clave de cuántos errores tenía en total.
 
+Se repitió con la hoja nueva la prueba de 25 oraciones sueltas de otra pregunta, 12 de ellas con un error puesto a propósito: el intermedio
+acertó las 25; el económico vio 11 de las 12 en dos lecturas, pero en una objetó una oración sin cita que solo resumía y dejó cuatro sin
+escribir, aunque dijo haber leído todas. EZ no le cree la cuenta: las que faltan se vuelven a pedir.
+
 El tercer y el cuarto intento siguieron el camino entero solos: 170 s y 0,40 USD, 275 s y 0,71 USD, con los que hallaron lo contrario y los que
 no hallaron efecto contados. Son anteriores a la hoja nueva.
