@@ -552,7 +552,11 @@ class Engine:
         if not pending:
             return
         self.open_access(pending)
-        request = {'schema_version': '2.0', 'sources_hash': self.state['sources_hash'], 'max_sources': self.max_sources(),
+        # An outside agent that landed here wrote a thesis paragraph from these abstracts: it said that every study agreed, and cited one nobody had
+        # downloaded, while three of the articles that EZ had read found otherwise (2026-12-28).
+        request = {'not_evidence': 'Candidatos para decidir qué se lee, no una respuesta: de un resumen no se escribe ni se cita. Lo que halló cada estudio, a favor '
+                                   f'y en contra, lo da ez support {self.folder.name}, y el párrafo citado, ez draft {self.folder.name}.',
+                   'schema_version': '2.0', 'sources_hash': self.state['sources_hash'], 'max_sources': self.max_sources(),
                    'already_included': sum(s.get('screening', 'include') == 'include' for s in self.sources),
                    'candidates': [{k: s.get(k) for k in ('source_id', 'title', 'authors', 'year', 'journal', 'doi', 'pmid',
                                                          'pmcid', 'sources', 'queries', 'open_access') if s.get(k)}

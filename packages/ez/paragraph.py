@@ -19,7 +19,9 @@ from .contracts import ContractError, digest, now
 from .presenter import author_list, surname
 from .state import atomic_json, read_json
 
-MARK = re.compile(r'\[EZ:\s*((?:en texto\s+)?)([0-9a-f]{8}(?:\s*[,;]\s*[0-9a-f]{8})*)\s*\]', re.I)
+MARK = re.compile(r'\[EZ:\s*((?:en texto\s+)?)([0-9a-f]{8}(?:\s*[,;]\s*(?:EZ:\s*)?[0-9a-f]{8})*)\s*\]', re.I)
+# «[EZ:a1b2c3d4, EZ:e5f6a7b8]» is what a writer puts who saw each marker on its own.
+REPEATED = re.compile(r'(?<=[,;])(\s*)EZ:\s*(?=[0-9a-f]{8}\s*[,;\]])', re.I)
 ANY_MARK = re.compile(r'\[EZ:[^\]]*\]')
 # «(2018)», «, 2018)» and «et al.» are a citation typed by hand; «desde 2010» is a date.
 BY_HAND = re.compile(r'\((?:19|20)\d\d[a-z]?\)|,\s*(?:19|20)\d\d[a-z]?\s*[);]|\bet al\b', re.I)
@@ -33,23 +35,29 @@ SIDES = {'found': 'for', 'partly': 'for', 'cites': 'for', 'contradicts': 'agains
 HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con statements y según lo que use dice de cada una. No escribas autores, años ni '
        'referencias: donde va una cita pon el marker del estudio, y EZ la escribe. «…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].» da «(García et al., '
        '2011; Li y Wu, 2015)»; «[EZ:en texto a1b2c3d4] hallaron que…» da «García et al. (2011)». Los que hallaron lo contrario van en su propia oración, con '
-       'lo que hallaron, y los de no_effect también: no hallar diferencia no es hallar lo contrario. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
+       'lo que hallaron, y los de no_effect también: no hallar diferencia no es hallar lo contrario. Si unos hallaron una cosa y '
+       'otros otra, di con quiénes o con qué trabajó cada lado (está en quote, en reason o en articles): suele ser lo que los separa. Qué clase de estudio fue '
+       '(experimento, encuesta, revisión) dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
 
-READER = '''Encargo: compara cada oración de este texto con los estudios que cita. No uses nada que sepas del tema ni abras otros archivos.
+READER = '''Encargo: compara cada oración de este texto con los estudios que cita, de a uno. No uses nada que sepas del tema ni abras otros
+archivos.
 
-De cada estudio tienes un trozo de la página, con la frase en que se apoya la cita entre »« , y más abajo cómo empieza el artículo.
+Debajo de cada oración van sus estudios, cada uno con su [xxxxxxxx] y un trozo de la página, con la frase en que se apoya la cita entre »« .
+Más abajo está cómo empieza cada artículo. Una oración puede hablar de varios: para cada uno busca lo que dice DE ÉL y contesta tres cosas:
+1. ¿Halló eso? La misma relación, en el mismo sentido, sobre lo mismo que midió, con sus condiciones y su cautela.
+2. ¿Es la clase de estudio que dice (experimento, encuesta, longitudinal, revisión…) y con esa gente o ese material? Míralo en cómo empieza.
+3. ¿La cifra es la suya y mide lo que la oración dice que mide?
 
-Es «fiel» si lo que la oración dice de cada estudio está ahí: la misma relación, en el mismo sentido, con sus condiciones y su cautela.
-Resumir, traducir y nombrar una cosa con otras palabras está bien. Si un dato de contexto (material, método, medida) no aparece en lo
-que tienes, no alcanza para objetar: objeta lo que contradiga lo que ves.
-Es «no» si la oración dice más que el estudio: suma un hallazgo, lo invierte, lo lleva a casos que no estudió, lo afirma con más
-seguridad, pasa de «puede» a «es» o de «se asocia» a «causa», cambia una cifra, o le da a un estudio lo que dijo otro. Una oración sin
-cita es «no» si cuenta un hallazgo que las demás no traen; si presenta, une o resume, es fiel.
+Es «fiel» si nada de lo que dice de él contradice lo que ves. Resumir, traducir y nombrar una cosa con otras palabras está bien, y un dato de
+contexto que no aparece en lo que tienes no alcanza para objetar.
+Es «no» si la oración dice más que el estudio: suma un hallazgo, lo invierte, lo lleva a casos que no estudió, lo afirma con más seguridad,
+pasa de «puede» a «es» o de «se asocia» a «causa», cambia una cifra o lo que mide, le pone una clase de estudio que no es, o le da lo que
+dijo otro. Una oración sin cita es «no» si cuenta un hallazgo que las demás no traen; si presenta, une o resume, es fiel.
 
 Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más:
 <xxxxxxxx>: fiel
-<xxxxxxxx>: no: <qué dice de más o distinto, y de qué estudio>
-Después responde solo cuántas leíste y cuántas son «no».
+<xxxxxxxx>: no: <qué dice de más o distinto>
+Después responde solo cuántos leíste y cuántos son «no».
 '''
 READ = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(fiel)\b.*|no\s*[:,]\s*(\S.*))', re.S | re.I)
 
@@ -222,10 +230,16 @@ def arxiv_copy(root, source):
     return None if not stamp or '/arxiv.' in str(source.get('doi') or '').casefold() else stamp[1]
 
 
+def parts(row):
+    """[(id, study)] of a sentence: each study is judged on its own. With one verdict for a sentence of four, two models in three readings
+    let pass that it called one of them by another kind of study (2026-12-28)."""
+    return list({digest([row['sentence'], study['sha'], study['quote']])[:8]: study for study in row['studies']}.items()) or [(row['id'], None)]
+
+
 def compared(root, project, record, rows, sources, key, reader=None, verdicts=None, show=False):
     """Register what the second reader said and leave written what is left to compare: (readings, unread, sheet, where they write, wrong lines)."""
     from .support import around, save
-    from .themes import front
+    from .themes import opening
     from .vault import page_cache
     folder, wrong, given = Path(root) / 'support', [], {}
     sheet, target = (folder / f'{name}-{key}.txt' for name in ('comparar', 'fidelidad'))
@@ -235,7 +249,7 @@ def compared(root, project, record, rows, sources, key, reader=None, verdicts=No
             lines = [line.strip() for line in source.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
         except (OSError, UnicodeDecodeError):
             raise ContractError(f'No se puede leer {source}: ¿el lector lo escribió?') from None
-        known = {row['id'] for row in rows}
+        known = {name for row in rows for name, _ in parts(row)}
         for line in lines:
             match = READ.fullmatch(line)
             if match and match[1] in known:
@@ -245,18 +259,24 @@ def compared(root, project, record, rows, sources, key, reader=None, verdicts=No
                 wrong.append(f'«{line[:60]}» ' + ('es de una oración que ya no está en el borrador.' if match else 'no tiene la forma del encargo.'))
         record = save(root, project, lambda held: held.setdefault('sentences', {}).update(given))
         source.unlink()
-    readings = record.get('sentences', {})
+    held, readings = record.get('sentences', {}), {}
+    for row in rows:
+        said = [(held[name], study) for name, study in parts(row) if name in held]
+        wrongly = [(reading['reason'], study) for reading, study in said if reading['state'] == 'differs']
+        if len(said) == len(parts(row)):
+            readings[row['id']] = {'state': 'differs' if wrongly else 'faithful', 'reader': ', '.join(dict.fromkeys(reading['reader'] for reading, _ in said)),
+                                   'reason': '; '.join((f'de {study["citation"]}, ' if study else '') + reason for reason, study in wrongly)}
     left = [row for row in rows if row['id'] not in readings]
     if left:
         starts = {study['sha']: study['citation'] for row in left for study in row['studies']}
         folder.mkdir(parents=True, exist_ok=True)
         sheet.write_text(
             READER.format(verdicts=target) + '\n\nORACIONES\n\n'
-            + '\n\n'.join('\n'.join([f'[{row["id"]}] {row["sentence"]}', *(
-                f'  · {study["citation"]}, p. {study["page"]}, {study["role"]}' + (f' ({study["detail"]})' if study.get('detail') else '') + ': '
-                + around(root, sources[study['sha']], study['page'], study['quote']) for study in row['studies']), *([] if row['studies'] else ['  (sin cita)'])])
+            + '\n\n'.join('\n'.join([f'ORACIÓN: {row["sentence"]}', *(
+                f'[{name}] {study["citation"]}, p. {study["page"]}, {study["role"]}' + (f' ({study["detail"]})' if study.get('detail') else '') + ': '
+                + around(root, sources[study['sha']], study['page'], study['quote']) if study else f'[{name}] (sin cita)' for name, study in parts(row))])
                 for row in left)
-            + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n' + '\n\n'.join(f'{name}: {front(page_cache(root, sources[sha]), 1500)}' for sha, name in starts.items()) + '\n', encoding='utf-8')
+            + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n' + '\n\n'.join(f'{name}: {opening(sources[sha], page_cache(root, sources[sha]))}' for sha, name in starts.items()) + '\n', encoding='utf-8')
     return readings, len(left), sheet.read_text(encoding='utf-8') if show and left else str(sheet), str(target), wrong
 
 
@@ -272,7 +292,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     from .support import borrowed, current, outdated, save
     from .workspace import ensure, link
     record = current(root, project, sources)
-    problems, rows = check(record, sources, outdated(root, project, sources), text)
+    problems, rows = check(record, sources, outdated(root, project, sources), REPEATED.sub(r'\1', text))
     if problems:
         return refused(problems)
     pairs = list(dict.fromkeys(name for _, _, held in rows for name in held))
@@ -327,7 +347,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
         return value
     if left:
         return {'kind': 'paragraph', 'valid': True, 'ready': False, 'unread': left, **({'rejected': wrong} if wrong else {}), 'sheet': sheet,
-                'next_action': f'Las citas están bien. Falta que otro compare cada oración con sus estudios: dale a un subagente económico solo esto, «Lee {"el texto de sheet" if show else sheet} y haz '
+                'next_action': f'Las citas están bien. Falta que otro compare cada oración con cada uno de sus estudios: dale a un subagente de un modelo intermedio, no el más económico, solo esto, «Lee {"el texto de sheet" if show else sheet} y haz '
                                f'lo que dice al comienzo», y después {again} --reader "<quién leyó>". Sin subagentes, compáralo tú y dilo en --reader. No entregues el texto antes.'}
     cut = [{'pair': name, 'citation': row['citation'], 'page': row['page'], 'quote': row['quote'], 'goes_on': rest} for name in pairs
            if (row := record['pairs'][name])['kind'] in ('found', 'contradicts', 'no_effect') and (rest := borrowed(root, by_hash[row['sha']], row['page'], row['quote']))]
@@ -390,11 +410,13 @@ def material(root, project, sources, names):
     rows = [{k: v for k, v in row.items() if k not in ('mentions', 'unsure', 'changes', 'articles_that_do_not_speak_of_it')} for row in rows]
     waiting = [row['id'] for row in rows if row['id'] in late or row['state'] == 'unread']
     shown = {row['citation'] for held in rows for kind in ROLE for row in held.get(kind, [])}
-    # A sentence rarely says what was studied; the title does.
-    titles = {}
+    # A sentence rarely says what was studied, nor how: without the abstract, a writer called a controlled experiment «longitudinal» (2026-12-28).
+    from .themes import abstract
+    from .vault import page_cache
+    about = {}
     for source in sources:
         if cite(source) in shown:
-            titles.setdefault(cite(source), []).append(source.get('title'))
-    return {'kind': 'draft_material', 'statements': rows, 'articles': {name: ' / '.join(held) for name, held in sorted(titles.items())}, 'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in rows)},
+            about.setdefault(cite(source), []).append({'title': source.get('title'), 'abstract': abstract(page_cache(root, source))})
+    return {'kind': 'draft_material', 'statements': rows, 'articles': dict(sorted(about.items())), 'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in rows)},
             **({'not_ready': waiting} if waiting else {}),
             'next_action': ('Las de not_ready tienen artículos sin leer: corre ez support antes de usarlas. ' if waiting else '') + HOW}

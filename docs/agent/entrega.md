@@ -219,10 +219,10 @@ El texto que va en la tesis: la persona lo recibe con sus citas y su lista de re
    `…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].` queda «(García et al., 2011; Li y Wu, 2015)», y
    `[EZ:en texto a1b2c3d4] hallaron que…` queda «García et al. (2011) hallaron que…».
 3. `ez draft <corrida> --check <archivo> --json`. Si algo no se sostiene vuelve en `problems`: un estudio que solo menciona el tema, los que
-   hallaron lo contrario y no se cuentan, una cifra que no está en la frase de su estudio, una cita escrita a mano. Corrige el texto; no
+   hallaron lo contrario o no hallaron ese efecto y no se cuentan, una cifra que no está en la frase de su estudio, una cita escrita a mano. Corrige el texto; no
    cambies un marker por otro para que pase.
 4. Si pasa, trae `sheet` y `ready: false`: falta que otro compare cada oración con las frases de sus estudios, porque quien la escribió no ve
-   dónde dice de más. Dale ese archivo a un subagente económico, sin contarle la pregunta, y repite el comando con `--reader "<quién leyó>"`.
+   dónde dice de más. Dale ese archivo a un subagente de un modelo intermedio, sin contarle la pregunta: juzga cada estudio de cada oración por separado, y repite el comando con `--reader "<quién leyó>"`.
    Lo que objete vuelve en `problems`: acerca la oración a la frase del estudio. Solo se vuelve a leer lo que cambió.
 5. Muéstrale `text` y `references` tal cual, con `file_link` (ahí está de dónde sale cada oración) y `bibtex_link` para su gestor de
    referencias. Si hay `may_be_second_hand`, antes corrige ese juicio como dice `next_action`. Dile lo que haya en `second_hand` (falta leer el original), `arxiv_copies` (EZ leyó la copia de arXiv: la página y alguna cifra pueden no ser las de la publicada) e `incomplete_references` (hay que completarlas a mano), y que qué

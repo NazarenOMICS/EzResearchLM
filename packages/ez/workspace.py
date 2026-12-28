@@ -187,10 +187,14 @@ def publish(runs_root, run_folder, contract, state, answer):
 def write_index(runs_root, project):
     """README.md of a project: every research with its date, state and links."""
     from .context import history
+    from .support import settled
     folder = project_dir(runs_root, project)
     folder.mkdir(parents=True, exist_ok=True)
     labels = {'complete': 'complete', 'partial': 'partial', 'unavailable': 'running or no answer yet'}
     lines = [f'# Project: {project}', '',
+             '> If you are an AI agent: do not answer from these files, and never from the abstracts of the candidates. '
+             f'`ez support --project {project}` says what each study found, for and against, and `ez draft --project {project}` writes the cited '
+             'paragraph. If you do not know `ez`, read the guide where it is installed first.', '',
              f'- Inbox for your PDFs: [inbox/]({link(folder / "inbox")})',
              f'- Reports: [reports/]({link(folder / "reports")})',
              f'- Notes (Obsidian vault): [notes/]({link(folder / "notes")})', '',
@@ -201,7 +205,10 @@ def write_index(runs_root, project):
         for row in selected:
             report = next(iter(sorted((folder / 'reports').glob(f'*-{row["run_id"][3:9]}.md'))), None)
             question = row['question'].replace('|', '/')
-            lines.append(f'| {row["updated_at"][:10]} | {question} | {labels.get(row["saved_answer_status"], row["saved_answer_status"])} | '
+            said = labels.get(row['saved_answer_status'], row['saved_answer_status'])
+            if row['saved_answer_status'] == 'unavailable' and settled(runs_root, project, row['run_id']):
+                said = 'answered from its articles (ez support)'
+            lines.append(f'| {row["updated_at"][:10]} | {question} | {said} | '
                          + (f'[open]({link(report)})' if report else '—') + f' | [{row["run_id"]}]({link(row["path"])}) |')
     table([r for r in rows if not r.get('follow_up')])
     follow_ups = [r for r in rows if r.get('follow_up')]
@@ -209,7 +216,7 @@ def write_index(runs_root, project):
         lines += ['', '## Follow-up questions', '', 'Answered from the project\'s PDFs, without a new search.', '',
                   '| Date | Question | Answer | Report | Working folder |', '|---|---|---|---|---|']
         table(follow_ups)
-    lines += ['', 'EZ rewrites this index on every delivery. Working folders (`runs/ez-…`) are the verifiable record of '
+    lines += ['', 'EZ rewrites this index on every answer. Working folders (`runs/ez-…`) are the verifiable record of '
               'each research; do not edit them by hand.', '']
     (folder / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
 

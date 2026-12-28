@@ -342,6 +342,9 @@ class DeliveryTests(test_v6_rules.DirectDeliveryTests):
         self.assertTrue(SupportTests.confirmed(self.cli(*project, '--reader', 'otro lector')[1]))
         [row] = self.cli(*project, '--reader', 'segundo lector')[1]['statements']
         self.assertEqual(row['state'], 'supported')
+        index = next(root.glob('projects/*/README.md')).read_text(encoding='utf-8')
+        self.assertIn('answered from its articles', index)
+        self.assertIn('do not answer from these files', index)
         # Another day, and for whoever only looks at the run: the answer is there although NotebookLM is not.
         status = self.cli('status', self.folder.name)[1]
         self.assertEqual(status['answered_statements'], 1)

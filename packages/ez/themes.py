@@ -51,6 +51,22 @@ def front(pages, limit=2600):
     return text if len(text) <= limit else text[:600] + ' […] ' + text[600 - limit:]
 
 
+def abstract(pages, limit=1100):
+    """What the article says it did, from its own abstract; its first page when no heading says where that is."""
+    text = '\n'.join(page or '' for page in pages[:2]).replace('\r', '')
+    start = re.search(r'\b(?:abstract|a b s t r a c t|resumen)\b[\s:.—-]*', text, re.I)
+    if not start or start.end() > 6000:
+        return front(pages, limit)
+    end = KEYWORDS.search(text, start.end()) or INTRODUCTION.search(text, start.end())
+    return ' '.join(text[start.end():end.start() if end and end.start() - start.end() > 200 else start.end() + limit * 2].split())[:limit]
+
+
+def opening(source, pages, limit=1500):
+    """The title and the abstract: what a reader needs to know what kind of study it was. The start of the page, cut to size, spent itself on the
+    affiliations and dropped «we conducted a preregistered controlled experiment», so nobody could object that it was called longitudinal (2026-12-28)."""
+    return ' '.join(f'{source.get("title") or ""}. {abstract(pages, limit)}'.split()).lstrip('. ')
+
+
 def key(text):
     """Plain words with the plural levelled, so «testing effects» and «testing effect» are one subject."""
     from .words import plain_words

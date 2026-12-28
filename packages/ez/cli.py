@@ -1033,6 +1033,9 @@ def support_command(root, args):
         value = review(folder.parent, run_project(folder), folder.name, None, args.say, args.verdicts, args.reader, args.show)
         value['question'] = read_json(folder / 'research-contract.json')['question']['original']
         value['without_notebooklm'] = 'Se responde con los artículos leídos por EZ; NotebookLM no intervino.'
+        if args.reader:
+            from .workspace import write_index
+            write_index(root, run_project(folder))
         emit(refresh_reports(root, value), args.json)
         return 0
     with lock(folder):

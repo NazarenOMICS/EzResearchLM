@@ -265,7 +265,7 @@ def conclusion(pages, limit=1500):
 def sheets(root, project, sources, record, names, label):
     """(pairs nobody has read, [(what a reader has to read, where they write)]), by article and cut so that several can read at once."""
     from .answers import ids, texts
-    from .themes import front
+    from .themes import opening
     from .vault import page_cache
     speak, passages = search(root, project, sources, record, names)
     everyone = sorted(s['content_sha256'] for s in sources)
@@ -290,7 +290,7 @@ def sheets(root, project, sources, record, names, label):
         for name in waiting:
             for page, passage in passages.get((name, sha), []):
                 by_page.setdefault(page, []).append(passage)
-        blocks.append(f'ARTÍCULO {held[sha]}\n\nEMPIEZA: {front(pages, 1800)}\n\nCONCLUYE: {conclusion(pages) or "(sin apartado de conclusiones)"}\n\nPASAJES\n'
+        blocks.append(f'ARTÍCULO {held[sha]}\n\nEMPIEZA: {opening(source, pages, 1800)}\n\nCONCLUYE: {conclusion(pages) or "(sin apartado de conclusiones)"}\n\nPASAJES\n'
                       + '\n'.join(f'p{page}: …{windows(pages[page - 1] if page <= len(pages) else "", by_page[page])}…' for page in sorted(by_page))
                       + '\n\nAFIRMACIONES\n' + '\n'.join(f'[{pair_key(name, sha)}] {record["statements"][name]["text"]}' for name in waiting))
     files = batched(shelf(root, project).parent, 'lectura', label, blocks, READER, texts(root, project, sources) if blocks else '')
@@ -419,14 +419,14 @@ def pending(row):
 def confirmation(root, project, sources, record, names, label):
     """[(what a second reader has to read, where they write)] for the findings that only one has read, by article."""
     from .answers import ids, texts
-    from .themes import front
+    from .themes import opening
     from .vault import page_cache
     held, blocks, folder = ids(sources), [], shelf(root, project).parent
     for source in sources:
         rows = [(key, record['pairs'][key]) for name in names if (key := pair_key(name, source['content_sha256'])) in record['pairs'] and pending(record['pairs'][key])]
         if rows:
             pages = page_cache(root, source)
-            blocks.append(f'ARTÍCULO {held[source["content_sha256"]]}\n\nEMPIEZA: {front(pages, 1500)}\n\nCONCLUYE: {conclusion(pages, 1000) or "(sin apartado de conclusiones)"}\n\n'
+            blocks.append(f'ARTÍCULO {held[source["content_sha256"]]}\n\nEMPIEZA: {opening(source, pages)}\n\nCONCLUYE: {conclusion(pages, 1000) or "(sin apartado de conclusiones)"}\n\n'
                           + '\n\n'.join(f'[{key}] Afirmación: {record["statements"][row["statement"]]["text"]}\n  El lector dice que quedó '
                                         + ('A FAVOR.' if row['kind'] == 'found' else f'EN CONTRA: {row["reason"]}') + '\n'
                                         f'  p{row["page"]}: {around(root, source, row["page"], row["quote"])}' for key, row in rows))

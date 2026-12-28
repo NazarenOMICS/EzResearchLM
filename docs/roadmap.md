@@ -2622,3 +2622,26 @@ Es la medición que faltaba en la entrada anterior, y es chica: 17 juicios, con 
 en contra, el que confirma separó bien los 13 entre «al revés» (9) y «sin efecto» (4), según la frase de cada uno. Lo que más se le escapa al
 lector económico son las citas de segunda mano: 13 de las que marcó la clave las dio por simples menciones. No hace citar nada falso, pero
 esconde de dónde sacar el estudio original.
+
+## 2026-12-28 — El párrafo citado, escrito por un agente que solo tenía la guía
+
+Se le pidió a un agente ajeno (modelo intermedio, sin nada de este repositorio salvo `AGENTS.md`) el párrafo de esa misma pregunta. Cuatro
+intentos; cada falla cambió algo en EZ:
+
+- **Contestó con los resúmenes de los candidatos.** Abrió `screening-request.json`, escribió que los estudios coincidían, calló a los tres que
+  no y citó uno que no se había bajado. Ese archivo empieza ahora por `not_evidence`, y el índice de la carpeta del proyecto le dice al agente
+  que ahí no están las respuestas y con qué comando se piden. El índice se reescribe también cuando se registran lecturas sin NotebookLM.
+- **Llamó «longitudinal» a un experimento controlado, y el segundo lector no lo vio.** Tres lecturas, con dos modelos, lo dejaron pasar. Había
+  dos causas. La hoja mostraba del artículo su primera página recortada, que se iba en afiliaciones y se comía el método: ahora muestra el
+  título y el abstract, igual que las hojas de `ez support`. Y pedía un veredicto por oración aunque citara cuatro estudios: ahora pide uno
+  por cada estudio, con tres preguntas (si halló eso, si es esa clase de estudio, si la cifra mide lo que dice), y la objeción dice de cuál es.
+- **Quien escribe recibe también el abstract** de cada estudio (`articles`), y el pedido de decir con quiénes trabajó cada lado cuando los
+  resultados se oponen.
+- **`[EZ:a, EZ:b]` se entiende como `[EZ:a, b]`.** Rechazarlo costaba una vuelta y no protegía de nada.
+
+Con la hoja nueva, sobre el mismo borrador de 20 citas, las tres lecturas vieron lo de «longitudinal»; el veredicto por estudio solo, sin el
+abstract, no había alcanzado. El modelo intermedio encontró además una cifra que medía otra cosa, que el económico vio en una de dos: por eso
+la guía pide ahora uno intermedio para esta lectura. Es un solo borrador, y no hay una clave de cuántos errores tenía en total.
+
+El tercer y el cuarto intento siguieron el camino entero solos: 170 s y 0,40 USD, 275 s y 0,71 USD, con los que hallaron lo contrario y los que
+no hallaron efecto contados. Son anteriores a la hoja nueva.

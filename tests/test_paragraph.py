@@ -124,7 +124,7 @@ class ParagraphTests(unittest.TestCase):
     def test_what_the_other_reader_objects_goes_back_and_is_not_delivered(self):
         value = self.compose(self.GOOD, verdict='no: dice siempre y el estudio lo vio una vez')
         self.assertFalse(value['valid'])
-        self.assertIn('la objeta: dice siempre y el estudio lo vio una vez', value['problems'][0])
+        self.assertIn('la objeta: de Pérez et al., 2011a, dice siempre y el estudio lo vio una vez; de Pérez et al., 2011b,', value['problems'][0])
         self.assertFalse(self.compose(self.GOOD)['valid'])
         self.assertTrue(self.compose('Subió en ensayos cálidos [EZ:<found>], y [EZ:en texto <against>] halló que no.')['ready'])
         sheet = self.compose('Subió una vez [EZ:<found>], y [EZ:en texto <against>] halló que no.', verdict=None)['sheet']
@@ -132,6 +132,33 @@ class ParagraphTests(unittest.TestCase):
         value = paragraph.compose(self.root, 'p', 'Subió una vez [EZ:%s], y [EZ:en texto %s] halló que no.' % tuple(
             support.pair_key(support.digest(CLAIM)[:8], self.sha(name)) for name in ('found', 'against')), library(self.root, 'p'), 'p', lookup, reader='x')
         self.assertIn('no tiene la forma', value['rejected'][0])
+
+    def test_the_reader_sees_how_the_study_was_done_and_not_where_its_authors_work(self):
+        from ez.themes import opening
+        names = 'Department of Imaginary Studies, University of Somewhere, 12 Long Street. ' * 40
+        page = f'Counting blue\nA. Pérez\n{names}\nAbstract: We ran a controlled experiment with 151 clerks. ' + 'The counter rose. ' * 20 + '\nKeywords: counters\n1. Introduction\nOnce.'
+        shown = opening({'title': 'Counting blue'}, [page])
+        self.assertTrue(shown.startswith('Counting blue. We ran a controlled experiment with 151 clerks.'), shown[:200])
+        self.assertNotIn('Long Street', shown)
+        self.assertNotIn('Introduction', shown)
+        # Without a heading that says where the abstract is, its first page as it comes.
+        self.assertIn('ran a survey', opening({'title': 'X'}, ['X\nWe ran a survey of clerks.']))
+
+    def test_each_study_of_a_sentence_is_judged_on_its_own(self):
+        text = 'El contador azul subió [EZ:<found>], o no subió [EZ:<against>].'
+        value = self.compose(text, verdict=None)
+        self.assertEqual(value['unread'], 1)
+        sheet = Path(value['sheet']).read_text(encoding='utf-8')
+        names = re.findall(r'^\[([0-9a-f]{8})\] (\S+)', sheet, re.M)
+        self.assertEqual([who for _, who in names], ['Pérez', 'Zuñiga,'])
+        target = Path(re.search(r'Escribe en (.+?\.txt) una línea', sheet)[1])
+        target.write_text(f'{names[0][0]}: fiel', encoding='utf-8')
+        text = re.sub(r'<(\w+)>', lambda m: support.pair_key(support.digest(CLAIM)[:8], self.sha(m[1])), text)
+        again = lambda: paragraph.compose(self.root, 'p', text, library(self.root, 'p'), 'p', lookup, reader='x')
+        self.assertEqual(again()['unread'], 1)
+        target.write_text(f'{names[1][0]}: no: no fue un experimento', encoding='utf-8')
+        [problem] = again()['problems']
+        self.assertTrue(problem.endswith('la objeta: de Zuñiga, 2011, no fue un experimento'), problem)
 
     def test_a_finding_copied_up_to_just_before_its_reference_is_not_the_article_s_own(self):
         self.paper('later', 'The blue counter falls slowly in warm trials [24,26], and the town was cold. The red one fell in agreement with others [3]. The green one stayed up there, as opposed to [21]. The grey counter rose in all our warm trials. 1 Introduction Counters are old [1, 2].')
@@ -164,6 +191,9 @@ class ParagraphTests(unittest.TestCase):
         value = self.compose('La pregunta por el contador azul tiene una respuesta discutida. Sube en ensayos cálidos. [EZ:<found>] [EZ:en texto <against>] halló que no.')
         self.assertTrue(value['text'].endswith('Sube en ensayos cálidos (Pérez et al., 2011). Zuñiga (2011) halló que no.'), value)
         self.assertEqual(value['sentences_without_study'], ['La pregunta por el contador azul tiene una respuesta discutida.'])
+
+    def test_a_marker_that_repeats_its_prefix_is_the_same_marker(self):
+        self.assertEqual(self.compose(self.GOOD.replace('<found>, <taken>', '<found>, EZ:<taken>'))['text'], self.compose(self.GOOD)['text'])
 
     def test_an_article_without_record_leaves_a_visible_gap_and_not_a_file_name(self):
         make_pdf(self.papers / '1.400.pdf', ['A study nobody has a record of\nIntroduction\nA town.', f'Results\n{FOUND} It was so.'])
@@ -204,7 +234,9 @@ class ParagraphTests(unittest.TestCase):
     def test_the_material_does_not_invite_to_cite_who_only_mentions_it(self):
         value = paragraph.material(self.root, 'p', library(self.root, 'p'), None)
         self.assertNotIn('Quiet', str(value['statements']))
-        self.assertEqual(value['articles']['Zuñiga, 2011'], 'Imaginary study called against')
+        [article] = value['articles']['Zuñiga, 2011']
+        self.assertEqual(article['title'], 'Imaginary study called against')
+        self.assertIn('A fictional town.', article['abstract'])
         self.assertEqual(value['statements'][0]['count'], '1 lo halló, 1 halló lo contrario, 1 lo toma de otro')
         with self.assertRaisesRegex(ContractError, 'nada afirmado'):
             paragraph.material(self.root, 'empty', [], None)
