@@ -2724,7 +2724,8 @@ habías dicho?» Es el caso de volver otro día, y no había camino: el agente p
   PDF en `por-confirmar` y muestra cómo empieza. Si no hay copia, da el enlace; si la hay y no se dejó bajar, da el enlace de esa copia.
 - **Ruta nueva para todas las descargas: el documento de trabajo del mismo estudio.** El DOI de ese artículo no llevaba a ninguna copia que abriera, y
   estaba abierto en la serie de un instituto, registrado como otro trabajo. Es la última ruta, con los mismos autores y casi el mismo título, y la
-  identidad se comprueba igual. Falta medir cuántos PDFs suma: en la corrida de teletrabajo habían quedado 14 de 40 sin bajar.
+  identidad se comprueba igual. Probada sobre los 14 artículos de 40 que la
+  corrida de teletrabajo no pudo bajar, no consiguió ninguno: sirve para trabajos que circulan antes como documento de trabajo, no para todos.
 - **Se dice qué versión se leyó.** `arxiv_copies` pasa a `other_versions_read` y suma los documentos de trabajo: la página que se cita es de esa copia.
 
 **La misma pregunta, repetida:** 3 minutos y medio y 0,38 USD. El estudio entró, dos lectores lo compararon con las 7 afirmaciones, y la respuesta dijo
