@@ -22,6 +22,11 @@ DOI = re.compile(r'10\.\d{4,9}/[^\s<>\'"]+')
 SUPPLEMENT = re.compile(r'(?:supplement\w*\s+(?:material|data|file)\w*|presentation\s+video)\s*:?\s*https?://(?:dx\.)?doi\.org/\S+', re.I)
 
 
+# Some publishers print it only at the end, in the line that says how to cite the article: that one is always its own.
+OWN_DOI = re.compile(r'\bdoi\W{1,3}(10\.\d{4,9}/[^\s<>\'"]+)\s+cite this article as\b'
+                     r'|\bcite this article(?: as)?\s*:.{0,600}?\bdoi\W{1,3}(?:org/)?(10\.\d{4,9}/[^\s<>\'"]+)', re.I | re.S)
+
+
 def printed_dois(text, metadata):
     """The first DOIs the PDF declares, in its own information and on its first page: a template may put another before."""
     from .acquisition import DOI_AT_LINE_END, FIRST_PAGE
@@ -66,10 +71,13 @@ def describe(path, lookup):
         return {'file': path.name, 'problem': 'no se puede leer como PDF (' + str(report.get('reason')) + ')'}
     try:
         text, metadata = header(path)
-        searchable = any((page or '').strip() for page in page_texts(path))
+        pages = page_texts(path)
+        searchable = any((page or '').strip() for page in pages)
     except Exception:
         return {'file': path.name, 'problem': 'no se pudo extraer su texto'}
     text = SUPPLEMENT.sub('', text)
+    if not printed_dois(text, metadata) and (own := OWN_DOI.search('\n'.join(page or '' for page in pages[-2:]))):
+        text = f'doi: {(own[1] or own[2]).rstrip(".,;:)]}")}\n{text}'
     record = {'title': None, 'source_id': 'pdf-' + report['sha256'][:12], 'content_sha256': report['sha256']}
     found = next((held for doi in printed_dois(text, metadata) if (held := lookup(doi)) and held['authors']
                   and header_identity(text, metadata, held) == 'verified'), None)
@@ -83,7 +91,18 @@ def describe(path, lookup):
     return {'file': path.name, 'path': path, 'record': record, 'searchable': searchable}
 
 
-def add(root, project, given, lookup=crossref):
+def elsewhere(root, project, hashes):
+    """Another project that already holds most of these files. What was asked before lives in its project: an agent loaded the same
+    folder under a new name in a new conversation, and there none of it is found (2026-12-27)."""
+    from .library import project_sources
+    from .workspace import projects
+    for row in projects(root):
+        if row['project'] != project and 2 * len(hashes & {s['content_sha256'] for s in project_sources(root, row['project'])}) >= len(hashes):
+            return row['project']
+    return None
+
+
+def add(root, project, given, lookup=crossref, separate=False):
     from .cli import context_path, create_run
     from .library import project_sources
     from .words import normalize_doi
@@ -100,6 +119,10 @@ def add(root, project, given, lookup=crossref):
     dois = {normalize_doi(s['doi']) for s in held.values() if s.get('doi')}
     with ThreadPoolExecutor(4) as pool:
         described = list(pool.map(lambda path: describe(path, lookup), files))
+    hashes = {row['record']['content_sha256'] for row in described if 'record' in row}
+    if not held and hashes and not separate and (other := elsewhere(root, project, hashes)):
+        raise ContractError(f'Estos PDFs ya están en el proyecto «{other}», con lo que la persona ya preguntó. Usa --project {other} para '
+                            'agregar lo nuevo y preguntar. Solo si la persona quiere otro proyecto con los mismos artículos: --separate.')
     fresh, repeated, problems, scanned = [], [], [], []
     for row in described:
         if 'problem' in row:

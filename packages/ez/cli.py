@@ -1182,10 +1182,12 @@ def main(argv=None):
     p.add_argument('--thin', type=int, metavar='N', help='Planear también las fuentes con N afirmaciones o menos.')
     p = sub.add_parser('add', help='Agregar a un proyecto todos los PDFs de una carpeta, sin NotebookLM.')
     p.add_argument('path', type=Path, help='Carpeta (con sus subcarpetas) o un PDF.'); p.add_argument('--project', required=True)
+    p.add_argument('--separate', action='store_true', help='Cargarlos aunque ya estén en otro proyecto.')
     p = sub.add_parser('find', help='Buscar en los artículos del proyecto los pasajes que podrían responder una pregunta.')
     p.add_argument('question'); p.add_argument('--project', required=True)
     p.add_argument('--terms', action='append', metavar='FORMULACIÓN', help='La pregunta con las palabras y el idioma de los artículos (repetible).')
     p.add_argument('--again', action='store_true', help='Buscar de nuevo una pregunta ya respondida.')
+    p.add_argument('--new', action='store_true', help='Ninguna de las preguntas ya respondidas es esta misma.')
     p.add_argument('--from', type=int, default=0, dest='start', metavar='N', help='Seguir la lista de artículos desde el número N (lo da next_batch).')
     p = sub.add_parser('answer', help='Registrar la respuesta a una pregunta ya buscada: EZ comprueba cada frase en su página.')
     p.add_argument('question'); p.add_argument('--project', required=True); p.add_argument('--text')
@@ -1298,7 +1300,7 @@ def main(argv=None):
             return 4 if result.get('valid') is False else 0
         if args.command == 'add':
             from .adding import add
-            emit(add(root, args.project, args.path), args.json, reminder=OWN_REMINDER)
+            emit(add(root, args.project, args.path, separate=args.separate), args.json, reminder=OWN_REMINDER)
             return 0
         if args.command == 'check':
             from .answers import check
@@ -1307,7 +1309,7 @@ def main(argv=None):
         if args.command in ('find', 'answer'):
             from . import answers
             if args.command == 'find':
-                emit(answers.find(root, args.project, args.question, args.terms, args.again, args.start), args.json, reminder=OWN_REMINDER)
+                emit(answers.find(root, args.project, args.question, args.terms, args.again, args.start, args.new), args.json, reminder=OWN_REMINDER)
                 return 0
             text, quotes, aside, missing, search, absent = args.text, args.quote or [], args.set_aside or [], args.missing, args.search, args.not_found
             if args.file:

@@ -39,6 +39,9 @@ PASSAGES, PASSAGE_WORDS, BATCH, CLAIMS = 3, 34, 24000, 4
 # How much of one formulation, weighing each word by how rare it is, a passage holds for its article to need a decision.
 # On 90 facts of 47 articles 0,30 misses 1 and leaves out seven in ten articles about something else (2026-12-27).
 MATCH = 0.30
+# From here on an article is set aside with a reason of its own. A review that said «there is no consensus» on the very question went out
+# in one reason for thirty articles, «mentions it in passing, measures one size or does not deal with it» (2026-12-27).
+STRONG, SHARED = 0.50, 3
 MARKER = re.compile(r'\s*\[?(?:EZ:)?(?:pdf-)?([0-9a-f]{6,12})[\s-]*p(\d+)\]?\s*:\s*(.+)', re.S)
 SET_ASIDE = re.compile(r'\s*(\S.*?)\s*:\s*((?:[0-9a-f]{6,12}\b[\s,;]*)+)', re.S)
 REFERENCE = re.compile(r'\s*((?:\[\d+\]\s*)+)([.;,:]?)')
@@ -220,20 +223,27 @@ def excerpt(text, query):
     return ' '.join(tokens[start:start + PASSAGE_WORDS])
 
 
-def find(root, project, question, formulations=(), again=False, start=0):
+def find(root, project, question, formulations=(), again=False, start=0, new=False):
     """One row per article for a question, searched in each formulation given. Records which articles need a decision."""
     from .vault import bm25, records, verified, words
     path = record_path(root, project, question)
     formulations = [' '.join(f.split()) for f in formulations or () if f and f.strip()]
     sources = library(root, project)
     earlier, previous = load(path) if path.exists() else {}, None
+    # Asked before the articles are shown: with them already in hand the agent went over all of it again (2026-12-27).
+    if not earlier and not (new or again or start) and (others := asked(root, project, question)):
+        return {'kind': 'find', 'project': project, 'question': question, 'asked_before': others,
+                'must_do': 'Estas preguntas ya están respondidas en este proyecto. Mira si una pide lo mismo con otras palabras.',
+                'next_action': 'Si una es la misma: ez find con ese texto, y entrega lo guardado. Si ninguna lo es: repite este comando con --new.'}
     if earlier.get('status') and not again:
         previous = served(root, sources, earlier)
         if previous['ready'] and not previous['articles_added_since']:
             return {'kind': 'find', 'project': project, 'question': question, 'already_answered': delivery(root, sources, previous),
-                    'must_do': 'Ya la preguntó sobre estos mismos artículos: account dice qué se decidió sobre cada uno, y EZ volvió a '
-                               'comprobar cada frase en su página. Dale esa respuesta con sus frases, y dile que es la guardada.',
-                    'next_action': 'Entrégala. Solo si la persona pide buscarla de nuevo: ez find con --again y --terms.'}
+                    'must_do': 'Ya está respondida y la revisión está completa: los artículos son los mismos, account dice por qué quedó '
+                               'afuera cada uno, otro lector comparó cada afirmación con su frase y EZ acaba de comprobar que siguen en su '
+                               'página. Volver a revisarlos repite ese trabajo y hace esperar a la persona. Dale esta respuesta con sus '
+                               'frases y dile que es la que quedó guardada, y de qué fecha.',
+                    'next_action': 'Entrégala ahora. Solo si la persona pide buscarla de nuevo: ez find con --again y --terms.'}
     rows, issues = rank(root, project, sources, formulations or [question])
     held = ids(sources)
     matched = [row for row in rows if row[0] >= MATCH]
@@ -242,6 +252,9 @@ def find(root, project, question, formulations=(), again=False, start=0):
         if formulations or 'matched' not in record:
             record['matched'] = sorted({*(record.get('matched') or [] if record.get('by_terms') else []),
                                         *(source['content_sha256'] for _, source, _ in matched)})
+            record['strong'] = {**(record.get('strong') or {} if record.get('by_terms') else {}), **{
+                source['content_sha256']: sorted(sorted(pages, key=lambda page: (-pages[page][0], page))[:PASSAGES])
+                for match, source, pages in matched if match >= STRONG}}
             record['by_terms'] = bool(formulations)
         record['searched'] = list(dict.fromkeys([*record['searched'], *formulations]))
         record['searched_at'] = now()
@@ -252,7 +265,7 @@ def find(root, project, question, formulations=(), again=False, start=0):
     articles, size = [], 0
     for match, source, pages in listed[start:]:
         best = sorted(pages, key=lambda page: (-pages[page][0], page))[:PASSAGES]
-        row = {'id': held[source['content_sha256']], **names(root, source),
+        row = {'id': held[source['content_sha256']], **names(root, source), **({'strong': True} if match >= STRONG else {}),
                'passages': [f'p{page}: {excerpt(*pages[page][1:])}' for page in best]}
         size += len(str(row))
         if articles and size > BATCH:
@@ -270,22 +283,19 @@ def find(root, project, question, formulations=(), again=False, start=0):
                                          'source_id': (p['source'] or {}).get('source_id')} for p in row['passages'][:2]]})
     others = [] if start else [f'{held[s["content_sha256"]]} {names(root, s).get("starts_with") or about(s)["citation"]}'[:90] for s in sources
                                if s['content_sha256'] not in {*record['matched'], *decided}]
-    earlier_questions = [] if start else asked(root, project, question)
     same = ' '.join(f'--terms "{text}"' for text in formulations)
     batch = f'ez find "{question}" --project {project} {same} --from {start + len(articles)}' + (' --again' if again else '')
     return {'kind': 'find', 'project': project, 'question': question, 'articles_searched': len(sources) - len(issues),
             'matching': len(listed), 'shown': f'{start + 1}-{start + len(articles)}' if articles else '0',
             **({'next_batch': batch} if left else {}), 'texts': texts(root, project, sources),
-            **({'already_answered': delivery(root, sources, previous)} if previous else {}), **({'asked_before': earlier_questions} if earlier_questions else {}),
+            **({'already_answered': delivery(root, sources, previous)} if previous else {}),
             'articles': articles, **({'barely_match': others} if others else {}), **({'claims': claims} if claims else {}),
             **({'integrity_issues': issues} if issues else {}),
             'must_do': ('Cada fila es un artículo que coincide con lo buscado, con sus mejores fragmentos: coincidir no es responder. '
                         'Decide sobre todos: o va en la respuesta con su frase, también si contradice a los demás, o queda descartado con '
-                        'su motivo. Distingue lo que el artículo halló de lo que cuenta de otros. Para leer las páginas o buscar a tu '
+                        'su motivo; los strong son los que más coinciden y cada uno lleva el suyo. Distingue lo que el artículo halló de lo que cuenta de otros. Para leer las páginas o buscar a tu '
                         'manera, texts tiene un archivo por artículo (<id>.txt, con cada página marcada). barely_match casi no '
-                        'coinciden: mira si alguno te suena por el título.'
-                        + (' asked_before son las preguntas ya respondidas: si una es esta misma con otras palabras, pide ez find con '
-                           'ese texto y entrega lo guardado.' if earlier_questions else '')),
+                        'coinciden: mira si alguno te suena por el título.'),
             'next_action': ((f'Quedan {left} artículos sin mostrar: sigue con next_batch antes de responder. ' if left else '')
                             + ('Busca otra vez con --terms, al menos dos formulaciones en el idioma de los artículos, con sinónimos y el '
                                'término técnico. ' if len(record['searched']) < 2 else '')
@@ -391,6 +401,18 @@ def undecided(record, sources):
     return [s for s in sources if s['content_sha256'] in set(record.get('matched', [])) - settled]
 
 
+def lumped(root, record, aside, sources):
+    """What to say of the articles that match most and went out in a reason shared with many others."""
+    count = {}
+    for why in aside.values():
+        count[why] = count.get(why, 0) + 1
+    held, by_hash = ids(sources), {s['content_sha256']: s for s in sources}
+    rows = [f'{held[sha]} ({(start_of(root, by_hash[sha]) or about(by_hash[sha])["citation"])[:70]}, páginas {", ".join(map(str, record["strong"][sha]))})'
+            for sha, why in aside.items() if sha in record.get('strong', {}) and sha in by_hash and count[why] > SHARED]
+    return [f'Estos están entre los que más coinciden y comparten un motivo con muchos otros: {"; ".join(rows)}. Vuelve a mirar esas páginas y da a '
+            'cada uno su motivo, o cítalo: una revisión que dice que no hay acuerdo también responde.'] if rows else []
+
+
 def pair_id(question, part, quotes):
     """The id is of what is read: another wording or another quotation is another pair, still unread."""
     return digest([question, part['text'], [quotes[n - 1]['quote'] for n in part['quotes']]])[:8]
@@ -466,6 +488,8 @@ def answer(root, project, question, text=None, quotes=(), missing=None, search=(
                                 + '. Cita la frase que los trae, o escríbelos como los escribe el artículo.')
     with lock(folder(root, project)):
         record = load(path)
+        cited = {q['source']['content_sha256'] for q in checked if q}
+        problems += lumped(root, record, {sha: why for sha, why in aside.items() if sha not in cited}, sources)
         if not only_aside and not_found:
             if len(record['searched']) < 2:
                 problems.append('Antes de decir que no está, busca con al menos dos formulaciones en el idioma de los artículos: ez find '

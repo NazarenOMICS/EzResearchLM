@@ -80,6 +80,18 @@ class OwnBibliographyTests(unittest.TestCase):
         # What has no author or year is reported every time, not only the first.
         self.assertEqual(again['without_record'], ['scanned.pdf', 'three.pdf', 'two.pdf'])
 
+    def test_the_same_articles_are_not_loaded_in_another_project_by_mistake(self):
+        self.load()
+        with self.assertRaisesRegex(ContractError, 'proyecto «p»'):
+            add(self.root, 'the-same-with-another-name', self.folder, lookup=self.lookup)
+        self.assertEqual(add(self.root, 'apart', self.folder, lookup=self.lookup, separate=True)['added'], 3)
+        # Another folder that shares one article is another subject.
+        for name in ('two.pdf', 'more/three.pdf'):
+            (self.folder / name).unlink()
+        for n in range(3):
+            make_pdf(self.folder / f'town{n}.pdf', article(f'Imaginary towns, part {n}', 'Nobody lives there. ' * 4))
+        self.assertEqual(add(self.root, 'towns', self.folder, lookup=self.lookup)['added'], 4)
+
     def test_a_record_is_taken_only_when_the_page_prints_its_title(self):
         wrong = dict(self.lookup('10.0000/one'), title='Another work with a different title altogether')
         self.assertIn('one.pdf', self.load(lambda doi: wrong)['without_record'])
@@ -103,6 +115,27 @@ class OwnBibliographyTests(unittest.TestCase):
         self.assertEqual(header_identity(title + ' 10.0000/other\n' + foot, {}, record), 'needs_review')
         beside = 'Supplemental Material: https://doi.org/10.0000/extra\n' + title + '\ndoi: 10.0000/mep-2374.10635'
         self.assertEqual(printed_dois(SUPPLEMENT.sub('', beside), {}), ['10.0000/mep-2374.10635'])
+
+    def test_the_doi_printed_only_in_the_line_that_says_how_to_cite(self):
+        title = 'An imaginary study that declares itself at the end'
+        last = '\nCited, C.: Another fictional work. doi:10.0000/other\n'
+        for number, line in enumerate(('doi:10.0000/late\nCite this article as: Example: ' + title,
+                                       'How to cite this article: Example, A. ' + title + '. Imaginary Journal 6; doi: 10.0000/late (2016).')):
+            make_pdf(self.folder / f'late{number}.pdf', [title + '\nIntroduction\nNothing here names it.', 'More.', 'References' + last + line])
+        asked = []
+        answers_ = add(self.root, 'late', self.folder, lookup=lambda doi: asked.append(doi) or dict(self.lookup(doi), title=title))
+        self.assertNotIn('10.0000/other', asked)
+        self.assertEqual(asked.count('10.0000/late'), 2)
+        self.assertNotIn('late0.pdf', answers_['without_record'])
+
+    def test_tables_and_lettered_appendices_after_the_references_are_the_article_s_own(self):
+        listed = 'References\nOther, B. (2012). The red counter fell by 99 units in a fictional town.'
+        pages = ['A study\nBody.', listed, '12 Table 1: Properties of the blue counter\nIt weighs 40 grams in every trial.', 'Its colour did not change.',
+                 'References\nOther, C. (2013). One more.\nFigure 3. A caption inside the list.', 'Still the list.\nA.3 Survey questions\nHow blue was it?']
+        body = answers.body_pages(pages)
+        self.assertEqual([number for number in body if body[number].strip()], [1, 3, 4, 6])
+        self.assertNotIn('Still the list', body[6])
+        self.assertIn('How blue was it?', body[6])
 
     def test_the_year_is_the_one_in_print(self):
         from ez.adding import crossref
@@ -189,6 +222,19 @@ class OwnBibliographyTests(unittest.TestCase):
         self.refuses('motivo en dos palabras', set_aside=[f'no: {two}'])
         self.refuses('no es un artículo', set_aside=['habla de otra cosa: 000000'])
 
+    def test_what_matches_most_is_not_set_aside_in_a_reason_for_everything(self):
+        for n in range(4):
+            make_pdf(self.folder / f'near{n}.pdf', article(f'Imaginary note number {n} on towns', 'Blue counter increase, blue counter units after two weeks. ' * 4))
+        self.load()
+        rows = self.search()['articles']
+        strong = [row['id'] for row in rows if row.get('strong')]
+        self.assertTrue(4 <= len(strong) < len(rows))
+        every = ', '.join(row['id'] for row in rows)
+        self.refuses(strong[0], set_aside=[f'lo nombra de paso o no lo trata: {every}'])
+        self.assertEqual(answers.load(answers.record_path(self.root, 'p', QUESTION)).get('set_aside'), None)
+        given = answers.answer(self.root, 'p', QUESTION, set_aside=[f'dice algo propio número {n}: {name}' for n, name in enumerate(strong)])
+        self.assertEqual(len(given['undecided']), len(rows) - len(strong))
+
     def test_articles_can_be_set_aside_while_reading(self):
         self.load()
         self.search()
@@ -219,8 +265,14 @@ class OwnBibliographyTests(unittest.TestCase):
         self.assertEqual(later['already_answered']['statements'][0]['text'], 'Subió de 12 a 30.')
         self.assertNotIn('articles', later)
         self.assertEqual(len(self.search(again=True)['articles']), 3)
-        # Whether another question is this one in other words is for the agent to see: it gets the ones already answered.
-        self.assertEqual(self.search(question='¿Creció aquel medidor celeste?')['asked_before'], [QUESTION])
+        # Whether another question is this one in other words is for the agent to see: it gets the ones already answered, before
+        # any article, and nothing is recorded until it says that none of them is.
+        other = '¿Creció aquel medidor celeste?'
+        first = self.search(question=other)
+        self.assertEqual((first['asked_before'], 'articles' in first), ([QUESTION], False))
+        self.assertFalse(answers.record_path(self.root, 'p', other).exists())
+        self.assertEqual(len(self.search(question=other, new=True)['articles']), 3)
+        self.assertIn('articles', self.search(question=other))
         make_pdf(self.folder / 'four.pdf', article('Fourth imaginary study', 'A blue counter that never moved at all.'))
         self.load()
         # Of the articles added since, only the ones that match and nobody has decided on.

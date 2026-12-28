@@ -6,7 +6,8 @@ los comandos ni el JSON. Cada respuesta de EZ trae `next_action` con el paso que
 
 ## 1. Cargar
 
-`ez add "<carpeta>" --project <proyecto> --json`. Repetirlo suma solo los nuevos. Dile cuántos entraron y nombra los que no
+`ez projects --json` y después `ez add "<carpeta>" --project <proyecto> --json`: si ya hay un proyecto con esos artículos, usa ese,
+porque ahí está lo que ya preguntó. Repetirlo suma solo los nuevos. Dile cuántos entraron y nombra los que no
 se pudieron leer. Los de `without_record` no tienen autor ni año confirmados: nómbralos por su título impreso
 (`starts_with` en la búsqueda) y no les pongas autor ni año de memoria.
 
@@ -21,13 +22,15 @@ se pudieron leer. Los de `without_record` no tienen autor ni año confirmados: n
 - `barely_match` son los que casi no coinciden. Si alguno te suena por el título, míralo.
 - `texts` es una carpeta con un archivo por artículo (`<id>.txt`, cada página marcada `===== <id>-p<N> =====`). Lee ahí las
   páginas y busca ahí a tu manera; no extraigas los PDFs por tu cuenta, porque EZ compara las frases con ese texto.
-- `already_answered`: ya la preguntó y está terminada. Entrega esa, sin rehacerla. `asked_before` son las otras preguntas
-  ya respondidas: si una es esta misma con otras palabras, pide `ez find` con ese texto y entrega lo guardado.
+- `asked_before` llega antes que los artículos: son las preguntas ya respondidas. Si una es esta misma con otras palabras, pide
+  `ez find` con ese texto; si ninguna lo es, repite con `--new`.
+- `already_answered`: ya la preguntó y la revisión está completa. Entrega esa, con su fecha, sin rehacerla ni volver a revisarla.
 
 ## 3. Decidir sobre cada artículo y registrar
 
 Cada artículo de `articles` va en la respuesta con su frase o queda descartado con su motivo. Va también el que contradice a
-los demás. Un fragmento no alcanza para descartar uno que trata el tema: abre sus páginas.
+los demás, y la revisión que dice que no hay acuerdo. Un fragmento no alcanza para descartar uno que trata el tema: abre sus
+páginas. Los marcados `strong` son los que más coinciden: cada uno se descarta con su propio motivo.
 
 Con una o dos frases:
 

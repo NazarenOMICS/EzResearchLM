@@ -181,7 +181,13 @@ def words(text):
 
 PDF_WINDOW, PDF_STEP = 70, 45  # words per passage and step between passages (they overlap)
 REFERENCES_HEADING = re.compile(r'^\s*(?:\d+[.)]?\s+)?(?:references|literature cited|bibliography|referencias|referências|bibliografía|bibliographie)\s*[:.]?\s*$', re.I | re.M)
-APPENDIX_HEADING = re.compile(r'^\s*(?:\d+[.)]?\s+)?(?:appendix|appendices|apéndice|apêndice|anexo|supplementary material)\b[^\n]*$', re.I | re.M)
+# What an article prints after its references is its own again: an appendix by its name or its letter («A.3 Survey questions»), and in
+# manuscripts the tables and figures, each opening its page. Only at the top of a page: a caption can also fall inside the list.
+APPENDIX_HEADING = re.compile(
+    r'^\s*(?:\d+[.)]?\s+)?(?:appendix|appendices|apéndice|apêndice|anexo|supplementary material)\b[^\n]*$'
+    r'|^[A-H]\.\d+(?:\.\d+)*\s+[^\W\d_][^\n]{3,90}$'
+    r'|\A\s*(?:\d+\s+)?(?:(?:list of|lista de) (?:tables?|figures?|captions|tablas|figuras)|(?:tables?|figures?)(?: captions| legends)?\s*$'
+    r'|(?:table|tabla|fig(?:ure|ura|\.))\s*\d+\s*[a-z]?\s*[:.])[^\n]*$', re.I | re.M)
 
 
 def normalized_tokens(text):
