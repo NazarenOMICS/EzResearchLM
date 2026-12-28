@@ -202,6 +202,22 @@ class ParagraphTests(unittest.TestCase):
                 row['kind'] = 'mentions'
         self.assertFalse(paragraph.opposite(record, name, support.digest(CLAIM)[:8]))
 
+    def test_who_is_left_out_of_the_paragraph_is_said(self):
+        self.assertNotIn('left_out', self.compose(self.GOOD))
+        self.paper('second', 'We found that the blue counter rose after two weeks of warm trials in every town.')
+        self.load()
+        support.review(self.root, 'p')
+        name, file = support.digest(CLAIM)[:8], self.root / 'verdicts.txt'
+        file.write_text(f'{support.pair_key(name, self.sha("second"))}: halló | p2: We found that the blue counter rose after two weeks of warm trials in every town.', encoding='utf-8')
+        test_support.SupportTests.confirmed(support.review(self.root, 'p', verdicts=[file], reader='uno'))
+        support.review(self.root, 'p', reader='dos')
+        before = self.compose(self.GOOD.replace('En cambio', 'Pero'), verdict=None)
+        self.assertEqual([(row['role'], row['study']) for row in before['left_out']], [('lo halló', 'experimento; no dice cuántos; medido')])
+        self.assertIn('tiene que contarlos o no darlo', before['next_action'])
+        value = self.compose(self.GOOD.replace('En cambio', 'Pero'))
+        self.assertIn('El párrafo no nombra a otros estudios', Path(value['file']).read_text(encoding='utf-8'))
+        self.assertIn('quedaron afuera', value['next_action'])
+
     def test_how_many_were_studied_can_be_said_from_the_card(self):
         def card(record):
             record['studies'][self.sha('found')]['who'] = '1.612 contadores'

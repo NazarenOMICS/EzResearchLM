@@ -41,6 +41,9 @@ HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con state
        'votos («siete estudios contra tres»): di qué clase de estudio es cada uno de los que pesan (study, en articles), empezando por los primeros, que son los que más prueban, y '
        'cumple caution. by_study dice cuántos de cada clase hay de cada lado. Sin study, dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
 
+LEFT_OUT = ('left_out son los que hallaron algo sobre lo mismo y el texto no nombra. Si el texto da un número («dos estudios no hallaron…»), tiene que contarlos o no darlo; y si uno prueba '
+            'más que otro que sí está (study), ponlo. Corrige eso antes de que otro lo lea. ')
+
 READER = '''Encargo: compara cada oración de este texto con los estudios que cita, de a uno. No uses nada que sepas del tema ni abras otros
 archivos.
 
@@ -216,6 +219,20 @@ def check(record, sources, late, text):
     return list(dict.fromkeys(problems)), rows
 
 
+def left_out(record, pairs):
+    """The studies that found something about what the text says and that the text does not name. A paragraph has to choose; what it cannot do is choose
+    in silence: «two studies found no difference» was written with three of them in hand (2026-12-28)."""
+    told, kept = {record['pairs'][name]['sha'] for name in pairs}, {}
+    said = {record['pairs'][name]['statement'] for name in pairs}
+    for kind in design.OWN:
+        for row in record['pairs'].values():
+            if row['statement'] in said and row['kind'] == kind and row['sha'] not in told:
+                kept.setdefault(row['sha'], (row, kind))
+    cards = record.get('studies', {})
+    return [{'citation': row['citation'], 'role': ROLE[kind], 'about': record['statements'][row['statement']]['text'], **({'study': design.label(cards[sha])} if sha in cards else {})}
+            for sha, (row, kind) in sorted(kept.items(), key=lambda held: design.weight(cards.get(held[0])))]
+
+
 STAMP = re.compile(r'arxiv:\s?(\d{4}\.\d{4,5}(?:v\d+)?)\s*\[', re.I)
 
 
@@ -342,7 +359,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
         if held or len(sentence) >= 40 and not sentence.startswith(('#', '>', '|')):
             # With its studies: if one of them is read again and says something else, the sentence is compared again.
             trace.append({'id': digest([sentence, [[name, record['pairs'][name]['quote']] for name in held]])[:8], 'sentence': written, 'studies': [study(name) for name in held]})
-    used = sorted({record['pairs'][name]['statement'] for name in pairs})
+    used, without = sorted({record['pairs'][name]['statement'] for name in pairs}), left_out(record, pairs)
     key = digest([label, used])[:8]
     readings, left, sheet, target, wrong = compared(root, project, record, trace, by_hash, key, reader, verdicts, show)
     again = f'ez draft {label if label != project else "--project " + project} --check <borrador>'
@@ -354,8 +371,8 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
                                 'discutas: escribe la oración más cerca de la frase. ' + f'Después {again}: solo se vuelve a leer lo que cambió.')
         return value
     if left:
-        return {'kind': 'paragraph', 'valid': True, 'ready': False, 'unread': left, **({'rejected': wrong} if wrong else {}), 'sheet': sheet,
-                'next_action': f'Las citas están bien. Falta que otro compare cada oración con cada uno de sus estudios: dale a un subagente de un modelo intermedio, no el más económico, solo esto, «Lee {"el texto de sheet" if show else sheet} y haz '
+        return {'kind': 'paragraph', 'valid': True, 'ready': False, 'unread': left, **({'rejected': wrong} if wrong else {}), 'sheet': sheet, **({'left_out': without} if without else {}),
+                'next_action': (LEFT_OUT if without else '') + f'Las citas están bien. Falta que otro compare cada oración con cada uno de sus estudios: dale a un subagente de un modelo intermedio, no el más económico, solo esto, «Lee {"el texto de sheet" if show else sheet} y haz '
                                f'lo que dice al comienzo», y después {again} --reader "<qué modelo leyó>". Sin subagentes, compáralo tú y dilo en --reader. No entregues el texto antes.'}
     cut = [{'pair': name, 'citation': row['citation'], 'page': row['page'], 'quote': row['quote'], 'goes_on': rest} for name in pairs
            if (row := record['pairs'][name])['kind'] in ('found', 'contradicts', 'no_effect') and (rest := borrowed(root, by_hash[row['sha']], row['page'], row['quote']))]
@@ -374,6 +391,9 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     if copies:
         body += ['De estos EZ leyó otra versión y la referencia es la de la publicación, donde la página y alguna cifra pueden ser otras. Míralas ahí '
                  'antes de citar una página o una frase textual: ' + '; '.join(f'{row["citation"]} ({row["read"]})' for row in copies) + '.', '']
+    if without:
+        body += ['El párrafo no nombra a otros estudios que hallaron algo sobre lo mismo: ' + '; '.join(f'{row["citation"]} ({row["role"]}' + (f'; {row["study"]}' if row.get('study') else '') + ')'
+                                                                                                        for row in without) + '.', '']
     for row in trace:
         if row['studies']:
             body += [f'**{row["sentence"]}**', '']
@@ -395,7 +415,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     save(root, project, keep)
     return {'kind': 'paragraph', 'valid': True, 'ready': True, 'text': prose, 'references': references,
             **({'second_hand': second_hand} if second_hand else {}), **({'may_be_second_hand': cut} if cut else {}), **({'incomplete_references': gaps} if gaps else {}),
-            **({'other_versions_read': copies} if copies else {}), **({'sentences_without_study': bare} if bare else {}), 'compared_by': who,
+            **({'other_versions_read': copies} if copies else {}), **({'sentences_without_study': bare} if bare else {}), **({'left_out': without} if without else {}), 'compared_by': who,
             'file': str(file), 'file_link': link(file), 'bibtex_link': link(file.with_suffix('.bib')),
             'next_action': ('Los de may_be_second_hand figuran como hallazgo propio y en la página su frase sigue con una cita a otro trabajo (goes_on): si lo toma de '
                             'otro, corrige ese juicio con una línea «<pair>: cita en contra a <quién> | p<N>: <frase>» (o «cita a») en un archivo, ez support con '
@@ -403,6 +423,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
                            + 'Copia en tu respuesta text y todas las references tal cual, sin cambiar una cita ni abreviar autores, títulos o revistas: van a la tesis. Y file_link: ahí está de dónde sale cada oración. '
                            + ('Dile que lo de second_hand es de segunda mano y falta leer el original. ' if second_hand else '')
                            + ('Dile que de los de other_versions_read se leyó otra versión (read), no la publicada: antes de citar una página o una cifra, que la mire en la publicada. ' if copies else '')
+                           + ('Dile qué estudios quedaron afuera (left_out), por si quiere alguno. ' if without else '')
                            + ('Dile qué hay que completar a mano en incomplete_references; no lo completes de memoria. ' if gaps else '')
                            + 'Dile también que qué hizo cada estudio, y que cada oración diga lo mismo, lo decidieron lectores automáticos.'}
 

@@ -2757,3 +2757,16 @@ y si lo que comparan se midió o es lo que responden las personas. Se pregunta s
 resumen de cada artículo, después de que la comprobación bajó a revisión una falsa síntesis. Lo miró quien hizo el cambio, sin lector a ciegas. En la afirmación principal quedó
 a la vista lo que la cuenta escondía: a favor hay un experimento con sorteo y una encuesta, y otras cinco encuestas lo hallaron solo en parte; del otro lado, un experimento
 con sorteo y una comparación no vieron efecto y otra comparación halló lo contrario. En tres artículos la cifra de personas quedó «sin confirmar».
+
+**El párrafo, escrito tres veces por un agente nuevo que solo tenía la guía** (Sonnet; el mismo pedido, 7 a 10 minutos y 1,25 a 1,31 USD cada vez). La clase de estudio llegó al texto desde
+la primera, y el lector que compara frenó dos mal puestas («asignación aleatoria» a una comparación, «encuesta» a una revisión). Cada vuelta mostró algo que causaba EZ:
+
+- **Repetía un estudio.** Con «aumenta» y «disminuye» afirmadas por separado, `check` exigía contar al mismo dos veces. Ahora reconoce los dos lados de una pregunta
+  (`opposite`: al menos dos estudios leídos para ambas, y todos con el papel cambiado).
+- **No dejaba decir a cuántos estudió.** La cifra de la ficha, ya comprobada, ahora vale en el texto.
+- **Tres párrafos en vez de uno.** La guía pide uno, de 150 a 250 palabras, con lo que responde la pregunta.
+- **Perdía el aviso.** El material medía 43.000 caracteres, no entraba en una respuesta de la herramienta y el agente lo recortaba con un script suyo, sin `study` ni `caution`.
+  Mide 26.600: la ficha va una vez por artículo y reemplaza al resumen, y de quien lo toma de otro va solo de quién.
+- **«Una encuesta halló un aumento».** `caution` separa ahora, dentro de un mismo lado, a los que midieron de los que preguntaron.
+- **«Dos estudios no hallaron diferencias», y eran tres.** Un párrafo tiene que elegir, pero no en silencio: `left_out` dice, antes de comparar y al entregar, qué estudios que
+  hallaron algo sobre lo mismo no se nombran, los que más prueban primero. Queda también en el informe.
