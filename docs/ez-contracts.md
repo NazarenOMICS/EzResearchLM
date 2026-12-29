@@ -108,7 +108,7 @@ entregó ninguna afirmación. Por eso v5 vuelve a la pregunta sin pasajes, el fo
 el que se entregaron afirmaciones en la primera prueba real.
 
 Cada decisión de cribado admite `"key": true` para las obras centrales, y EZ marca también las
-que citan al menos un tercio de los artículos que entraron (`cited_by_included`, `key_reason`).
+citadas por al menos un tercio de los artículos que entraron (`cited_by_included`, `key_reason`).
 Si después de descargar falta alguna obra clave (o fuente obligatoria `hard_block`), EZ se
 detiene una sola vez con `NEEDS_COPIES` y escribe `copies-request.json`: el agente busca copias
 legales en la web y las pasa con `ez continue <corrida> --copy "<source_id>=<url>"`; EZ las baja,

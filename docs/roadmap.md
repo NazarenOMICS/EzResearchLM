@@ -2820,7 +2820,7 @@ Una auditoría independiente (rama `claude/auditoria-independiente-2026-12-29`) 
 turísticos los había encontrado y elegido a los cinco: fallaba conseguirlos, y nadie sabía que eran los centrales.
 
 - **Los centrales se reconocen por sus citas** (`mark_central`, `cited_by_included`). Es clave lo que cita al menos un tercio de los artículos que entraron. En ese tema la regla da exactamente los cinco de la
-  auditoría; el agente había marcado tres. En la segunda ronda van primero los que citan tres o más: uno citado por tres había quedado en el puesto 72 de 40.
+  auditoría; el agente había marcado tres. En la segunda ronda van primero los que citan tres o más: uno citado por tres había quedado en el puesto 72, con lugar para 40.
 - **Primero EZ baja, después el agente busca, y recién entonces se le pide a la persona.** `NEEDS_KEY_PDFS`, que pedía antes de intentarlo, se eliminó con sus dos archivos y su memoria de lo ya pedido. En su lugar
   `NEEDS_COPIES` le pide una sola vez al agente que busque copias legales en la web, y `ez continue --copy "<id>=<url>"` las baja y comprueba que sean ese artículo. No se aceptan los sitios que
   reparten artículos sin permiso.
@@ -2842,6 +2842,8 @@ en medio de una oración, que salía «(Autor, 2021) muestran».
 Con eso, el mismo agente corrigió su párrafo en 3 minutos y 1,05 USD: 2 % en Los Ángeles, 0,23 a 0,37 unidades en Berlín. **Cita tres de los cinco imprescindibles, antes ninguno, y nombra los dos que faltan.** La regla mira
 cifras: lo que un borrador dice con palabras y la publicación cambió no lo ve.
 
-**La validación corre los módulos de a cuatro** (`scripts/validate.py`): 7 minutos en vez de 12. Con la computadora ocupada se quedaba sin tiempo sin que fallara nada.
+**«Síntesis de estudios» tiene que decir que reúne estudios** (`GATHERS`). Uno de los centrales, con datos propios de todo Estados Unidos, había quedado como síntesis porque su frase hablaba del índice de búsquedas de Google.
+
+**La validación corre los módulos de a cuatro** (`scripts/validate.py`): 6 minutos en vez de 12. Con la computadora ocupada se quedaba sin tiempo sin que fallara nada.
 
 **Lo que no se sabe.** Si el resumen publicado no trae cifras, o el índice lo tiene cortado, la comparación no puede hacerse y solo queda el aviso de que se leyó otra versión. En el tema del hormigón los tres centrales que da la regla siguen sin copia en los índices, y ahí no se probó la búsqueda en la web. La regla del tercio se eligió mirando estos dos temas.

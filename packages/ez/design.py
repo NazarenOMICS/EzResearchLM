@@ -23,6 +23,9 @@ DRAWN = re.compile(r'\b(?:randomly|at random)\s(?:\w+\s)?(?:assign|allocat|divid
 # The two that prove most are believed only if their own sentence shows it: an essay on «multiple comprehensive studies» was called a synthesis (2026-12-28).
 SHOWS = {'experimento al azar': DRAWN,
          'sintesis': re.compile(r'search|database|inclusion|eligib|PRISMA|meta-?analy|systematic|scopus|web of science|b[uú]squeda|bases? de datos|inclusi[oó]n|sistem[aá]tic', re.I)}
+# What a synthesis gathers. «The Google search index for Airbnb» had a word of a search and made a synthesis of a study with its own data (2026-12-29).
+GATHERS = re.compile(r'\b(?:stud(?:y|ies)|articles?|papers?|publications?|literature|records|reviews?|PRISMA|scopus|web of science|meta-?analy\w*|estudios?|art[ií]culos?|trabajos|literatura|revisi[oó]n|'
+                     r'publicaciones|metaan[aá]lisis)\b', re.I)
 OWN = ('found', 'partly', 'contradicts', 'no_effect')
 LINE = re.compile(r'\W*([0-9a-f]{8})\W*:\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(?:p\.?\s*(\d+)(?:\s*[-–,y]\s*p?\.?\s*\d+)?\s*:)?\s*(\S.*?)\s*', re.S | re.I)
 FIGURE = re.compile(r'\d{1,3}(?:[., \u202f\xa0]\d{3})+(?!\d)|\d+(?:[.,]\d+)?')
@@ -163,6 +166,8 @@ def read(root, sources, known, line):
         raise ContractError(f'{name}: su resumen habla de una simulación o un cálculo y no de algo que hayan medido: es «modelo», o copia la frase que dice qué midieron.')
     if kind == 'experimento al azar' and of_others(pages[checked['page'] - 1], checked['quote']):
         raise ContractError(f'{name}: esa frase cuenta el sorteo de otro trabajo. Copia la que dice que lo hicieron estos autores, o es otra clase.')
+    if kind == 'sintesis' and not GATHERS.search(checked['quote']):
+        raise ContractError(f'{name}: esa frase no dice que reúna estudios de otros. Si los reúne, copia la que cuenta cómo los buscó; si midieron o calcularon ellos, es otra clase.')
     if kind in SHOWS and not SHOWS[kind].search(checked['quote']):
         if kind != 'sintesis':
             raise ContractError(f'{name}: esa frase no muestra que sea «{match[2]}». Elige la que lo dice, o es otra clase.')

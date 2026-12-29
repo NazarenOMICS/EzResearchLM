@@ -92,17 +92,29 @@ class DesignTests(unittest.TestCase):
         for line, wrong in ((f'buenísimo | contadores | medido | p2: {FOUND}', 'no es una de las clases'),
                             (f'experimento | contadores | bien | p2: {FOUND}', 'di «medido»'), ('experimento | contadores | medido | p2: Nobody wrote these six words in it.', 'no'),
                             ('experimento', 'no tiene la forma'),
-                            (f'experimento al azar | contadores | medido | p2: {FOUND}', 'no muestra que sea')):
+                            (f'experimento al azar | contadores | medido | p2: {FOUND}', 'no muestra que sea'),
+                            (f'síntesis | contadores | medido | p2: {FOUND}', 'no dice que reúna estudios de otros')):
             with self.assertRaisesRegex(ContractError, wrong):
                 self.cards(found=line)
-        for line, label in ((f'comparación | 40 contadores | medido | p2: {FOUND}', 'comparación sin sorteo; a cuántos, sin confirmar; medido'),
-                            (f'síntesis | contadores | medido | p2: {FOUND}', 'revisión sin resultado propio; contadores')):
-            self.assertEqual(design.label(self.cards(found=line)['studies'][self.sha('found')]), label)
+        self.assertEqual(design.label(self.cards(found=f'comparación | 40 contadores | medido | p2: {FOUND}')['studies'][self.sha('found')]),
+                         'comparación sin sorteo; a cuántos, sin confirmar; medido')
         # The page is where the sentence is, whatever the reader says: from the abstract it was given they wrote p0, or none.
         for page in ('', 'p0: ', 'p1: '):
             self.assertEqual(self.cards(found=f'comparación | contadores | medido | {page}"{FOUND}"')['studies'][self.sha('found')]['page'], 2)
         card = self.cards(found=f'Comparación | 12 contadores | medido | p2: {FOUND}')['studies'][self.sha('found')]
         self.assertEqual((design.label(card), card['page'], card['quote']), ('comparación sin sorteo; 12 contadores; medido', 2, FOUND))
+
+    def test_a_synthesis_says_that_it_gathers_studies_and_how_it_looked_for_them(self):
+        index = 'We interact the search index for blue counters with a measure of the local demand.'
+        essay = 'Multiple comprehensive studies agree on what blue counters do in small towns.'
+        looked = 'We searched two databases for studies about blue counters and kept forty of them.'
+        for name, quote in (('index', index), ('essay', essay), ('looked', looked)):
+            make_pdf(self.papers / f'{name}.pdf', [f'Imaginary article called {name}\nIntroduction\nA town.', f'Results\n{quote}'])
+        self.load()
+        with self.assertRaisesRegex(ContractError, 'no dice que reúna estudios de otros'):
+            self.cards(index=f'síntesis | contadores | medido | p2: {index}')
+        read = self.cards(essay=f'síntesis | contadores | medido | p2: {essay}', looked=f'síntesis | contadores | medido | p2: {looked}')['studies']
+        self.assertEqual([read[self.sha(name)]['kind'] for name in ('essay', 'looked')], ['revision', 'sintesis'])
 
     def test_an_article_nobody_can_sort_does_not_hold_the_answer(self):
         self.say()
