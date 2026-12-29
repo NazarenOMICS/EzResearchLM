@@ -58,9 +58,11 @@ def crossref(doi):
 
 
 def crossref_record(item, doi=None):
+    from .presenter import without_workplaces
     try:
         authors = [{'family': a['family'], 'given': a.get('given') or ''} if a.get('family') else {'literal': a['name']}
                    for a in item.get('author') or [] if a.get('family') or a.get('name')]
+        authors = without_workplaces(authors)
         # «issued» is the first date, often the online one; the volume and the citation carry the year in print.
         dates = next((held[0] for name in ('published-print', 'issued')
                       if (held := (item.get(name) or {}).get('date-parts')) and held[0] and held[0][0]), [None])

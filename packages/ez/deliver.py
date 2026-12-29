@@ -343,15 +343,10 @@ def check_draft(answer, text, other_run=None, pdf_page=None, previous=None, loca
 def citation_key(source, used):
     """surnameYEAR, with a, b, c… when two works share it."""
     import unicodedata
-    from .presenter import author_list, surname as surname_of
+    from .presenter import signers, surname as surname_of
     # The first author, also when the index joined every author in one string with «;»: taking the last word of that
     # string named notes and BibTeX keys after the last author (a live run, 2026-10-11).
-    authors = source.get('authors')
-    if isinstance(authors, list):
-        first_author = authors[0] if authors else None
-    else:
-        authors = author_list(source)
-        first_author = authors[0] if authors else None
+    first_author = next(iter(signers(source)), None)
     surname = surname_of(first_author).replace(' ', '') if first_author else ''
     surname = unicodedata.normalize('NFKD', surname.replace('ß', 'ss')).encode('ascii', 'ignore').decode()
     key = (re.sub(r'[^A-Za-z]', '', surname).lower() or 'fuente') + str(source.get('year') or '')
@@ -367,7 +362,7 @@ def export_bibliography(sources, kind='bibtex'):
     """BibTeX or RIS for reference managers, from the sources' recorded metadata only."""
     used, chunks = set(), []
     for source in sources:
-        from .presenter import author_list
+        from .presenter import author_list, signers
         authors = author_list(source)
         if kind == 'ris':
             lines = ['TY  - JOUR', f'TI  - {source.get("title", "")}']
@@ -381,8 +376,8 @@ def export_bibliography(sources, kind='bibtex'):
                 lines.append(f'AN  - PMID:{source["pmid"]}')
             chunks.append('\n'.join(lines + ['ER  - ']))
             continue
-        raw_authors = source.get('authors')
-        if isinstance(raw_authors, list) and len(raw_authors) == len(authors):
+        raw_authors = signers(source)
+        if isinstance(source.get('authors'), list) and len(raw_authors) == len(authors):
             authors = [('{'+str(author.get('literal'))+'}') if isinstance(author, dict) and author.get('literal')
                        else display for author, display in zip(raw_authors, authors)]
         fields = [('title', '{' + str(source.get('title', '')) + '}'), ('author', ' and '.join(a for a in authors if a)),

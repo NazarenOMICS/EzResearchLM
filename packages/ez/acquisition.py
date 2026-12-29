@@ -348,9 +348,8 @@ class Retriever:
         """Open copies of the same work registered on their own, as a working paper is. One that a tutor named was open in the series of an
         institute while every route of its DOI was closed (2026-12-28). Same authors and nearly the same title; what the page prints is still
         checked, and a title that is not quite the same is asked about."""
-        from .presenter import author_list, surname
-        authors = record.get('authors') or []
-        names = [''.join(plain_words(surname(a))) for a in (authors if isinstance(authors, list) else author_list(record))]
+        from .presenter import signers as signers_of, surname
+        names = [''.join(plain_words(surname(a))) for a in signers_of(record)]
         title = [word for word in plain_words(record.get('title')) if len(word) > 2 and word not in ('and', 'the', 'for')]
         if len(title) < 4 or not names or not all(names):
             return []
@@ -517,11 +516,10 @@ def signed(text, record):
     """Whether the first page prints the whole title and every author of a record. An author's own copy, or arXiv's, never prints the DOI of
     the journal: of 20 articles downloaded for one question EZ recognised none and asked the person for all of them, and 19 were this
     (2026-12-28). A comment prints the title of what it comments on, sometimes by the same authors."""
-    from .presenter import author_list, surname
+    from .presenter import signers, surname
     head = text[:HEADER]
     title, page = plain_words(record.get('title')), ''.join(plain_words(head))
-    authors = record.get('authors') if isinstance(record.get('authors'), list) else author_list(record)
-    names = [''.join(plain_words(surname(author))) for author in authors]
+    names = [''.join(plain_words(surname(author))) for author in signers(record)]
     return len(title) >= 5 and bool(names) and all(name and name in page for name in names) and ''.join(title) in page \
         and not (ABOUT_ANOTHER.search(text[:600]) and not ABOUT_ANOTHER.search(record['title']))
 

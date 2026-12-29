@@ -16,7 +16,7 @@ import re
 from . import design
 from .contracts import ContractError, digest, now
 from .library import completed, plain
-from .presenter import author_list, surname
+from .presenter import signers, surname
 
 MARK = re.compile(r'\[EZ:\s*((?:en texto\s+)?)([0-9a-f]{8}(?:\s*[,;]\s*(?:EZ:\s*)?[0-9a-f]{8})*)\s*\]', re.I)
 # «[EZ:a1b2c3d4, EZ:e5f6a7b8]» is what a writer puts who saw each marker on its own.
@@ -85,9 +85,8 @@ def initials(given):
 
 def people(source):
     """[(surname, initials)]; an institution has no initials."""
-    authors = source.get('authors')
     found = []
-    for author in authors if isinstance(authors, list) else author_list(source):
+    for author in signers(source):
         family = surname(author)
         given = author.get('given') if isinstance(author, dict) else author.replace(family, '', 1).strip(' ,')
         if family:

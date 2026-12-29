@@ -13,6 +13,7 @@ from .audit import ReviewError
 from .contracts import ContractError, digest, require_ready, now, validate
 from .paths import contained, executable
 from .policies import evaluate
+from .presenter import signers
 from .process import run
 from .notebook_format import valid_response
 from .state import Store, atomic_json, link_or_copy, read_json
@@ -570,6 +571,7 @@ class Engine:
                                   | ({'in_project': True} if self.in_library(s) else {})
                                   | ({'linked_to_included': len({l['seed'] for l in s['citation_links']})} if s.get('citation_links') else {})
                                   | ({'cited_by_included': s['cited_by_included']} if s.get('cited_by_included', 0) >= self.WIDELY_CITED else {})
+                                  | ({'authors': signers(s)} if isinstance(s.get('authors'), list) and s['authors'] else {})
                                   | ({'abstract': s['abstract'][:800]} if s.get('abstract') else {}) for s in pending],
                    'decisions': []}
         round_note = ''

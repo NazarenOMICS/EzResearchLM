@@ -2844,6 +2844,13 @@ cifras: lo que un borrador dice con palabras y la publicación cambió no lo ve.
 
 **«Síntesis de estudios» tiene que decir que reúne estudios** (`GATHERS`). Uno de los centrales, con datos propios de todo Estados Unidos, había quedado como síntesis porque su frase hablaba del índice de búsquedas de Google.
 
+**El lugar donde alguien trabaja no es un autor** (`presenter.signers`). Un artículo de cuatro personas se citaba «Poznań Univeristy of Economics and Business, Poland et al.»: su revista registró en Crossref la dirección de cada
+una como un autor más. No es raro. Buscando nombres de instituciones aparecieron 3882 obras que mezclan personas e instituciones; la regla saca 3816 nombres de lugares de trabajo, deja 203, casi todos consorcios,
+colaboraciones, grupos y sociedades, y no pierde a ninguna persona. Si no firma ninguna persona, la institución queda: puede ser la autora de un informe. Y si la revista registró solo el departamento y el índice donde EZ
+encontró el artículo tiene a las personas (`only_workplaces`), se citan ellas. Vale para la cita, las referencias, BibTeX, RIS, las notas y la comprobación de la primera página, también con lo que ya estaba guardado: de 551
+obras de los proyectos de prueba cambiaron las tres que estaban mal. Lo que no resuelve: si ningún índice nombra a las personas, sigue saliendo la institución; y una institución sola al lado de una persona, sin coma ni
+palabra que diga que es un lugar de trabajo, se deja, porque puede firmar.
+
 **La validación corre los módulos de a cuatro** (`scripts/validate.py`): 6 minutos en vez de 12. Con la computadora ocupada se quedaba sin tiempo sin que fallara nada.
 
 **Lo que no se sabe.** Si el resumen publicado no trae cifras, o el índice lo tiene cortado, la comparación no puede hacerse y solo queda el aviso de que se leyó otra versión. En el tema del hormigón los tres centrales que da la regla siguen sin copia en los índices, y ahí no se probó la búsqueda en la web. La regla del tercio se eligió mirando estos dos temas.

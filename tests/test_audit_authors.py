@@ -69,15 +69,15 @@ class AuthorAuditTests(unittest.TestCase):
         self.assertEqual(author_list(source), ["Ana M. de la Cruz"])
         self.assertEqual(short_citation(source), "de la Cruz, 2020")
         self.assertEqual(citation_key(source, set()), "delacruz2020")
-        corporate = {**source, "authors": source["authors"] + [{"literal": "Council, Research Division"}]}
+        corporate = {**source, "authors": source["authors"] + [{"literal": "Committee on Practice, Policy and Research"}]}
         bib = export_bibliography([corporate])
-        self.assertIn("author = {Ana M. de la Cruz and {Council, Research Division}}", bib)
+        self.assertIn("author = {Ana M. de la Cruz and {Committee on Practice, Policy and Research}}", bib)
         ris = export_bibliography([corporate], "ris")
         self.assertIn("AU  - Ana M. de la Cruz", ris)
-        self.assertIn("AU  - Council, Research Division", ris)
+        self.assertIn("AU  - Committee on Practice, Policy and Research", ris)
         note = "\n".join(note_header({**corporate, "source_id": "s1"}))
         self.assertIn('  - "Ana M. de la Cruz"', note)
-        self.assertIn('  - "Council, Research Division"', note)
+        self.assertIn('  - "Committee on Practice, Policy and Research"', note)
         self.assertEqual(short_citation({"authors": ["Example X", "Sample I", "Demo JH."], "year": 2008}),
                          "Example et al., 2008")
         self.assertEqual(author_list({"authors": "Ana Garcia and Jun Kim"}), ["Ana Garcia and Jun Kim"])

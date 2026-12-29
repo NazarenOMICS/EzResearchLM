@@ -103,8 +103,11 @@ def registered(source, record):
     if not (record and record.get('authors') and source.get('title')
             and (plain(record['title']) in plain(source['title']) or plain(source['title']) in plain(record['title']))):
         return source
+    from .presenter import only_workplaces, signers
     rest = {k: v for k, v in source.items() if k not in ('volume', 'issue', 'pages', 'article_number')}
-    return dict(rest, **{k: v for k, v in record.items() if v})
+    # A journal registered only the department of its five authors, and the index where EZ found the article had the five (2026-12-29).
+    nobody = only_workplaces(record['authors']) and source.get('authors') and not only_workplaces(signers(source))
+    return dict(rest, **{k: v for k, v in record.items() if v and not (nobody and k == 'authors')})
 
 
 def cited_as(source, record):

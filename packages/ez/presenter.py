@@ -110,28 +110,78 @@ CORPORATE_WORDS = ('organization organisation organización organizacion group g
 CORPORATE = re.compile(r'\b(?:' + '|'.join(CORPORATE_WORDS) + r')\b', re.I)
 
 
-def author_list(source):
-    """The authors as a list, whether the index gave a list or one string joined by «;»."""
-    import re
+# Some journals register the address of each author as one more author: a study of four people was cited as «Poznań University of Economics
+# and Business, Poland et al.» (2026-12-29). Of 3882 works of Crossref that mix people and institutions, these took out 3816 names of a
+# workplace and left 203, nearly all of them consortia, collaborations, study groups and societies.
+STUDIES = re.compile(r'\b(?:\w*univ[ei]r\w*|univ|college|school|facult\w*|fakult\w*|dep(?:artment|artement|artamento|t)s?|institut\w*|academy|polytechnic\w*|laborator\w*|'
+                     r'hospital|escuela|école|hochschule)\b', re.I)
+WORKS = re.compile(r'\b(?:ministry|ministerio|ltd|llc|inc|gmbh|plc|jsc|co|corp|corporation|company|bank|professor|scholar|student|lecturer|researcher|engineer|director|head of)\b', re.I)
+SIGNS = re.compile(r'\b(?:collaborations?|consorti(?:um|a|o)|investigators|contributors|members|task force|initiative|teams?|committees?|networks?|groups?|colaboraci[oó]n|grupo|'
+                   r'comit[eé])(?:\s*\([^()]*\))?$|^(?:on behalf of|for the)\b', re.I)
+LISTED = re.compile(r',[^,;:]+,?\s(?:and|&|y|e)\s')
+
+
+def workplace(name):
+    """Whether the name of an institution says where somebody works, and not who signs."""
+    name = ' '.join(str(name or '').split())
+    if re.match(r'(?:on behalf of|for the|the)\b', name, re.I) and SIGNS.search(name):
+        return False
+    # An address has commas; so has «Committee on Practice, Policy and Research».
+    return not re.search(r'[^\W\d_]{2}', name) or bool(re.search('[,;:]', LISTED.sub(' ', name))) \
+        or bool(STUDIES.search(name) or WORKS.search(name)) and not SIGNS.search(name)
+
+
+def institution(author):
+    """The name of an author registered as an institution; None for a person."""
+    if isinstance(author, dict):
+        return None if author.get('family') or author.get('given') else str(author.get('literal') or author.get('name') or '')
+    # In a string nothing says which it is, and «Lopez, Ana M.» has a comma too: only the words of a university tell.
+    return author if len(str(author).split()) > 1 and STUDIES.search(str(author)) and not SIGNS.search(str(author)) else None
+
+
+def without_workplaces(authors):
+    """Who signs. A list with no person is left whole: an institution can be the author of a report."""
+    names = [institution(author) for author in authors]
+    if None not in names:
+        return authors
+    # Two that are not groups are the places of two people, even «Belkamneft» and «ICARDA».
+    several = sum(name is not None and not SIGNS.search(name) for name in names) > 1
+    return [author for author, name in zip(authors, names) if name is None or not workplace(name) and (SIGNS.search(name) or not several)]
+
+
+def only_workplaces(authors):
+    """Whether a list of authors names no person and nobody who signs for them."""
+    return bool(authors) and all((name := institution(author)) is not None and workplace(name) for author in authors)
+
+
+def signers(source):
+    """The authors as the index gave them, one by one, without the places where they work."""
     authors = source.get('authors') or []
-    if isinstance(authors, str):
-        parts = authors.split(',')
-        # «Meniche X, Otal I» (PubMed style joined by commas) is a list; «Lopez, Ana M.» is one inverted name.
-        pubmed_style = len(parts) > 1 and all(re.fullmatch(r"\s*[^\W\d][\w'’ -]* [A-Z]+\.?\s*", p) for p in parts)
-        legacy_and = authors.split(' and ')
-        and_style = (len(legacy_and) > 1 and all(
-            re.fullmatch(r"\s*[^\W\d][\w'’ -]* [A-Z]+\.?\s*", name) for name in legacy_and))
-        authors = (authors.split(';') if ';' in authors else legacy_and if and_style
-                   else parts if pubmed_style else [authors])
+    return without_workplaces([author for author in (authors if isinstance(authors, list) else apart(authors)) if author])
+
+
+def apart(authors):
+    """The authors that an index joined in one string."""
+    parts = authors.split(',')
+    # «Meniche X, Otal I» (PubMed style joined by commas) is a list; «Lopez, Ana M.» is one inverted name.
+    pubmed_style = len(parts) > 1 and all(re.fullmatch(r"\s*[^\W\d][\w'’ -]* [A-Z]+\.?\s*", p) for p in parts)
+    legacy_and = authors.split(' and ')
+    and_style = (len(legacy_and) > 1 and all(
+        re.fullmatch(r"\s*[^\W\d][\w'’ -]* [A-Z]+\.?\s*", name) for name in legacy_and))
+    found = authors.split(';') if ';' in authors else legacy_and if and_style else parts if pubmed_style else [authors]
+    return [name.strip() for name in found if name.strip()]
+
+
+def author_list(source):
+    """The names of those who sign, whether the index gave a list or one string joined by «;»."""
     return [(' '.join(str(a.get(k) or '') for k in ('given', 'family')).strip()
              or str(a.get('literal') or a.get('name') or '').strip())
-            if isinstance(a, dict) else str(a).strip() for a in authors if str(a).strip()]
+            if isinstance(a, dict) else str(a).strip() for a in signers(source) if str(a).strip()]
 
 
 def short_citation(source):
     """«Garcia et al., 2021»: the author-year form a reader expects next to a claim; None without authors."""
-    authors = source.get('authors')
-    names = [n for n in (surname(a) for a in (authors if isinstance(authors, list) else author_list(source))) if n]
+    names = [n for n in (surname(a) for a in signers(source)) if n]
     if not names:
         return None
     lead = names[0] if len(names) == 1 else f'{names[0]} y {names[1]}' if len(names) == 2 else f'{names[0]} et al.'

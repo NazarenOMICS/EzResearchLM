@@ -104,6 +104,59 @@ class CitationTests(unittest.TestCase):
         self.assertIn('  - "Jun Kim"', header)
         self.assertIn('Garcia et al., 2017. Eva Garcia, Ana Lopez, Jun Kim.', header)
 
+    # What Crossref says of the authors of 10.13060/23362839.2021.8.1.524 (2026-12-29).
+    MIXED = [{'name': 'Poznań Univeristy of Economics and Business, Poland'}, {'given': 'Radoslaw', 'family': 'Trojanek'}, {'given': 'Michal', 'family': 'Gluszak'},
+             {'name': 'Cracow University of Economics, Poland'}, {'given': 'Michal', 'family': 'Hebdzynski'},
+             {'name': 'Poznań Univeristy of Economics and Business, Poland'}, {'given': 'Justyna', 'family': 'Tanas'}, {'name': 'WSB University in Poznan, Poland'}]
+
+    def test_the_place_where_somebody_works_is_not_an_author(self):
+        from ez.adding import crossref_record
+        from ez.deliver import export_bibliography
+        from ez.paragraph import named, reference
+        from ez.presenter import author_list, short_citation
+        stored = {'title': 'T', 'year': 2021, 'content_sha256': 'a', 'authors': [{'literal': a['name']} if 'name' in a else a for a in self.MIXED]}
+        fresh = dict(crossref_record({'title': ['T'], 'author': self.MIXED, 'issued': {'date-parts': [[2021]]}}, '10.1/x'), content_sha256='a')
+        self.assertEqual([a['family'] for a in fresh['authors']], ['Trojanek', 'Gluszak', 'Hebdzynski', 'Tanas'])
+        # What an earlier investigation kept is read the same way.
+        for source in (stored, fresh):
+            self.assertEqual(author_list(source), ['Radoslaw Trojanek', 'Michal Gluszak', 'Michal Hebdzynski', 'Justyna Tanas'])
+            self.assertEqual(short_citation(source), 'Trojanek et al., 2021')
+            self.assertEqual(named([source])['a'], ('Trojanek et al.', '2021'))
+            self.assertTrue(reference(source, 2021).startswith('Trojanek, R., Gluszak, M., Hebdzynski, M. y Tanas, J. (2021).'))
+            for kind in ('bibtex', 'ris'):
+                self.assertNotIn('Univer', export_bibliography([source], kind))
+            self.assertIn('trojanek2021', export_bibliography([source]))
+        joined = {'authors': 'Radoslaw Trojanek; Cracow University of Economics; Justyna Tanas', 'year': 2021}
+        self.assertEqual(short_citation(joined), 'Trojanek y Tanas, 2021')
+
+    def test_an_institution_that_signs_stays(self):
+        from ez.presenter import signers
+        person = {'family': 'Díaz', 'given': 'Ana'}
+        for name, stays in (('The ATLAS Collaboration', True), ('on behalf of the EuroDRG group', True), ('CARE Consortium Investigators', True),
+                            ('European Network to Advance Best Practices (ENABLE)', True), ('for the International Network of Innovation, Research, Education (INSPIRE) Investigators', True),
+                            ('Korean Ecological Engineering Society', True), ('RAND', True),
+                            ('Sriwijaya University', False), ('Gaidar Institute, Moscow, Russian Federation', False), ('Intellibus, United States', False),
+                            ('Department of Mathematics', False), ('Assistant Professor', False), ('-', False)):
+            with self.subTest(name):
+                self.assertEqual(signers({'authors': [person, {'literal': name}]}), [person, {'literal': name}] if stays else [person])
+        # Two that are not groups are where two people work; next to them, the one that signs stays.
+        self.assertEqual(signers({'authors': [{'literal': 'Belkamneft'}, person, {'literal': 'ICARDA'}, {'literal': 'CMS Collaboration'}]}), [person, {'literal': 'CMS Collaboration'}])
+        # With nobody else, the institution is the author, and a person whose name has a comma is a person.
+        for authors in ([{'literal': 'University of Zaragoza'}], [{'literal': 'World Bank'}, {'literal': 'Ministry of Education, Chile'}], ['Lopez, Ana M.', 'Bank, John'], []):
+            self.assertEqual(signers({'authors': authors}), authors)
+
+    def test_people_of_the_index_beat_a_record_that_only_has_their_department(self):
+        from ez.library import registered
+        from ez.presenter import short_citation
+        record = {'title': 'A title', 'year': 2022, 'volume': '5', 'authors': [{'literal': 'Department of Management, Universitas Dian Nusantara, Indonesia'}]}
+        source = {'title': 'A title', 'year': 2021, 'authors': 'Nur Wuryandari; Ardian Prasetyo'}
+        found = registered(source, record)
+        self.assertEqual((short_citation(found), found['volume']), ('Wuryandari y Prasetyo, 2022', '5'))
+        self.assertEqual(registered(dict(source, authors=None), record)['authors'], record['authors'])
+        # A report that an institution signs is still the institution's, whoever the index names.
+        report = dict(record, authors=[{'literal': 'The ATLAS Collaboration'}])
+        self.assertEqual(registered(source, report)['authors'], report['authors'])
+
     def test_claim_citation_lists_each_source_once_and_the_report_shows_it(self):
         from ez.presenter import claim_citation
         a = {'source_id': 's1', 'authors': ['Garcia E', 'Lopez A', 'Kim J'], 'year': 2021, 'title': 'Uno'}
