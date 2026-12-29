@@ -4,12 +4,13 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from ez.cli import main
-from ez.contracts import digest
+from ez.contracts import ContractError, digest
 from ez.engine import Engine, Pause
 from ez.process import Result
 from ez.state import Store, atomic_json, lock, read_json
@@ -173,50 +174,47 @@ class MissingPdfsOnlyStopForKeyWorks(unittest.TestCase):
         self.assertGreater(self.service.upload_count, 0)
         self.assertIn('https://doi.org/10.1/paid', (self.folder / 'pdf-request.md').read_text(encoding='utf-8'))
 
-    def test_a_missing_key_work_still_asks_the_person(self):
+    def test_a_missing_key_work_is_looked_for_on_the_web_and_only_then_asked_for(self):
         self.add_paid(key=True)
         state = self.run_with_failed_download()
+        self.assertEqual(state['legacy_signals'], ['NEEDS_COPIES'])
+        self.assertIn('Esto es para ti, no para la persona', state['next_action'])
+        self.assertEqual([row['source_id'] for row in read_json(self.folder / 'copies-request.json')['missing']], ['paid'])
+        self.assertEqual([row['source_id'] for row in state['missing_pdfs']], ['paid'])
+        # Nothing turned up: the person is asked, and once.
+        state = self.run_with_failed_download()
         self.assertEqual(state['legacy_signals'], ['NEEDS_USER_PDFS'])
+        text = (self.folder / 'pdf-request.md').read_text(encoding='utf-8')
+        self.assertIn('**[clave]** **Artículo pago** — DOI [10.1/paid](https://doi.org/10.1/paid)', text)
+        self.assertIn('préstamo interbibliotecario', text)
         self.assertEqual(self.service.upload_count, 0)
 
-    def add_closed(self):
-        """A key work with no open access: asked for before downloading, and it fails to download too."""
-        with lock(self.folder):
-            store = Store(self.folder); state = store.state()
-            sources = read_json(self.folder / 'sources.json')
-            sources.append({'source_id': 'closed', 'title': 'Artículo cerrado', 'doi': '10.1/closed', 'key': True,
-                            'open_access': 'no', 'acquisition_status': 'pending', 'screening': 'include',
-                            'validation_status': 'unknown', 'identity_status': 'unknown', 'notebook_status': 'pending'})
-            state['sources_hash'] = digest(sources)
-            store.commit(state, {'sources.json': sources})
-
-    def acknowledge(self, flag):
-        with lock(self.folder):
-            store = Store(self.folder); state = store.state()
-            state[flag] = True
-            store.update(state)
-
-    def test_the_same_key_work_does_not_stop_the_run_twice_in_a_row(self):
-        # The live baseline asked for PDFs in two turns in a row, and a turn of the operator costs money
-        # and a quarter of an hour; the second list even carried one the person had already turned down.
-        self.add_closed()
-        first = self.run_with_failed_download()
-        self.assertEqual(first['legacy_signals'], ['NEEDS_KEY_PDFS'])
-        self.acknowledge('key_pdfs_acknowledged')
-        state = self.run_with_failed_download()
-        self.assertNotIn('NEEDS_USER_PDFS', state['legacy_signals'])
-        self.assertIn('https://doi.org/10.1/closed', (self.folder / 'pdf-request.md').read_text(encoding='utf-8'))
-        self.assertGreater(self.service.upload_count, 0)
-
-    def test_a_key_work_that_appears_only_after_the_downloads_does_stop_the_run(self):
-        self.add_closed()
+    def test_the_copy_the_agent_found_is_the_only_address_tried(self):
+        self.add_paid(key=True)
         self.run_with_failed_download()
-        self.acknowledge('key_pdfs_acknowledged')
-        self.add_paid(key=True)  # looked downloadable, and was not
-        state = self.run_with_failed_download()
-        self.assertEqual(state['legacy_signals'], ['NEEDS_USER_PDFS'])
-        self.assertIn('1 artículos clave no se pudieron descargar', state['next_action'])
-        self.assertIn('ya te los pedí antes de descargar', state['next_action'])
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            engine = Engine(self.folder, runner=self.service)
+            for wrong in ('paid', 'nadie=https://repositorio.example/a.pdf', 'paid=ftp://repositorio.example/a.pdf'):
+                with self.assertRaisesRegex(ContractError, 'source_id'):
+                    engine.take_copies([wrong])
+            with self.assertRaisesRegex(ContractError, 'sin permiso'):
+                engine.take_copies(['paid=https://sci-hub.example/10.1/paid'])
+            engine.take_copies(['paid=https://repositorio.example/a.pdf', 'paid=https://autora.example/b=1.pdf'])
+        tried = []
+
+        def run(args, **kwargs):
+            if args[1:3] == ['-m', 'ez.acquisition']:
+                record = read_json(args[args.index('--record') + 1])
+                tried.append(record['found_copies'])
+                atomic_json(args[args.index('--output') + 1], dict(record, acquisition_status='manual_needed', validation_status='unknown',
+                                                                   acquisition_input_hash=digest(record)))
+                return Result(0, '', '', None)
+            return self.service(args, **kwargs)
+        with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
+            Engine(self.folder, runner=run).execute()
+        self.assertEqual(tried, [['https://repositorio.example/a.pdf', 'https://autora.example/b=1.pdf']])
+        self.assertEqual(read_json(self.folder / 'run-state.json')['legacy_signals'], ['NEEDS_USER_PDFS'])
+        self.assertNotIn('found_copies', next(s for s in read_json(self.folder / 'sources.json') if s['source_id'] == 'paid'))
 
 
 class LongCommandsOutliveTheAgentsTerminal(unittest.TestCase):
@@ -231,6 +229,19 @@ class LongCommandsOutliveTheAgentsTerminal(unittest.TestCase):
             self.assertEqual(spawned.call_count, 1)
             self.assertEqual(code, 2)
             self.assertIn('NEEDS_PLAN', value['legacy_signals'])
+
+    def test_what_ez_starts_on_its_own_opens_no_window(self):
+        # A console over what the person had in full screen, once per long command.
+        from ez.process import start_alone
+        for file in (Path(__file__).parents[1] / 'packages/ez').glob('*.py'):
+            self.assertNotIn('subprocess.DETACHED_PROCESS', file.read_text(encoding='utf-8'), file.name)
+        if sys.platform != 'win32':
+            return
+        with tempfile.TemporaryDirectory() as temp:
+            seen = Path(temp) / 'seen.txt'
+            look = 'import ctypes,sys; w=ctypes.windll; open(sys.argv[1],"w").write(str(w.user32.IsWindowVisible(w.kernel32.GetConsoleWindow())))'
+            process = start_alone([sys.executable, '-c', look, str(seen)])
+            self.assertEqual((process.wait(30), seen.read_text()), (0, '0'))
 
     def test_a_worker_still_busy_returns_at_once_and_says_how_to_wait(self):
         import ez.cli

@@ -29,7 +29,7 @@ INSTRUCTIONS = ('Eres EZ, un asistente de investigación bibliográfica que trab
                 'ez_submit corren en segundo plano: espera y consulta ez_status sin relanzar la operación ni cerrar tu '
                 'turno; NotebookLM se usa solo a través de EZ, nunca por su web ni por otro navegador; '
                 'cada pregunta a NotebookLM tarda alrededor de un minuto, igual que en su web.')
-READABLE = ('research-contract.json', 'host-request.md', 'screening-request.json', 'review-request.json', 'pdf-request.md', 'key-pdfs.md',
+READABLE = ('research-contract.json', 'host-request.md', 'screening-request.json', 'review-request.json', 'pdf-request.md', 'copies-request.json',
             'sources.json', 'answer.json', 'report.md', 'run-state.json', 'qa/manifest.json')
 MAX_TEXT = 200_000
 JOB_FILE = '.ez-job.json'
@@ -43,11 +43,12 @@ def root():
 
 def ez(*arguments, seconds=3500):
     """Run one ez command and return its JSON result with the exit code."""
+    from ez.process import HIDDEN
     command = [sys.executable, '-m', 'ez.cli', '--root', str(root()), *map(str, arguments), '--json']
     try:
         # The MCP server runs long operations as its own detached jobs; the CLI's worker would detach them twice.
         result = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=seconds,
-                                stdin=subprocess.DEVNULL, env=dict(os.environ, EZRESEARCH_FOREGROUND='1'))
+                                stdin=subprocess.DEVNULL, env=dict(os.environ, EZRESEARCH_FOREGROUND='1'), **HIDDEN)
     except subprocess.TimeoutExpired:
         return {'exit_code': None, 'error': 'timeout', 'next_action': 'La operación superó el tiempo de la herramienta; '
                 'el trabajo quedó guardado. Consulta ez_status y continúa con ez_continue.'}
@@ -84,10 +85,9 @@ def start_job(folder, arguments):
                 'next_action': 'Ya hay una operación en curso en esta corrida. Consulta ez_status hasta que termine.'}
     job = {'command': list(arguments), 'started_at': datetime.now(timezone.utc).isoformat(), 'finished_at': None}
     job_path(folder).write_text(json.dumps(job, ensure_ascii=False), encoding='utf-8')
-    options = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS} if os.name == 'nt' else \
-        {'start_new_session': True}
-    subprocess.Popen([sys.executable, '-m', 'ez.mcp_server', '--job', str(folder), *map(str, arguments)],
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
+    from ez.process import start_alone
+    start_alone([sys.executable, '-m', 'ez.mcp_server', '--job', str(folder), *map(str, arguments)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {'started': True, 'command': job['command'],
             'next_action': 'EZ trabaja en segundo plano. Cada pregunta a NotebookLM tarda alrededor de un minuto; consulta '
                            'ez_status cada uno o dos minutos y avisa al usuario qué está haciendo.'}
@@ -132,8 +132,8 @@ def ez_login():
     command = state.get('login_command')
     if not command:
         return dict(state, next_action='No hay un comando de inicio de sesión disponible; instala NotebookLM con ez_setup.')
-    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
+    from ez.process import start_alone
+    start_alone(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {'started': True, 'next_action': 'Se abrió el inicio de sesión. Pide al usuario que lo complete en el navegador '
                                             'y después comprueba el acceso con ez_setup.'}
 
@@ -295,11 +295,12 @@ def ez_submit(run: str, kind: str, document: dict, check: bool = False):
     return start_job(folder, ['continue', str(folder), '--' + kind, str(path)])
 
 
-def ez_continue(run: str, verify: str | None = None, skip_missing: bool = False):
+def ez_continue(run: str, verify: str | None = None, skip_missing: bool = False, copies: list[str] | None = None):
     """Retoma la investigación en segundo plano; sigue el avance con ez_status. Con verify ("" o IDs separados por comas)
-    verifica afirmaciones de la entrega directa. Con skip_missing sigue sin los PDFs que no se pudieron descargar."""
+    verifica afirmaciones de la entrega directa. Con skip_missing sigue sin los PDFs que no se pudieron descargar.
+    En copies van las copias legales que encontraste en la web, cada una como "<source_id>=<dirección>"."""
     folder = run_folder(run)
-    return start_job(folder, ['continue', str(folder), *(['--skip-missing'] if skip_missing else []),
+    return start_job(folder, ['continue', str(folder), *(['--skip-missing'] if skip_missing else []), *(part for copy in copies or [] for part in ('--copy', copy)),
                               *(['--verify', verify] if verify else ['--verify'] if verify == '' else [])])
 
 

@@ -306,7 +306,7 @@ def run_project(folder):
 GUIDE_FOR_SIGNAL = {
     'NEEDS_PLAN': ('docs/agent/corpus.md', 'El plan'),
     'NEEDS_SCREENING': ('docs/agent/corpus.md', 'Cribado (`NEEDS_SCREENING`)'),
-    'NEEDS_KEY_PDFS': ('docs/agent/corpus.md', 'PDFs y bandeja'),
+    'NEEDS_COPIES': ('docs/agent/corpus.md', 'PDFs y bandeja'),
     'NEEDS_USER_PDFS': ('docs/agent/corpus.md', 'PDFs y bandeja'),
     'NEEDS_SOURCE_RESCUE': ('docs/agent/corpus.md', 'PDFs y bandeja'),
     'NEEDS_SOURCE_REVIEW': ('docs/agent/corpus.md', 'Identidad (`NEEDS_IDENTITY_CONFIRMATION`)'),
@@ -1231,6 +1231,7 @@ def spawn_worker(root, argv):
     import os
     import subprocess
     import time
+    from .process import start_alone
     logs = root.parent / 'workers'
     logs.mkdir(parents=True, exist_ok=True)
     log = logs / f'{time.strftime("%Y%m%dT%H%M%S")}-{os.getpid()}-{uuid4().hex[:6]}.log'
@@ -1238,15 +1239,7 @@ def spawn_worker(root, argv):
     command = [sys.executable, '-m', 'ez.cli', *argv, '--root', str(root)]
     with log.open('wb') as output:
         options = dict(stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, env=env, close_fds=True)
-        if os.name == 'nt':
-            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-            try:
-                # Leaving the agent's job object, when it allows it, is what keeps the worker alive after the agent's call.
-                process = subprocess.Popen(command, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **options)
-            except OSError:
-                process = subprocess.Popen(command, creationflags=flags, **options)
-        else:
-            process = subprocess.Popen(command, start_new_session=True, **options)
+        process = start_alone(command, **options)
     return process, log
 
 
@@ -1303,6 +1296,7 @@ def main(argv=None):
     p.add_argument('--screening', type=Path, help='Decisiones del anfitrión sobre los candidatos de screening-request.json.')
     p.add_argument('--check', action='store_true', help='Validar la propuesta o la revisión sin modificar la corrida ni consultar servicios.')
     p.add_argument('--skip-missing', action='store_true', help='Seguir sin los PDFs que no se pudieron descargar.')
+    p.add_argument('--copy', action='append', dest='copies', metavar='SOURCE_ID=URL', help='Copia legal de un artículo clave que encontraste en la web; se puede repetir.')
     p.add_argument('--accept-chat-reset', action='store_true',
                    help='La persona autoriza borrar la conversación del chat del notebook, que cada pregunta de '
                         'EZ reinicia sin vuelta atrás. Las fuentes no se tocan.')
@@ -1677,12 +1671,9 @@ def main(argv=None):
             Store(folder).recover(repair=True)
             if args.command == 'continue' and args.skip_missing:
                 store = Store(folder); state = store.state()
-                # Acknowledges the pause in force: the key-work request before downloads, PDFs whose identity could not be
-                # confirmed, or the missing-PDF list after downloads.
+                # Acknowledges the pause in force: PDFs whose identity could not be confirmed, or the missing-PDF list.
                 signals = state.get('legacy_signals', [])
-                if 'NEEDS_KEY_PDFS' in signals and not state.get('key_pdfs_acknowledged'):
-                    flag, kind = 'key_pdfs_acknowledged', 'continue_without_key_pdfs'
-                elif 'NEEDS_IDENTITY_CONFIRMATION' in signals and not state.get('identities_acknowledged'):
+                if 'NEEDS_IDENTITY_CONFIRMATION' in signals and not state.get('identities_acknowledged'):
                     flag, kind = 'identities_acknowledged', 'continue_without_unconfirmed_pdfs'
                 else:
                     flag, kind = 'missing_pdfs_acknowledged', 'continue_without_missing_pdfs'
@@ -1717,6 +1708,8 @@ def main(argv=None):
             if args.command == 'continue' and args.verify is not None:
                 review = engine.review_from_direct([x.strip() for x in args.verify.split(',') if x.strip()] or None)
             screening = read_json(args.screening) if args.command == 'continue' and args.screening else None
+            if args.command == 'continue' and getattr(args, 'copies', None):
+                engine.take_copies(args.copies)
             result = engine.execute(review, screening)
             emit(engine.state, args.json)
             return result

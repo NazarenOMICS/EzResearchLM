@@ -122,7 +122,7 @@ vez de repetir el onboarding.
 Si tu interfaz permite ofrecer opciones (en Claude Code, la herramienta de preguntas),
 preséntalas así; si no, numéralas. Haz lo mismo con tus propias preguntas cerradas.
 
-**Listas de artículos.** Cuando EZ pide PDFs (`key-pdfs.md`, `pdf-request.md`, `missing_pdfs`),
+**Listas de artículos.** Cuando EZ pide PDFs (`pdf-request.md`, `missing_pdfs`),
 muestra la lista tal cual: título completo sin traducir ni resumir y el DOI como enlace. EZ solo
 se detiene por los artículos clave que no pudo descargar; los demás quedan en `pdf-request.md`
 y en el informe sin frenar la investigación. Menciónalos una vez en la entrega, sin pedirle a

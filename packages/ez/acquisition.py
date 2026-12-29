@@ -1,4 +1,6 @@
 """Bounded, provenance-preserving public acquisition. No access-control bypass."""
+from datetime import datetime
+from email.utils import parsedate_to_datetime
 from hashlib import md5
 import ipaddress
 import io
@@ -60,23 +62,51 @@ def failure(response, prefix=b''):
 SHARED_CIRCUIT_SECONDS = 900
 
 
+def shared_until(folder):
+    path = Path(folder or '.') / 'circuit.json'
+    try:
+        hosts = json.loads(path.read_text(encoding='utf-8')) if folder is not None and path.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+    return {host: until for host, until in hosts.items() if isinstance(until, (int, float)) and until > time.time()}
+
+
 def shared_circuit(folder):
     """Hosts that rate-limited another source of this run in the last minutes.
 
     Each source downloads in its own process, so a host's 429 was asked again by every source: CORE answered 429
     fourteen times in one live run (2026-10-12).
     """
-    if folder is None:
-        return set()
-    path = Path(folder) / 'circuit.json'
-    try:
-        hosts = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
-    except (OSError, ValueError):
-        return set()
-    return {host for host, until in hosts.items() if isinstance(until, (int, float)) and until > time.time()}
+    return set(shared_until(folder))
 
 
-def trip_shared_circuit(folder, host):
+SHADOW = ('sci-hub', 'scihub', 'libgen', 'library.lol', 'annas-archive', 'z-lib', 'zlibrary', 'b-ok.', 'pdfdrive')
+
+
+def shadow_library(url):
+    return any(name in (urlsplit(url).hostname or '').casefold() for name in SHADOW)
+
+
+def asked_wait(headers):
+    """Seconds until the date a server gives after a 429: CORE does, and in a header of its own."""
+    for name in ('Retry-After', 'X-RateLimit-Retry-After'):
+        value = str(headers.get(name) or '').strip()
+        for read in (lambda: datetime.strptime(value, '%Y-%m-%dT%H:%M:%S%z'), lambda: parsedate_to_datetime(value)):
+            try:
+                return max(1., read().timestamp() - time.time())
+            except (ValueError, TypeError):
+                continue
+    return SHARED_CIRCUIT_SECONDS
+
+
+def repository_files(final, links):
+    """The address of the file itself in a DSpace 7 repository, which many universities use: its links lead to a page that a script fills in, and in one
+    the address for indexers was that of an inner server (2026-12-29)."""
+    found = [re.search(r'/bitstreams/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/(?:download|content)', link or '') for link in links]
+    return [f'https://{urlsplit(final).hostname}/server/api/core/bitstreams/{m.group(1)}/content' for m in found if m]
+
+
+def trip_shared_circuit(folder, host, seconds=SHARED_CIRCUIT_SECONDS):
     if folder is None:
         return
     path = Path(folder) / 'circuit.json'
@@ -84,7 +114,7 @@ def trip_shared_circuit(folder, host):
         hosts = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
     except (OSError, ValueError):
         hosts = {}
-    hosts[host] = time.time() + SHARED_CIRCUIT_SECONDS
+    hosts[host] = time.time() + seconds
     try:
         atomic_json(path, hosts)
     except OSError:
@@ -193,9 +223,9 @@ class Retriever:
                 try:
                     delay = max(delay, float(value))
                 except ValueError:
-                    # Unknown/date-shaped limits must not be ignored by immediately retrying.
+                    # Unknown/date-shaped limits must not be ignored by immediately retrying: the run goes on without that host until then.
                     self.circuit.add(host)
-                    trip_shared_circuit(self.shared, host)
+                    trip_shared_circuit(self.shared, host, asked_wait(response.headers))
                     break
             if time.monotonic() + delay >= self.deadline or attempt == self.attempts:
                 if code == 'rate_limited':
@@ -252,7 +282,9 @@ class Retriever:
             from .pmc import locations as pmc_locations
             candidates.extend(pmc_locations(self, dict(record, pmcid=pmcid)))
             candidates.append(('https://europepmc.org/articles/' + pmcid + '?pdf=render', 'europepmc'))
-        if doi:
+        # Without a key CORE answers ten requests every ten minutes, and any forty articles spent them before the ones that mattered (2026-12-29).
+        ask_core = bool(doi and (record.get('key') or os.environ.get('EZRESEARCH_CORE_API_KEY')))
+        if ask_core:
             data = self.metadata('https://api.core.ac.uk/v3/search/works/?q=' + quote('doi:"' + doi + '"') + '&limit=5', 'core')
             for work in self.rows(data.get('results', []), 'core'):
                 if normalize_doi(work.get('doi')) != doi:
@@ -267,6 +299,7 @@ class Retriever:
                         if isinstance(url, str) and url:
                             candidates.append((url, 'core'))
                             self.location_metadata[url] = {'record_id': row.get('id'), 'license': row.get('license'), 'version': row.get('documentType')}
+        if doi:
             data = self.metadata('https://api.openaire.eu/graph/v3/research-products?pid=' + quote(doi) + '&pageSize=5', 'openaire')
             for work in self.rows(data.get('results', []), 'openaire'):
                 if not any(p.get('scheme') == 'doi' and normalize_doi(p.get('value')) == doi for p in self.rows(work.get('pids', []), 'openaire')):
@@ -283,7 +316,7 @@ class Retriever:
         # zeros was never openly available, which is different from a route that failed.
         asked = ['openalex', 'unpaywall'] if doi else []
         asked += ['europepmc'] if query else []
-        asked += ['core', 'openaire'] if doi else []
+        asked += [*(['core'] if ask_core else []), 'openaire'] if doi else []
         if not os.environ.get('PAPER_SEARCH_MCP_UNPAYWALL_EMAIL') and not os.environ.get('UNPAYWALL_EMAIL'):
             asked = [a for a in asked if a != 'unpaywall']
         for provider in asked:
@@ -340,6 +373,9 @@ class Retriever:
         return list(dict.fromkeys(found))[:6]
 
     def acquire(self, record, *, candidates=None):
+        if candidates is None and record.get('found_copies'):
+            # The indexes were already asked; these the agent found on the web.
+            candidates = [(u, 'web') for u in self.strings(record['found_copies'], 'web')]
         resolved = searched = candidates is not None
         # Try already-known PDF locations before spending their time budget on
         # discovery APIs. Resolve additional routes only after those fail.
@@ -377,6 +413,8 @@ class Retriever:
                 soup = BeautifulSoup(data[:2 * 1024 * 1024], 'html.parser')
                 links = [x.get('content') for x in soup.select('meta[name="citation_pdf_url"]')]
                 links += [x.get('href') for x in soup.select('a[href]') if '.pdf' in x.get('href', '').lower()]
+                files = repository_files(final, [x.get('content') for x in soup.select('meta[name="citation_pdf_url"]')] + [x.get('href') for x in soup.select('a[href]')])
+                links = [*files[:3], *(x for x in links if x and '/bitstreams/' not in x), *(x for x in links if x and '/bitstreams/' in x and not files)]
                 if len(seen) < 20 and len(candidates) < 80:
                     for link in links[:5]:
                         if link:

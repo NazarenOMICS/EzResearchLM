@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import compileall
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -34,15 +35,26 @@ def main():
         for folder in ('packages/paper_search/tests', 'tests'):
             if (ROOT / folder).is_dir():
                 started = time.monotonic()
-                result = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', str(ROOT / folder)], env=env, timeout=900,
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', errors='replace')
-                print(result.stdout, end='', flush=True)
-                count = re.search(r'Ran (\d+) tests?', result.stdout)
-                report['suites'].append({'suite': folder, 'exit_code': result.returncode, 'tests': int(count[1]) if count else None,
-                                         'elapsed_seconds': time.monotonic() - started, 'output_sha256': sha256(result.stdout.encode()).hexdigest()})
-                if result.returncode:
+
+                def run(module, folder=folder):
+                    return subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', str(ROOT / folder), '-p', module.name], env=env, timeout=900,
+                                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', errors='replace')
+                # Each module in its own process, the longest first: one after the other they took twelve minutes, and with the computer busy they ran
+                # out of time without a single failure (2026-12-29).
+                modules = sorted((ROOT / folder).glob('test*.py'), key=lambda path: -path.stat().st_size)
+                with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+                    results = list(pool.map(run, modules))
+                output = ''.join(result.stdout for result in results)
+                print(output, end='', flush=True)
+                tests, failed = sum(map(int, re.findall(r'^Ran (\d+) tests?', output, re.M))), next((r.returncode for r in results if r.returncode), 0)
+                elapsed = time.monotonic() - started
+                print(f'{folder}: {tests} tests in {len(modules)} modules, {elapsed:.0f} s, {"FAILED" if failed else "OK"}', flush=True)
+                report['suites'].append({'suite': folder, 'exit_code': failed, 'tests': tests,
+                                         'elapsed_seconds': elapsed, 'output_sha256': sha256(output.encode()).hexdigest()})
+                if failed:
                     report['status'] = 'failed'
-                    return result.returncode
+                    return failed
         report['status'] = 'passed'
         code = 0
         return code

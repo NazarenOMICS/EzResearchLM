@@ -1,4 +1,5 @@
 """The cited paragraph: EZ writes every citation and refuses the ones that would not hold. Every PDF and record is synthetic."""
+import json
 from pathlib import Path
 import re
 import shutil
@@ -189,6 +190,57 @@ class ParagraphTests(unittest.TestCase):
         self.assertIn('no cita ningún estudio', self.refused('El contador azul sube.'))
         # It was moved to the end of the sentence before, which was then told to rest on a study it had nothing to do with.
         self.assertIn('empieza una oración. Para nombrar al estudio en ella, [EZ:en texto', self.refused(self.GOOD + ' [EZ:<found>] midió además que sube.'))
+
+    def test_the_key_works_that_nobody_could_read_are_named_with_the_paragraph(self):
+        from ez.paragraph import material
+        [path] = self.root.glob('*/sources.json')
+        lost = {'source_id': 'x', 'title': 'The study everyone cites', 'authors': 'Ana Barron', 'year': 2020, 'doi': '10.1/x', 'screening': 'include',
+                'acquisition_status': 'manual_needed', 'validation_status': 'unknown'}
+        path.write_text(json.dumps([*json.loads(path.read_text(encoding='utf-8')), dict(lost, key=True), dict(lost, title='Another', doi='10.1/y')]), encoding='utf-8')
+        found = {'citation': 'Barron, 2020', 'title': 'The study everyone cites', 'doi_url': 'https://doi.org/10.1/x'}
+        value = material(self.root, 'p', library(self.root, 'p'), None)
+        self.assertEqual(value['key_not_read'], [found])
+        self.assertIn('ni escribas como si no faltara nada', value['next_action'])
+        value = self.compose(self.GOOD)
+        self.assertTrue(value.get('ready'), value)
+        self.assertEqual(value['key_not_read'], [found])
+        self.assertIn('Barron, 2020, «The study everyone cites» (https://doi.org/10.1/x)', Path(value['file']).read_text(encoding='utf-8'))
+
+    def test_a_figure_of_an_earlier_version_is_not_given_as_the_one_of_the_article(self):
+        [path] = self.root.glob('*/sources.json')
+        rows = json.loads(path.read_text(encoding='utf-8'))
+        row = next(row for row in rows if row.get('content_sha256') == self.sha('found'))
+        row['abstract'] = 'A study of 2011. The blue counter rose from 12 to 25 units.'
+        path.write_text(json.dumps(rows), encoding='utf-8')
+        # What EZ read is the publication: its abstract is not everything it found.
+        self.assertTrue(self.compose(self.GOOD)['valid'])
+        row['read_copy'] = 'una versión previa'
+        path.write_text(json.dumps(rows), encoding='utf-8')
+        said = self.refused(self.GOOD)
+        self.assertIn('30 es de la versión previa que leyó EZ de Pérez et al., 2011', said)
+        self.assertIn('El resumen de lo publicado dice: «The blue counter rose from 12 to 25 units.»', said)
+        self.assertTrue(self.compose(self.GOOD.replace('En ensayos', 'En una versión previa, en ensayos'))['valid'])
+        text = self.GOOD.replace('30 unidades [EZ:<found>, <taken>]', '25 unidades [EZ:<found>]')
+        value = self.compose(text, verdict=None)
+        self.assertIn('EL RESUMEN PUBLICADO DICE: «The blue counter rose from 12 to 25 units.»', Path(value['sheet']).read_text(encoding='utf-8'))
+        self.assertTrue(self.compose(text)['ready'])
+
+    def test_a_copy_without_the_doi_of_the_publication_is_told_as_such(self):
+        source = next(row for row in library(self.root, 'p') if row['content_sha256'] == self.sha('found'))
+        for more, told in (({}, False), ({'pdf_source': 'web'}, False), ({'pdf_source': 'web', 'doi': '10.0000/elsewhere'}, True),
+                           ({'provenance': {'source_version': 'submittedVersion'}, 'doi': '10.0000/elsewhere'}, True), ({'doi': '10.0000/elsewhere'}, False)):
+            with self.subTest(**more):
+                self.assertEqual(bool(paragraph.another_version(self.root, {**source, 'read_copy': None, **more})), told)
+
+        # No index said which version it was; its own first page did.
+        make_pdf(self.papers / 'series.pdf', ['Fictional Institute Working Papers No. 7\nImaginary study called series\nIntroduction\nA town.', f'Results\n{FOUND}'])
+        self.load()
+        source = next(row for row in library(self.root, 'p') if row['content_sha256'] == self.sha('series'))
+        self.assertTrue(paragraph.another_version(self.root, {**source, 'doi': '10.0000/elsewhere', 'read_copy': None}))
+
+    def test_a_marker_in_the_place_of_the_subject_is_refused(self):
+        said = self.refused(self.GOOD + ' Los dos coinciden: [EZ:<found>] muestran que sube [EZ:<found>].')
+        self.assertIn('hace de sujeto. Para nombrar al estudio ahí, [EZ:en texto', said)
 
     def test_a_group_of_studies_cites_at_least_two(self):
         against = ' En cambio, [EZ:en texto <against>] halló que no sube [EZ:<against>].'

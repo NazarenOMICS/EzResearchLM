@@ -42,7 +42,9 @@ class DownloadDiagnosticsTests(unittest.TestCase):
             return self.service(args, **kwargs)
         with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
             self.assertEqual(Engine(self.folder, runner=run).execute(), 2)
-        # EZ first asks for the PDFs it could not download, before uploading anything.
+            self.assertEqual(read_json(self.folder / 'run-state.json')['legacy_signals'], ['NEEDS_COPIES'])
+            self.assertEqual(Engine(self.folder, runner=run).execute(), 2)
+        # EZ first asks for the PDFs that neither it nor the agent could get, before uploading anything.
         state = read_json(self.folder / 'run-state.json')
         self.assertEqual(state['legacy_signals'], ['NEEDS_USER_PDFS'])
         self.assertIn('https://doi.org/10.1/paid', (self.folder / 'pdf-request.md').read_text(encoding='utf-8'))

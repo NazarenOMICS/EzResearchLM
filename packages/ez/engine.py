@@ -140,6 +140,11 @@ class Pause(Exception):
         self.reason, self.message, self.code, self.choices = reason, message, code, choices or []
 
 
+def cited_by(links):
+    """The included works that cite this one."""
+    return {link['seed'] for link in links if link.get('relation') == 'cited_by_seed'}
+
+
 # The phases where the articles are already here and what is missing is NotebookLM.
 WITH_NOTEBOOKLM = ('upload', 'readiness', 'qa')
 # Where `ez support` can already read: the articles are in, whoever answers.
@@ -564,13 +569,14 @@ class Engine:
                                                          'pmcid', 'sources', 'queries', 'open_access') if s.get(k)}
                                   | ({'in_project': True} if self.in_library(s) else {})
                                   | ({'linked_to_included': len({l['seed'] for l in s['citation_links']})} if s.get('citation_links') else {})
+                                  | ({'cited_by_included': s['cited_by_included']} if s.get('cited_by_included', 0) >= self.WIDELY_CITED else {})
                                   | ({'abstract': s['abstract'][:800]} if s.get('abstract') else {}) for s in pending],
                    'decisions': []}
         round_note = ''
         if all(s.get('discovery_origin') == 'citations' for s in pending):
             held = [s for s in self.sources if s.get('screening', 'include') == 'include']
             room = max(0, self.max_sources() - len(held))
-            round_note = 'Segunda ronda: son artículos que citan a los incluidos o que ellos citan (linked_to_included dice a cuántos). '
+            round_note = 'Segunda ronda: son artículos que citan a los incluidos o que ellos citan (linked_to_included dice a cuántos; cited_by_included, cuántos de ellos lo citan: suele ser el trabajo que el área conoce). '
             if room < len(pending):
                 # The first round took 38 of 40 places, and the second, where the works everyone cites come in, had room for two (2026-12-28).
                 request['included'] = [{k: s[k] for k in ('source_id', 'title', 'year', 'key', 'screening_reason') if s.get(k)} for s in held]
@@ -583,6 +589,7 @@ class Engine:
 
     CITATION_SEEDS = 15
     CITATION_CANDIDATES = 40
+    WIDELY_CITED = 3
 
     def expand_citations(self):
         """Second screening round with the works the included sources cite or are cited by. Runs once per run."""
@@ -608,10 +615,12 @@ class Engine:
         found = read_json(output)
         words = topic_words(' '.join([self.contract['question']['original']] + [q['text'] for q in plan['queries']]
                                      + [q['text'] for q in plan['notebook_questions']]))
-        merged = []
+        merged, citing = [], {}
         for record in found.get('records', []):
             record['doi'] = normalize_doi(record.get('doi'))
-            if any(search_topic.same_identity(s, record) for s in self.sources):
+            known = next((s for s in self.sources if search_topic.same_identity(s, record)), None)
+            if known is not None:
+                citing.setdefault(known['source_id'], set()).update(cited_by(record['links']))
                 continue
             match = next((m for m in merged if search_topic.same_identity(m, record)), None)
             if match is None:
@@ -627,21 +636,43 @@ class Engine:
             overlap = len(words & topic_words(record['title'] + ' ' + (record.get('abstract') or '')))
             # Pointed to by two relevant papers, or about the same topic as the question.
             if linked >= 2 or overlap >= 2:
-                ranked.append((linked * 2 + overlap, record))
-        ranked.sort(key=lambda item: -item[0])
-        chosen = [record for _, record in ranked[:self.CITATION_CANDIDATES]]
+                # What several of them cite goes first: by words alone, one that three cite was number 72 for 40 places (2026-12-29).
+                cited = len(cited_by(record['links']))
+                ranked.append((cited if cited >= self.WIDELY_CITED and overlap >= 2 else 0, linked * 2 + overlap, record))
+        ranked.sort(key=lambda item: (-item[0], -item[1]))
+        chosen = [record for *_, record in ranked[:self.CITATION_CANDIDATES]]
+        for source in self.sources:
+            if citing.get(source['source_id']):
+                source['cited_by_included'] = len(citing[source['source_id']])
         for record in chosen:
             key = record.get('doi') or record.get('pmid') or record['title']
             links = record.pop('links')
+            if cited_by(links):
+                record['cited_by_included'] = len(cited_by(links))
             self.sources.append(dict(record, source_id='src-' + sha256(key.lower().encode()).hexdigest()[:20],
                                      discovery_origin='citations', citation_links=links, acquisition_status='pending',
                                      identity_status='unknown', validation_status='unknown', notebook_status='pending',
                                      screening='pending'))
-        if chosen:
+        if chosen or citing:
             self.save_sources()
         self.checkpoint(citation_expansion={'status': 'complete', 'seeds': len(seeds), 'found': len(merged), 'added': len(chosen),
                                             'failed_requests': found.get('failures', 0)})
         self.screen()
+
+    def mark_central(self):
+        """The works that one in three of the included ones cite are key, whoever screened noticed or not.
+
+        An audit wrote down, before running anything, the five studies a paragraph on its subject could not lack. EZ had found and included the
+        five, the agent marked three, and this rule gives exactly the five (2026-12-29).
+        """
+        seeds = (self.state.get('citation_expansion') or {}).get('seeds') or 0
+        needed, marked = max(self.WIDELY_CITED, -(-seeds // 3)), False
+        for source in self.sources:
+            if source.get('screening', 'include') == 'include' and not source.get('key') and source.get('cited_by_included', 0) >= needed:
+                source.update(key=True, key_reason=f'lo citan {source["cited_by_included"]} de {seeds} de los que entraron')
+                marked = True
+        if marked:
+            self.save_sources()
 
     def in_library(self, source):
         from .library import matching
@@ -725,6 +756,7 @@ class Engine:
                 if twin:
                     # The same bytes for two records usually means a landing page served another work's PDF.
                     acquired.update(identity_status='needs_review', duplicate_of=twin['source_id'])
+                acquired.pop('found_copies', None)  # tried; another time EZ looks everywhere again
                 self.sources[index] = acquired
             else:
                 source.update(acquisition_status='manual_needed', failure_code=result.reason or 'acquisition_failed')
@@ -754,53 +786,50 @@ class Engine:
                         '--confirm-identity --source id1,id2; luego continúa.', 2)
         return paths
 
-    def request_key_pdfs(self):
-        """Before downloading anything, name the key works with no open-access copy so the user can obtain them."""
-        if self.state.get('key_pdfs_acknowledged'):
-            return
-        paths = self.import_inbox()
+    def is_key(self, source):
         required = {p['source_id'] for p in self.contract['source_policies'] if (p.get('effective_policy') or p['policy']) == 'hard_block'}
-        closed = [s for s in self.sources if (s.get('key') or s['source_id'] in required) and s.get('screening', 'include') == 'include'
-                  and s.get('open_access') == 'no' and s.get('validation_status') != 'valid']
-        if not closed:
-            return
-        rows = [{k: v for k, v in (('source_id', s['source_id']), ('title', s.get('title')), ('year', s.get('year')),
-                                   ('journal', s.get('journal')), ('doi', s.get('doi'))) if v} for s in closed]
-        lines = ['# Artículos clave sin acceso abierto', '',
-                 'Estos artículos son centrales para tu pregunta y no tienen una copia gratuita legal que EZ pueda descargar. '
-                 'Conviene conseguirlos antes de seguir: sin ellos, la respuesta puede quedar incompleta.', '',
-                 'Vías honestas para obtenerlos: el acceso de tu universidad o institución (entrando desde su red o su '
-                 'proxy), el préstamo interbibliotecario de tu biblioteca, o pedírselo por correo a los autores, que '
-                 'suelen enviarlo.', '']
-        for row in rows:
-            detail = ', '.join(str(row[k]) for k in ('journal', 'year') if row.get(k))
-            lines.append(f'- **{row.get("title") or row["source_id"]}**' + (f' ({detail})' if detail else '') + f' — DOI {doi_link(row.get("doi"))}')
-        lines += ['', f'Cuando los tengas, guárdalos en la bandeja de tu proyecto: [{paths["inbox"]}]({paths["inbox_link"]}) y dile '
-                  'a EZ que siga. Si no puedes conseguirlos, dile que siga sin ellos.']
-        atomic_json(self.folder / 'key-pdfs.json', {'schema_version': '1.0', 'closed_access': rows})
-        (self.folder / 'key-pdfs.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
-        self.checkpoint(missing_pdfs=[dict(r, doi_url=f'https://doi.org/{r["doi"]}' if r.get('doi') else None) for r in rows])
-        raise Pause('NEEDS_KEY_PDFS', f'{len(closed)} artículos clave no tienen acceso abierto. Muéstrale al usuario la lista de '
-                    'key-pdfs.md tal cual: título completo sin traducir ni resumir y el DOI de cada uno como enlace. Agrega el '
-                    f'enlace a su bandeja ({paths["inbox_link"]}). Cuando deje los PDFs ahí, continúa: EZ los toma solo. Si '
-                    'no los consigue, continúa con ez continue --skip-missing.', 2, PDF_CHOICES)
+        return bool(source.get('key') or source['source_id'] in required)
 
-    def already_asked(self):
-        """The key works the person was already shown before the downloads, in key-pdfs.md.
+    def request_copies(self):
+        """Once, the agent looks on the web for a legal copy of the key works no index led to; only then is the person asked.
 
-        A key work with no open access is asked for before downloading and then fails to download, so it came
-        back in the list after the downloads and the run stopped twice in a row for the same works: in the live
-        baseline the second request even carried one the person had already turned down (2026-12-08). It still
-        goes in pdf-request.md and in the report, because it is still missing; what it no longer does is stop
-        the run a second time.
+        EZ used to ask the person before even trying. An audit counted none of its eleven indispensable articles read, while the same model with
+        nothing but a web search had found two of them in full, in the repository of another university (2026-12-29).
         """
-        path = self.folder / 'key-pdfs.json'
-        if not path.exists():
-            return set()
-        try:
-            return {row['source_id'] for row in (read_json(path).get('closed_access') or []) if row.get('source_id')}
-        except (OSError, ValueError, KeyError, TypeError):
-            return set()
+        if self.state.get('copies_requested'):
+            return
+        missing = [s for s in self.sources if s.get('screening', 'include') == 'include' and s.get('acquisition_status') == 'manual_needed'
+                   and s.get('validation_status') != 'valid' and self.is_key(s)]
+        if not missing:
+            return
+        rows = [{k: s[k] for k in ('source_id', 'title', 'authors', 'year', 'journal', 'doi', 'key_reason') if s.get(k)} for s in missing]
+        atomic_json(self.folder / 'copies-request.json', {'schema_version': '1.0', 'missing': rows})
+        # The state kept the list of an earlier pass, and an agent also searched for works nobody had asked it for (2026-12-29).
+        self.checkpoint(copies_requested=True, missing_pdfs=[dict(r, key=True, doi_url=f'https://doi.org/{r["doi"]}' if r.get('doi') else None) for r in rows])
+        raise Pause('NEEDS_COPIES', f'Faltan {len(rows)} artículos clave: en los índices no hay una copia abierta que se pueda bajar. Están en copies-request.json. '
+                    'Esto es para ti, no para la persona: busca en la web cada uno por su título y sus autores, en el repositorio de la universidad de '
+                    'cualquiera de ellos, en su página o en una serie de documentos de trabajo (sirve la versión del autor). Hasta dos búsquedas por artículo, sin limitarlas a '
+                    'un sitio: si con eso no aparece, no aparece. No uses sitios que reparten '
+                    f'artículos sin permiso ni saltees un acceso cerrado o un captcha. Pasa lo que encuentres con ez continue {self.folder.name} --copy '
+                    '"<source_id>=<dirección del PDF o de su página>", una --copy por dirección, todas juntas: EZ las baja y comprueba que sean ese artículo. '
+                    f'Si no hay ninguna, ez continue {self.folder.name}: EZ le pide a la persona los que falten.', 2)
+
+    def take_copies(self, copies):
+        """The addresses the agent found, `<source_id>=<url>`; they are downloaded and checked like any other route."""
+        from .acquisition import shadow_library
+        found = {}
+        by_id = {s['source_id']: s for s in self.sources}
+        for copy in copies:
+            name, _, url = (part.strip() for part in copy.partition('='))
+            if name not in by_id or not url.startswith(('https://', 'http://')):
+                raise ContractError(f'«{copy}» no sirve: --copy lleva "<source_id>=<dirección>", con un source_id de copies-request.json.')
+            if shadow_library(url):
+                raise ContractError(f'EZ no baja de {url}: reparte artículos sin permiso. Busca la copia que publicó el autor o su universidad.')
+            found.setdefault(name, []).append(url)
+        for name, urls in found.items():
+            if by_id[name].get('validation_status') != 'valid':
+                by_id[name].update(found_copies=urls, acquisition_status='pending')
+        self.save_sources()
 
     def request_pdfs(self):
         """Ask, before anything is uploaded, only for the key works EZ could not download; list the rest without stopping.
@@ -815,35 +844,31 @@ class Engine:
                    and s.get('validation_status') != 'valid']
         if not missing:
             return
-        required = {p['source_id'] for p in self.contract['source_policies'] if (p.get('effective_policy') or p['policy']) == 'hard_block'}
-        key = [s for s in missing if s.get('key') or s['source_id'] in required]
-        already = self.already_asked()
+        key = [s for s in missing if self.is_key(s)]
         rows = [{k: v for k, v in (('source_id', s['source_id']), ('title', s.get('title')), ('year', s.get('year')),
-                                   ('doi', s.get('doi')), ('reason', s.get('failure_code')), ('key', bool(s in key) or None)) if v}
+                                   ('journal', s.get('journal')), ('doi', s.get('doi')), ('reason', s.get('failure_code')), ('key', bool(s in key) or None)) if v}
                 for s in key + [s for s in missing if s not in key]]
         lines = ['# PDFs que EZ no pudo descargar', '',
                  'Estos artículos entraron en la investigación pero no tienen una copia de acceso abierto que EZ pueda '
                  'bajar. Si tienes alguno (de tu biblioteca, tu institución o pedido a los autores), guárdalo en la bandeja '
                  f'de tu proyecto: [{paths["inbox"]}]({paths["inbox_link"]}).'
-                 + (' Los marcados como clave son centrales para la pregunta: EZ espera tu decisión sobre ellos.' if key else
+                 + (' Los marcados como clave son centrales para la pregunta: EZ espera tu decisión sobre ellos. Vías honestas para obtenerlos: '
+                    'el acceso de tu universidad o institución (desde su red o su proxy), el préstamo interbibliotecario de tu biblioteca, o '
+                    'pedírselo por correo a los autores, que suelen enviarlo.' if key else
                     ' Ninguno es clave: EZ siguió sin ellos y lo dice en el informe; puedes sumarlos después con ez research '
                     '--update.'), '']
         for row in rows:
             lines.append(f'- {"**[clave]** " if row.get("key") else ""}**{row.get("title") or row["source_id"]}**'
-                         + (f' ({row["year"]})' if row.get('year') else '') + f' — DOI {doi_link(row.get("doi"))}')
+                         + (f' ({", ".join(str(row[k]) for k in ("journal", "year") if row.get(k))})' if row.get('journal') or row.get('year') else '')
+                         + f' — DOI {doi_link(row.get("doi"))}')
         atomic_json(self.folder / 'pdf-request.json', {'schema_version': '1.0', 'missing': rows})
         (self.folder / 'pdf-request.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
         self.checkpoint(missing_pdfs=[dict(r, doi_url=f'https://doi.org/{r["doi"]}' if r.get('doi') else None) for r in rows])
         others = len(missing) - len(key)
-        asked_before = len([s for s in key if s['source_id'] in already])
-        key = [s for s in key if s['source_id'] not in already]
         if not key:
             return
         raise Pause('NEEDS_USER_PDFS', f'{len(key)} artículos clave no se pudieron descargar (y {others} '
-                    'no clave, que no frenan la investigación'
-                    + (f'; {asked_before} clave ya te los pedí antes de descargar y están en la lista, pero no vuelvo a frenar '
-                       'por ellos' if asked_before else '')
-                    + f'). Muéstrale al usuario los {len(key)} clave nuevos de pdf-request.md: título '
+                    f'no clave, que no frenan la investigación). Muéstrale al usuario los {len(key)} clave de pdf-request.md: título '
                     'completo sin traducir ni resumir y el DOI de cada uno como enlace. Agrega el enlace a su bandeja '
                     f'({paths["inbox_link"]}). Si los consigue y los deja ahí, continúa: EZ los toma solo. Si no, continúa con '
                     'ez continue --skip-missing.', 2, PDF_CHOICES)
@@ -1748,8 +1773,10 @@ class Engine:
             self.screen(screening)
             self.expand_citations()
             self.reuse_library()
-            self.request_key_pdfs()
+            self.mark_central()
+            self.import_inbox()
             self.acquire()
+            self.request_copies()
             self.request_pdfs()
             self.confirm_identities()
             if self.contract['plan'].get('delivery') == 'articles':

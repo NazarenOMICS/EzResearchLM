@@ -107,14 +107,15 @@ las corridas reales del 2026-10-07 NotebookLM respondió sin citas nativas y no 
 entregó ninguna afirmación. Por eso v5 vuelve a la pregunta sin pasajes, el formato con
 el que se entregaron afirmaciones en la primera prueba real.
 
-Cada decisión de cribado admite `"key": true` para las obras centrales. Antes de
-descargar, si alguna obra clave (o fuente obligatoria `hard_block`) tiene
-`open_access: "no"`, EZ se detiene con `NEEDS_KEY_PDFS` y escribe `key-pdfs.md` con
-título, revista, año y enlace al DOI. `ez continue --skip-missing` sigue sin ellas; esa
-confirmación vale solo para la pausa vigente (la lista de PDFs faltantes después de
-descargar, `NEEDS_USER_PDFS`, se confirma aparte). Una obra que ya se pidió en
-`key-pdfs.json` no vuelve a detener la corrida en `NEEDS_USER_PDFS`: sigue en
-`pdf-request.md` y en el informe, pero no se pregunta dos veces por ella.
+Cada decisión de cribado admite `"key": true` para las obras centrales, y EZ marca también las
+que citan al menos un tercio de los artículos que entraron (`cited_by_included`, `key_reason`).
+Si después de descargar falta alguna obra clave (o fuente obligatoria `hard_block`), EZ se
+detiene una sola vez con `NEEDS_COPIES` y escribe `copies-request.json`: el agente busca copias
+legales en la web y las pasa con `ez continue <corrida> --copy "<source_id>=<url>"`; EZ las baja,
+guarda de dónde salieron y comprueba la identidad como con cualquier otra. Las que sigan faltando
+se le piden a la persona en `NEEDS_USER_PDFS` (`pdf-request.md`), que se confirma con
+`ez continue --skip-missing`. `NEEDS_KEY_PDFS` y `key-pdfs.md`, que pedían antes de intentar la
+descarga, ya no existen. `ez draft` nombra las obras clave que nadie pudo leer en `key_not_read`.
 
 Antes de adquirir, el anfitrión decide cada candidato de `screening-request.json`
 (`include`, `exclude` o `uncertain`, con razón) con `ez screen`, que arma el documento de

@@ -183,10 +183,23 @@ REASON = re.compile(r'\b(?:because|due to|expla[in]\w*|attribut\w*|owing|caus\w+
 COUNTED = re.compile(r'\b(?:un solo|una sola|un único|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|\d+)\s+(?:estudios?|trabajos?|investigaci(?:ones|ón)|artículos?)\b', re.I)
 
 
-def check(record, sources, late, text):
+# In two of two subjects the figure of a working paper went in as the one of the article: 0.6 for 0.23 to 0.37, and 3% for 2%. EZ had both abstracts (2026-12-29).
+EARLIER = re.compile(r'\b(?:versi(?:ón|ones) (?:previas?|anterior(?:es)?|preliminar(?:es)?|de \d{4})|documentos? de trabajo|borrador(?:es)?|preprints?)\b', re.I)
+YEAR = re.compile(r'(?:19|20)\d\d')
+SERIES = re.compile(r'\b(?:working papers?|discussion papers?|preprint|this version|documentos? de trabajo|documents? de treball)\b', re.I)
+
+
+def published(root, source):
+    """What the abstract of the publication says in figures, of a work EZ read in another version."""
+    lines = re.split(r'(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚ¿¡])', ' '.join(str(source.get('abstract') or '').split()))
+    found = [line for line in lines if any(not YEAR.fullmatch(figure) for figure in PRINTED.findall(line))]
+    return found if found and another_version(root, source) else []
+
+
+def check(record, sources, late, text, said_in_print=lambda source: []):
     """(problems, [(line, sentence, [pairs])]): everything a program can tell is wrong with the draft, all at once."""
     from .support import standing
-    known = {source['content_sha256'] for source in sources}
+    known = {source['content_sha256']: source for source in sources}
     problems, rows, used, cited = [], [], {}, {}
     for number, sentence in sentences(text):
         short = f'«{" ".join(ANY_MARK.sub("", sentence).split())[:70]}…»'
@@ -212,6 +225,8 @@ def check(record, sources, late, text):
                     sides.setdefault(row['statement'], set()).add(SIDES[row['kind']])
             if any(len(side) > 1 for side in sides.values()):
                 problems.append(f'{mark}: en la misma cita van estudios que hallaron una cosa y estudios que hallaron la contraria. Sepáralos y di qué halló cada uno.')
+        if named := re.search(r'[:;,(]\s*(\[EZ:(?!en texto)([^\]]+)\])\s+[a-záéíóúñ]', sentence):
+            problems.append(f'{short}: {named[1]} hace de sujeto. Para nombrar al estudio ahí, [EZ:en texto {named[2]}]; si no, el marker va después de lo que halló.')
         if (first := MARK.match(sentence)) and not first[1].strip():
             problems.append(f'{first[0]}: empieza una oración. Para nombrar al estudio en ella, [EZ:en texto {first[2]}]; si no, el marker va al final.')
         if BY_HAND.search(ANY_MARK.sub(' ', sentence)):
@@ -231,6 +246,15 @@ def check(record, sources, late, text):
             # How many were studied is on the card of the study, checked against its abstract: a writer had to take out «more than 10.000» (2026-12-28).
             cards = [(design.of_quote(record, record['pairs'][name]) or {}).get('who', '') for name in pairs]
             given = {figure.replace(',', '.') for said in [*cards, *(record['pairs'][name]['quote'] for name in pairs)] for figure in PRINTED.findall(said)}
+            for sha in dict.fromkeys(record['pairs'][name]['sha'] for name in pairs):
+                lines = said_in_print(known[sha])
+                printed = {figure.replace(',', '.') for line in lines for figure in PRINTED.findall(line)}
+                own = {figure.replace(',', '.') for name in pairs if record['pairs'][name]['sha'] == sha for figure in PRINTED.findall(record['pairs'][name]['quote'])}
+                given |= printed
+                if lines and not EARLIER.search(prose) and (draft := [figure for figure in FIGURE.findall(ANY_MARK.sub(' ', sentence))
+                                                                      if figure.replace(',', '.') in own - printed and not YEAR.fullmatch(figure)]):
+                    problems.append(f'{short}: {", ".join(draft)} es de la versión previa que leyó EZ de {next(record["pairs"][name]["citation"] for name in pairs if record["pairs"][name]["sha"] == sha)}. '
+                                    f'El resumen de lo publicado dice: «{" ".join(lines)[:800]}». Si habla de lo mismo, escribe esa cifra; si no, di en la oración que es de una versión previa, o saca la cifra.')
             lost = [figure for figure in FIGURE.findall(ANY_MARK.sub(' ', sentence)) if figure.replace(',', '.') not in given]
             if lost:
                 problems.append(f'{short}: {", ".join(lost)} no está en la frase de ninguno de sus estudios.')
@@ -252,7 +276,7 @@ def check(record, sources, late, text):
         if counted := COUNTED.search(ANY_MARK.sub(' ', sentence)):
             same = {(record['pairs'][name]['statement'], record['pairs'][name]['kind']) for name in pairs}
             if missing := sorted({row['citation'] for row in record['pairs'].values() if (row['statement'], row['kind']) in same and row['kind'] in design.OWN
-                                  and row['sha'] in known - cited_somewhere}):
+                                  and row['sha'] in known.keys() - cited_somewhere}):
                 problems.append(f'«{" ".join(ANY_MARK.sub("", sentence).split())[:70]}…»: dice «{counted[0]}» y hay más que lo hallaron igual: {"; ".join(missing)}. Cuéntalos o saca el número.')
     if not used and not problems:
         problems.append('El borrador no cita ningún estudio. ' + HOW)
@@ -284,7 +308,14 @@ def another_version(root, source):
     if stamp:
         return None if '/arxiv.' in str(source.get('doi') or '').casefold() else f'arXiv:{stamp[1]}'
     title = ((source.get('provenance') or {}).get('location') or {}).get('other_version')
-    return f'documento de trabajo «{title}»' if title else source.get('read_copy')
+    if title or source.get('read_copy'):
+        return f'documento de trabajo «{title}»' if title else source['read_copy']
+    start, version = ' '.join((page_cache(root, source) or [])[:2]), (source.get('provenance') or {}).get('source_version')
+    doi = str(source.get('doi') or '').casefold()
+    if doi and doi not in ''.join(start.split()).casefold() and version != 'publishedVersion' and (
+            source.get('pdf_source') == 'web' or version == 'submittedVersion' or SERIES.search(' '.join(start.split()))):
+        return 'una copia sin el DOI de la publicación, que puede ser una versión previa'
+    return None
 
 
 def parts(row):
@@ -361,7 +392,8 @@ def compared(root, project, record, rows, sources, key, reader=None, verdicts=No
             READER.format(verdicts=target) + '\n\nORACIONES\n\n'
             + '\n\n'.join('\n'.join([f'ORACIÓN: {row["sentence"]}', *(
                 f'[{name}] {study["citation"]}, p. {study["page"]}, {study["role"]}' + (f' ({study["detail"]})' if study.get('detail') else '') + (f'. OJO: {study["here"]}' if study.get('here') else '') + ': '
-                + around(root, sources[study['sha']], study['page'], study['quote']) if study else f'[{name}] (por qué: «{row["why"]}»)' if row.get('why') and name == because(row)
+                + around(root, sources[study['sha']], study['page'], study['quote'])
+                + (f' [EL RESUMEN PUBLICADO DICE: «{" ".join(study["published"])[:800]}»; vale la cifra de ahí]' if study.get('published') else '') if study else f'[{name}] (por qué: «{row["why"]}»)' if row.get('why') and name == because(row)
                 else f'[{name}] ({"la oración entera" if row["studies"] else "sin cita"})' for name, study in parts(row))])
                 for row in left)
             + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n' + '\n\n'.join(f'{name}: ' + (f'CLASE: {design.label(card)}. ' if (card := record.get('studies', {}).get(sha)) else '')
@@ -381,7 +413,7 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     from .support import borrowed, current, outdated, report_file, save
     from .workspace import ensure, link
     record = current(root, project, sources)
-    problems, rows = check(record, sources, outdated(root, project, sources), REPEATED.sub(r'\1', text))
+    problems, rows = check(record, sources, outdated(root, project, sources), REPEATED.sub(r'\1', text), lambda source: published(root, source))
     if problems:
         return refused(problems)
     pairs = list(dict.fromkeys(name for _, _, held in rows for name in held))
@@ -418,7 +450,8 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     def study(name):
         row = record['pairs'][name]
         detail = row.get('reason') or row.get('who')
-        return {'citation': ', '.join(filter(None, names[row['sha']])), 'sha': row['sha'], 'page': row['page'], 'role': ROLE[row['kind']], 'quote': row['quote'],
+        lines = published(root, by_hash[row['sha']])
+        return {'citation': ', '.join(filter(None, names[row['sha']])), 'sha': row['sha'], **({'published': lines} if lines else {}), 'page': row['page'], 'role': ROLE[row['kind']], 'quote': row['quote'],
                 **({'detail': detail} if detail else {}), **({'here': how} if (how := design.here(record, row)) else {}), **({'study': design.label(card)} if (card := design.of_quote(record, row)) else {})}
 
     def reason_of(sentence, held):
@@ -470,6 +503,10 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     if without:
         body += ['El párrafo no nombra a otros estudios que hallaron algo sobre lo mismo: ' + '; '.join(f'{row["citation"]} ({row["role"]}' + (f'; {row["study"]}' if row.get('study') else '') + ')'
                                                                                                         for row in without) + '.', '']
+    absent = not_read(root, project, sources)
+    if absent:
+        body += ['Estudios centrales que EZ no pudo leer y el párrafo no recoge: '
+                 + '; '.join(f'{row["citation"]}, «{row["title"]}»' + (f' ({row["doi_url"]})' if row.get('doi_url') else '') for row in absent) + '.', '']
     for row in trace:
         if row['studies']:
             body += [f'**{row["sentence"]}**', '']
@@ -491,7 +528,8 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
     save(root, project, keep)
     return {'kind': 'paragraph', 'valid': True, 'ready': True, 'text': prose, 'references': references,
             **({'second_hand': second_hand} if second_hand else {}), **({'may_be_second_hand': cut} if cut else {}), **({'incomplete_references': gaps} if gaps else {}),
-            **({'other_versions_read': copies} if copies else {}), **({'sentences_without_study': bare} if bare else {}), **({'left_out': without} if without else {}), 'compared_by': who,
+            **({'other_versions_read': copies} if copies else {}), **({'sentences_without_study': bare} if bare else {}), **({'left_out': without} if without else {}),
+            **({'key_not_read': absent} if absent else {}), 'compared_by': who,
             'file': str(file), 'file_link': link(file), 'bibtex_link': link(file.with_suffix('.bib')),
             'next_action': ('Los de may_be_second_hand figuran como hallazgo propio y en la página su frase sigue con una cita a otro trabajo (goes_on): si lo toma de '
                             'otro, corrige ese juicio con una línea «<pair>: cita en contra a <quién> | p<N>: <frase>» (o «cita a») en un archivo, ez support con '
@@ -499,9 +537,18 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
                            + 'Copia en tu respuesta text y todas las references tal cual, sin cambiar una cita ni abreviar autores, títulos o revistas: van a la tesis. Y file_link: ahí está de dónde sale cada oración. '
                            + ('Dile que lo de second_hand es de segunda mano y falta leer el original. ' if second_hand else '')
                            + ('Dile que de los de other_versions_read se leyó otra versión (read), no la publicada: antes de citar una página o una cifra, que la mire en la publicada. ' if copies else '')
+                           + ('Dile antes que nada qué estudios centrales faltan porque EZ no los pudo leer (key_not_read, con su enlace): si consigue uno, se suma con ez add. ' if absent else '')
                            + ('Dile qué estudios quedaron afuera (left_out), por si quiere alguno. ' if without else '')
                            + ('Dile qué hay que completar a mano en incomplete_references; no lo completes de memoria. ' if gaps else '')
                            + 'Dile también que qué hizo cada estudio, y que cada oración diga lo mismo, lo decidieron lectores automáticos.'}
+
+
+def not_read(root, project, sources):
+    """The key works that are missing, as the person would look for them."""
+    from .library import key_not_read
+    from .support import cite
+    return [{'citation': cite(source), 'title': source.get('title'), **({'doi_url': f'https://doi.org/{source["doi"]}'} if source.get('doi') else {})}
+            for source in key_not_read(root, project, sources)]
 
 
 def material(root, project, sources, names):
@@ -527,6 +574,8 @@ def material(root, project, sources, names):
     # cuts with a script of its own, and what it cut was the kind of study and the caution (2026-12-28).
     rows = [{k: [{x: y for x, y in study.items() if x != 'page' and (x != ('study' if k in design.OWN else 'quote') or not set(design.OWN) & set(row))} for study in v]
              if k in ROLE else v for k, v in row.items()} for row in rows]
+    absent = not_read(root, project, sources)
     return {'kind': 'draft_material', 'statements': rows, 'articles': dict(sorted(about.items())), 'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in rows)},
-            **({'not_ready': waiting} if waiting else {}),
-            'next_action': ('Las de not_ready tienen artículos sin leer: corre ez support antes de usarlas. ' if waiting else '') + HOW}
+            **({'not_ready': waiting} if waiting else {}), **({'key_not_read': absent} if absent else {}),
+            'next_action': ('Los de key_not_read son centrales y EZ no los leyó: no los cites ni escribas como si no faltara nada. ' if absent else '')
+                           + ('Las de not_ready tienen artículos sin leer: corre ez support antes de usarlas. ' if waiting else '') + HOW}

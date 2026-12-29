@@ -2813,3 +2813,35 @@ costó 0,63 USD y 6 minutos y medio, una sola vez por proyecto.
 
 **Lo que no se sabe.** Todo se ajustó y se miró con estos dos temas y lo revisó quien hizo el cambio, sin lector a ciegas. El lector que compara oraciones no vio el 151 en dos lecturas: lo frena la regla, y
 solo cuando quien confirma dijo que esa parte no se sorteó. Si dice «sorteo» de algo que no lo fue, pasa.
+
+## 2026-12-29 — Conseguir los artículos centrales
+
+Una auditoría independiente (rama `claude/auditoria-independiente-2026-12-29`) fijó antes de correr nada once artículos que no podían faltar, en dos temas nuevos, y EZ no leyó ninguno. En el tema de alquileres
+turísticos los había encontrado y elegido a los cinco: fallaba conseguirlos, y nadie sabía que eran los centrales.
+
+- **Los centrales se reconocen por sus citas** (`mark_central`, `cited_by_included`). Es clave lo que cita al menos un tercio de los artículos que entraron. En ese tema la regla da exactamente los cinco de la
+  auditoría; el agente había marcado tres. En la segunda ronda van primero los que citan tres o más: uno citado por tres había quedado en el puesto 72 de 40.
+- **Primero EZ baja, después el agente busca, y recién entonces se le pide a la persona.** `NEEDS_KEY_PDFS`, que pedía antes de intentarlo, se eliminó con sus dos archivos y su memoria de lo ya pedido. En su lugar
+  `NEEDS_COPIES` le pide una sola vez al agente que busque copias legales en la web, y `ez continue --copy "<id>=<url>"` las baja y comprueba que sean ese artículo. No se aceptan los sitios que
+  reparten artículos sin permiso.
+- **CORE se reserva para los centrales.** Sin clave responde unas diez preguntas cada diez minutos, y se gastaban en cualquiera de los cuarenta. Se respeta la fecha que da para volver.
+- **Repositorios DSpace 7.** Su página la completa un script y a veces anuncia la dirección de un servidor interno: EZ pide el archivo a la vía pública del mismo repositorio (`repository_files`).
+- **Lo que falta se dice.** `ez draft` y el archivo del párrafo nombran los centrales que nadie pudo leer (`key_not_read`).
+- **EZ no abre ventanas en Windows** (`process.start_alone`). Los trabajos largos salían con `DETACHED_PROCESS`: sin consola que heredar, el Python del entorno virtual abría una, encima de lo que la persona
+  tuviera en pantalla completa.
+
+**Resultado en ese tema: de cero a tres de cinco**, comprobados en la primera página de cada PDF. Uno bajó solo y dos los encontró un agente nuevo (Sonnet) que solo tenía la guía. Faltan dos: un sitio con el
+certificado roto y otro con captcha, que no se saltean. La búsqueda del agente costó 1,58 USD y 8 minutos, con veinte búsquedas; por eso la guía ahora pone un tope de dos por artículo, que no se volvió a medir.
+
+**La cifra de un borrador no se da como la del artículo** (`published`, `EARLIER`, `SERIES`). Con los tres nuevos, el párrafo de alquileres escribió que las ordenanzas de Los Ángeles bajaron los alquileres un 3 %,
+que es de la versión de 2019; la publicada dice 2 %. Es el error de la auditoría (0,6 por 0,23 a 0,37), y en los dos casos EZ ya tenía guardado el resumen publicado. Ahora, si lo que leyó es otra versión, una cifra
+que no está en ese resumen se rechaza y se muestra lo que dice: se escribe la publicada, se aclara que es de una versión previa o se saca. El lector que compara ve las dos. Una copia cuenta como otra versión si no trae
+impreso el DOI de la publicación y además la encontró el agente, el índice dice que es la enviada o su primera página dice que es de una serie de documentos de trabajo. También se rechaza un marker puesto como sujeto
+en medio de una oración, que salía «(Autor, 2021) muestran».
+
+Con eso, el mismo agente corrigió su párrafo en 3 minutos y 1,05 USD: 2 % en Los Ángeles, 0,23 a 0,37 unidades en Berlín. **Cita tres de los cinco imprescindibles, antes ninguno, y nombra los dos que faltan.** La regla mira
+cifras: lo que un borrador dice con palabras y la publicación cambió no lo ve.
+
+**La validación corre los módulos de a cuatro** (`scripts/validate.py`): 7 minutos en vez de 12. Con la computadora ocupada se quedaba sin tiempo sin que fallara nada.
+
+**Lo que no se sabe.** Si el resumen publicado no trae cifras, o el índice lo tiene cortado, la comparación no puede hacerse y solo queda el aviso de que se leyó otra versión. En el tema del hormigón los tres centrales que da la regla siguen sin copia en los índices, y ahí no se probó la búsqueda en la web. La regla del tercio se eligió mirando estos dos temas.

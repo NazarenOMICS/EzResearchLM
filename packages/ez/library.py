@@ -158,6 +158,25 @@ def project_sources(runs_root, project, exclude_run=None, runs=None):
     return [cited_as(source, held.get(str(source.get('doi') or '').casefold())) for source in found.values()]
 
 
+def key_not_read(runs_root, project, library=None):
+    """The key works the project's investigations chose and never got: whoever reads an answer has to know it lacks them."""
+    from .context import history
+    from .words import normalize_doi
+    library = project_sources(runs_root, project) if library is None else library
+    found = {}
+    for row in history(Path(runs_root), project, limit=500):
+        path = Path(row['path']) / 'sources.json'
+        try:
+            sources = read_json(path) if path.exists() else []
+        except (OSError, ValueError):
+            continue
+        for source in sources:
+            if source.get('key') and source.get('screening', 'include') == 'include' and source.get('acquisition_status') == 'manual_needed' \
+                    and source.get('validation_status') != 'valid' and matching(library, source) is None:
+                found.setdefault(normalize_doi(source.get('doi')) or str(source.get('title')).casefold(), source)
+    return list(found.values())
+
+
 def matching(library, source):
     """The library entry for the same work, by DOI, PMID or PMCID."""
     from .words import normalize_doi

@@ -58,7 +58,8 @@ ahora se enteraba después. Con el visto bueno de la persona, impórtalo con el 
 EZ deja `screening-request.json` con los candidatos (título, año, identificadores, resumen,
 `open_access`, `in_project`). Decide cada uno con una razón breve: `include` si es relevante
 para el alcance, `exclude` si no, `uncertain` si hace falta el criterio de la persona. Marca
-`key` en los pocos incluidos que una persona del área citaría sí o sí.
+`key` en los pocos incluidos que una persona del área citaría sí o sí. EZ marca además los que cita
+al menos uno de cada tres de los que entraron (`key_reason`).
 
 1. Lee el título y el resumen de cada candidato que pueda corresponder al alcance y decídelo con
    su propia razón. `--exclude-rest` es solo para lo claramente fuera de tema: no lo uses si
@@ -66,7 +67,7 @@ para el alcance, `exclude` si no, `uncertain` si hace falta el criterio de la pe
    cuando una formulación tenga una sola palabra significativa. El aviso no obliga a sumar un
    tema o grupo fuera del alcance; decide cada candidato con el alcance ya acordado.
 2. No decidas por `open_access`: se incluye por relevancia; un artículo clave sin acceso abierto
-   se le pide a la persona antes de descargar.
+   EZ lo busca igual, y si no aparece se le pide a la persona.
 3. `in_project: true` significa que ya está verificado en otra investigación del proyecto:
    incluirlo no cuesta descarga ni subida.
 4. Consulta a la persona solo por los dudosos y por las fuentes obligatorias.
@@ -76,7 +77,7 @@ Registra las decisiones con
 (`--uncertain "ids: razón"` para los dudosos; `--check` solo valida). Después del primer
 cribado, EZ busca en Europe PMC y OpenAlex los artículos que citan a los incluidos y los que
 ellos citan, y vuelve a pausar una sola vez («Segunda ronda»); esos candidatos traen
-`linked_to_included`. Ahí suelen venir los trabajos que todo el mundo cita: si no queda lugar, `included` trae los que ya entraron y puedes
+`linked_to_included`, y los que citan tres o más, `cited_by_included`, van primero. Ahí suelen venir los trabajos que todo el mundo cita: si no queda lugar, `included` trae los que ya entraron y puedes
 cambiar uno flojo por uno de estos, con `--exclude` y `--include` juntos. Solo se descargan los incluidos, hasta `budgets.max_sources` (40 por
 defecto; NotebookLM gratuito admite 50). Las exclusiones quedan con su razón en
 `corpus_exclusions`.
@@ -90,15 +91,16 @@ tomes lo que quedó fuera como ausencia: es una elección de a qué preguntar, n
 
 ## PDFs y bandeja
 
-1. **`NEEDS_KEY_PDFS`**, antes de descargar: muestra `key-pdfs.md` tal cual (título en negrita,
-   revista, año y enlace al DOI) con las vías honestas para conseguirlos (acceso institucional,
-   préstamo interbibliotecario, pedido a los autores) y el enlace a la bandeja. Espera su
-   respuesta: si los deja en la bandeja, continúa; si no, `ez continue --skip-missing`.
-2. **`NEEDS_USER_PDFS`**, después de descargar, solo aparece si falta algún artículo clave
-   (`[clave]` en `pdf-request.md`) que no te hayan pedido ya en `NEEDS_KEY_PDFS`: por los que ya
-   pasaron por esa lista no se frena otra vez, aunque sigan figurando en `pdf-request.md` y en el
-   informe. Muestra los nuevos como lista (título, año y enlace) y pregúntale
-   si tiene alguno; si no, `--skip-missing`. Los que no son clave quedan listados en
+1. **`NEEDS_COPIES`**, después de descargar, si falta algún artículo clave. Es para ti, no para la persona: no le preguntes nada todavía.
+   Busca en la web cada uno de los de `copies-request.json` por su título y sus autores, y también con el título que tuvo como documento de
+   trabajo: el repositorio de la universidad de cualquiera de ellos, su página, una serie de documentos de trabajo. Pasa las
+   direcciones juntas: `ez continue <corrida> --copy "<source_id>=<url>" --copy "<source_id>=<otra url>"`. No bajes tú los PDFs: EZ los
+   baja y comprueba que sean ese artículo. No uses sitios que reparten artículos sin permiso ni saltees un acceso cerrado o un captcha.
+   Hasta dos búsquedas por artículo, sin limitarlas a un sitio, y solo de los de esa lista: en una prueba, veinte búsquedas costaron más
+   que leer los artículos. Pasa una sola vez por corrida; si no encuentras ninguna, `ez continue <corrida>`.
+2. **`NEEDS_USER_PDFS`**: los clave que siguen faltando (`[clave]` en `pdf-request.md`). Muéstralos como lista (título, revista, año
+   y enlace al DOI), con las vías honestas que trae el archivo y el enlace a la bandeja, y pregúntale si tiene alguno; si no,
+   `--skip-missing`. Los que no son clave quedan listados en
    `pdf-request.md` y en el informe sin detener la investigación: no se los pidas uno por uno;
    menciónalos en la entrega y ofrece sumarlos después con `ez add "<pdf>" --project <proyecto> --doi <doi>` si los consigue.
 3. Cada descarga fallida informa en `corpus_exclusions[].routes` qué rutas se probaron; la

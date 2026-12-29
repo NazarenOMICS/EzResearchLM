@@ -108,6 +108,31 @@ class CitationExpansionTests(test_screening.ScreeningTests):
         self.assertNotEqual(engine.state['legacy_signals'], ['NEEDS_SCREENING'])
         self.assertEqual(self.citation_calls, 1)
 
+    def test_what_the_included_works_cite_goes_first_and_is_key_whoever_screened_noticed_or_not(self):
+        titles = ['Relevant work', 'Second work', 'Third work', 'The work everyone cites']
+        self.service.discovery_records = [{'title': title, 'doi': f'10.1/{n}'} for n, title in enumerate(titles)]
+        self.execute()
+        request = read_json(self.folder / 'screening-request.json')
+        names = [c['source_id'] for c in request['candidates']]
+
+        def cites(*seeds):
+            return [{'seed': seed, 'relation': 'cited_by_seed'} for seed in seeds]
+        self.expansion = {'failures': 0, 'records': [
+            {'title': 'The work everyone cites', 'doi': '10.1/3', 'links': cites(*names[:2])},
+            {'title': 'The work everyone cites', 'doi': '10.1/3', 'links': cites(names[2])},
+            {'title': 'Cell wall', 'doi': '10.9/old', 'links': cites(*names[:3])},
+            *({'title': f'Ethambutol query effect on cell wall number {n}', 'doi': f'10.9/{n}', 'abstract': 'ethambutol cell wall query effect',
+               'links': [{'seed': names[0], 'relation': 'cites_seed'}, {'seed': names[1], 'relation': 'cites_seed'}, {'seed': names[2], 'relation': 'cites_seed'}]}
+              for n in range(45))]}
+        self.execute(self.decisions([(title, 'include') for title in titles]))
+        request = read_json(self.folder / 'screening-request.json')
+        first = request['candidates'][0]
+        self.assertEqual((first['title'], first['cited_by_included'], len(request['candidates'])), ('Cell wall', 3, 40))
+        self.assertNotIn('cited_by_included', request['candidates'][1])
+        self.execute(self.decisions([('Cell wall', 'include')] + [(c['title'], 'exclude') for c in request['candidates'][1:]]))
+        key = {s['title']: s['key_reason'] for s in read_json(self.folder / 'sources.json') if s.get('key')}
+        self.assertEqual(key, {'The work everyone cites': 'lo citan 3 de 4 de los que entraron', 'Cell wall': 'lo citan 3 de 4 de los que entraron'})
+
     def test_with_no_room_left_the_second_round_can_take_the_place_of_a_weak_one(self):
         self.execute()
         with patch.object(Engine, 'max_sources', return_value=2):

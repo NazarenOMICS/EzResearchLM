@@ -153,18 +153,8 @@ def start_login(wait_seconds=None):
     LOGIN_STATUS.parent.mkdir(parents=True, exist_ok=True)
     atomic_json(LOGIN_STATUS, {'state': 'running', 'started_at': now()})
     argv = [sys.executable, '-m', 'ez.setup', '--run-login']
-    if os.name == 'nt':
-        detached = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-        try:
-            # Leave the agent's job object too, when it allows it, so closing the agent's call cannot end the login.
-            subprocess.Popen(argv, creationflags=detached | subprocess.CREATE_BREAKAWAY_FROM_JOB, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
-        except OSError:
-            subprocess.Popen(argv, creationflags=detached, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, close_fds=True)
-    else:
-        subprocess.Popen(argv, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, close_fds=True)
+    from .process import start_alone
+    start_alone(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
     outcome, detail = login_outcome(float(os.environ.get('EZRESEARCH_LOGIN_WAIT_SECONDS', 12)) if wait_seconds is None
                                     else wait_seconds, with_detail=True)
     if outcome == 'ready':

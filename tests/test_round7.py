@@ -64,30 +64,10 @@ class KeyPdfTests(unittest.TestCase):
         with lock(self.folder), patch('ez.engine.executable', return_value='notebooklm'):
             return Engine(self.folder, runner=self.runner).execute(screening=screening)
 
-    def test_a_closed_key_work_is_requested_before_any_download(self):
-        self.assertEqual(self.screen('10.1/paid'), 2)
+    def test_a_closed_key_work_is_tried_before_asking_anyone(self):
+        self.screen('10.1/paid')
         state = read_json(self.folder / 'run-state.json')
-        self.assertEqual(state['legacy_signals'], ['NEEDS_KEY_PDFS'])
-        text = (self.folder / 'key-pdfs.md').read_text(encoding='utf-8')
-        self.assertIn('**Artículo central pago**', text)
-        self.assertIn('**Artículo central pago** (2005) — DOI [10.1/paid](https://doi.org/10.1/paid)', text)
-        self.assertEqual(state['missing_pdfs'][0]['doi_url'], 'https://doi.org/10.1/paid')
-        self.assertEqual([c['label'] for c in state['choices']][:2], ['Ya dejé los PDFs en la bandeja', 'Seguir sin ellos'])
-        self.assertIn('préstamo interbibliotecario', text)
-        self.assertEqual(self.acquired, [])
-        output = StringIO()
-        with redirect_stdout(output), patch('ez.cli.load_environment'), \
-                patch('ez.engine.Engine.__init__.__defaults__', (self.runner,)), patch('ez.engine.executable', return_value='notebooklm'):
-            main(['--root', self.temp.name, 'continue', str(self.folder), '--skip-missing', '--json'])
-        state = read_json(self.folder / 'run-state.json')
-        self.assertTrue(state['key_pdfs_acknowledged'])
-        self.assertFalse(state.get('missing_pdfs_acknowledged'))
-        self.assertEqual(len(self.acquired), 2)
-
-    def test_open_key_works_do_not_stop_the_run(self):
-        self.screen('10.1/aoa')
-        self.assertNotIn('NEEDS_KEY_PDFS', read_json(self.folder / 'run-state.json')['legacy_signals'])
-        self.assertFalse((self.folder / 'key-pdfs.md').exists())
+        self.assertFalse({'NEEDS_COPIES', 'NEEDS_USER_PDFS'} & set(state['legacy_signals']))
         self.assertEqual(len(self.acquired), 2)
 
 
@@ -115,7 +95,7 @@ class WorkspaceTests(unittest.TestCase):
         with patch('ez.acquisition.verify_identity', verified):
             self.screen('10.1/paid')
         state = read_json(self.folder / 'run-state.json')
-        self.assertNotIn('NEEDS_KEY_PDFS', state['legacy_signals'])
+        self.assertFalse({'NEEDS_COPIES', 'NEEDS_USER_PDFS'} & set(state['legacy_signals']))
         self.assertEqual([i['file'] for i in state['inbox_import']['imported']], ['articulo-central.pdf'])
         paid = next(s for s in read_json(self.folder / 'sources.json') if s.get('doi') == '10.1/paid')
         self.assertEqual((paid['identity_status'], paid['provenance']['origin']), ('verified', 'project inbox'))

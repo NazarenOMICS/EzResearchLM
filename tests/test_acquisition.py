@@ -145,6 +145,44 @@ class AcquisitionTests(unittest.TestCase):
             self.assertEqual(len(session.calls), 1)
             self.assertIn('example.org', retriever.circuit)
 
+    def test_a_server_that_gives_the_date_to_come_back_is_left_alone_until_then(self):
+        from datetime import datetime, timedelta, timezone
+        from ez.acquisition import shared_until
+        with tempfile.TemporaryDirectory() as folder:
+            date = (datetime.now(timezone.utc) + timedelta(seconds=300)).strftime('%Y-%m-%dT%H:%M:%S%z')
+            session = Session([Response(429, headers={'X-RateLimit-Retry-After': date})])
+            root = Path(folder) / 'acquisition' / 's1'
+            Retriever(root, 's1', session=session, check_url=lambda u: None).request('https://api.core.ac.uk/v3/search/works/?q=x', 'core')
+            self.assertEqual(len(session.calls), 1)
+            self.assertTrue(298 < shared_until(root.parent)['api.core.ac.uk'] - time.time() < 302)
+
+    def test_the_few_questions_core_answers_are_kept_for_the_key_works(self):
+        for more, asks in (({}, False), ({'key': True}, True)):
+            with self.subTest(**more), tempfile.TemporaryDirectory() as folder, patch.dict('os.environ', {'EZRESEARCH_CORE_API_KEY': ''}):
+                retriever, asked = Retriever(folder, 's1', session=Session([]), check_url=lambda u: None), []
+                retriever.metadata = lambda url, provider: asked.append(provider) or {}
+                retriever.locations({'doi': '10.1/x', **more})
+                self.assertEqual(('core' in asked, 'openaire' in asked, 'core' in retriever.consulted), (asks, True, asks))
+
+    def test_a_repository_whose_page_is_filled_by_a_script_gives_the_file(self):
+        name = '9d960e1b-11a7-4234-b666-f4b00284ee19'
+        page = (f'<html><meta name="citation_pdf_url" content="https://inner.local:4000/bitstreams/{name}/download">'
+                f'<a href="/bitstreams/{name}/download">PDF</a></html>').encode()
+        with tempfile.TemporaryDirectory() as folder:
+            session = Session([Response(data=page), Response(404)])
+            retriever = Retriever(folder, 's1', session=session, check_url=lambda u: None)
+            retriever.acquire({'source_id': 's1'}, candidates=[('https://repository.example/items/1', 'openalex')])
+            self.assertEqual([url for url, _ in session.calls],
+                             ['https://repository.example/items/1', f'https://repository.example/server/api/core/bitstreams/{name}/content'])
+
+    def test_the_copies_the_agent_found_are_tried_without_asking_the_indexes_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            session = Session([Response(404)])
+            retriever = Retriever(folder, 's1', session=session, check_url=lambda u: None)
+            result = retriever.acquire({'source_id': 's1', 'doi': '10.1/x', 'pdf_url': 'https://closed.example/x.pdf', 'found_copies': ['https://author.example/x.pdf']})
+            self.assertEqual(([url for url, _ in session.calls], result['acquisition_status']), (['https://author.example/x.pdf'], 'manual_needed'))
+            self.assertEqual(retriever.history[0]['provider'], 'web')
+
     def test_redirect_cannot_revisit_a_host_that_already_denied_access(self):
         with tempfile.TemporaryDirectory() as folder:
             session = Session([Response(403), Response(302, headers={'Location': 'https://denied.example/paper'})])
@@ -178,7 +216,7 @@ class AcquisitionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             retriever = Retriever(folder, 's1')
             with patch.object(retriever, 'metadata', side_effect=metadata):
-                locations = retriever.locations({'doi': doi, 'pdf_url': 'https://direct.example/a.pdf'})
+                locations = retriever.locations({'doi': doi, 'key': True, 'pdf_url': 'https://direct.example/a.pdf'})
             self.assertIn(('https://repo.example/a.pdf', 'core'), locations)
             self.assertIn(('https://repository.example/fulltext', 'openaire'), locations)
             self.assertFalse(any('wrong.example' in u or 'closed.example' in u for u, _ in locations))
@@ -238,5 +276,5 @@ class AcquisitionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             retriever = Retriever(folder, 's1')
             with patch.object(retriever, 'metadata', side_effect=metadata):
-                candidates = retriever.locations({'doi': doi})
+                candidates = retriever.locations({'doi': doi, 'key': True})
             self.assertLess(next(i for i, (_, p) in enumerate(candidates) if p == 'core'), 5)

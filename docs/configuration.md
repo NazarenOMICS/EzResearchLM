@@ -19,7 +19,7 @@ repository root. Process environment variables win over `.env` values. Do not co
 - `NCBI_EMAIL` and `NCBI_API_KEY`: optional, for polite and faster PubMed requests.
 - `SEMANTIC_SCHOLAR_API_KEY`: optional. Without it Semantic Scholar often answers
   HTTP 429; EZ records that query as failed and continues with the other providers.
-- `EZRESEARCH_CORE_API_KEY`: optional, sent to the CORE API when an acquisition route uses it.
+- `EZRESEARCH_CORE_API_KEY`: optional, sent to the CORE API when an acquisition route uses it. Without it CORE answers about ten requests every ten minutes, so EZ asks it only for the key works.
 
 ## NotebookLM
 

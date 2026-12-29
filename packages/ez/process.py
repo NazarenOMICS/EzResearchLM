@@ -8,6 +8,25 @@ import tempfile
 import time
 
 
+HIDDEN = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
+
+
+def start_alone(command, **options):
+    """Start a process that outlives the caller, and without a window.
+
+    Not with DETACHED_PROCESS: with no console to inherit, the Python of a virtual environment, which starts another one, opened a window on the
+    person's screen and took them out of whatever they had in full screen (2026-12-29).
+    """
+    if os.name != 'nt':
+        return subprocess.Popen(command, start_new_session=True, **options)
+    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    try:
+        # Leaving the agent's job object, when it allows it, is what keeps the process alive after the agent's call.
+        return subprocess.Popen(command, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **options)
+    except OSError:
+        return subprocess.Popen(command, creationflags=flags, **options)
+
+
 @dataclass
 class Result:
     returncode: int
