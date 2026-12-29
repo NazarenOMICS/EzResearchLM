@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import re
 import unittest
@@ -125,7 +126,7 @@ class DesignTests(unittest.TestCase):
         file.write_text('\n'.join([f'{support.pair_key(name, self.sha(n))}: menciona' for n in ('taken', 'named', 'against')] + [
             f'{support.pair_key(name, self.sha("found"))}: halló | p2: {FOUND}',
             f'{support.pair_key(name, self.sha("second"))}: halló | p2: We found that the blue counter rose after two weeks of warm trials among 80 owners assigned at random.']), encoding='utf-8')
-        test_support.SupportTests.confirmed(support.review(self.root, 'p', verdicts=[file], reader='x'))
+        test_support.SupportTests.confirmed(support.review(self.root, 'p', verdicts=[file], reader='x'), came='sorteo')
         support.review(self.root, 'p', reader='y')
         second = 'p2: We found that the blue counter rose after two weeks of warm trials among 80 owners assigned at random.'
 
@@ -155,6 +156,53 @@ class DesignTests(unittest.TestCase):
         [row] = given['statements']
         self.assertEqual((row['by_study'], 'study' in row['found'][0]), ({'lo halló': '1 experimento', 'halló lo contrario': '1 experimento'}, False))
         self.assertEqual([article['study'] for article in given['articles'][row['found'][0]['citation']] if 'study' in article][0], 'experimento; no dice cuántos; medido')
+
+    def test_how_a_result_came_out_prevails_over_the_class_of_its_article(self):
+        from ez.library import project_sources
+        from ez.paragraph import compose, material
+        said, drew = 'We found that the blue counter rose after two weeks of warm trials.', 'In all, 80 owners were assigned at random to one of two rooms.'
+        self.paper('second', f'{said} {drew}')
+        self.load()
+        self.say()
+        name, file = support.digest(CLAIM)[:8], self.root / 'verdicts.txt'
+        file.write_text('\n'.join([f'{support.pair_key(name, self.sha(n))}: menciona' for n in ('taken', 'named', 'against', 'found')]
+                                  + [f'{support.pair_key(name, self.sha("second"))}: halló | p2: {said}']), encoding='utf-8')
+        held = support.load(self.root, 'p')
+
+        def told(came):
+            support.save(self.root, 'p', lambda record: (record.clear(), record.update(json.loads(json.dumps(held)))))
+            test_support.SupportTests.confirmed(support.review(self.root, 'p', verdicts=[file], reader='x'), came=came)
+            support.review(self.root, 'p', reader='y')
+            self.cards(second=f'experimento al azar | 80 dueños | medido | p2: {drew}')
+            [row] = material(self.root, 'p', project_sources(self.root, 'p'), None)['statements']
+            return row
+        self.assertEqual((told('sorteo')['by_study'], 'here' in told('sorteo')['found'][0]), ({'lo halló': '1 experimento al azar'}, False))
+        # The experiment drew lots, but not in the part that gave this.
+        row = told('medición')
+        self.assertEqual((row['by_study'], row['found'][0]['here']), ({'lo halló': '1 comparación sin sorteo'}, 'esta parte del estudio no se sorteó'))
+        self.assertIn('por sorteo', row['caution'])
+        # Nor is it told of the 80 that the whole article studied.
+        [problem] = compose(self.root, 'p', f'El contador azul sube en 80 dueños {row["found"][0]["marker"]}.', project_sources(self.root, 'p'), 'p', lambda doi: None)['problems']
+        self.assertIn('80 no está en la frase', problem)
+        value = compose(self.root, 'p', f'El contador azul sube {row["found"][0]["marker"]}.', project_sources(self.root, 'p'), 'p', lambda doi: None)
+        self.assertIn('. OJO: esta parte del estudio no se sorteó: …', Path(value['sheet']).read_text(encoding='utf-8'))
+        row = told('encuesta')
+        self.assertEqual(row['found'][0]['here'], 'es lo que respondieron las personas, no algo medido')
+        self.assertIn('Los que lo hallaron no lo midieron', row['caution'])
+
+    def test_what_was_confirmed_with_a_bare_yes_is_asked_again(self):
+        self.say()
+        self.judge(**self.ALL)
+        self.assertFalse(support.review(self.root, 'p').get('sheets'))
+        support.save(self.root, 'p', lambda record: [row.pop('came_from', None) for row in record['pairs'].values()])
+        [sheet] = support.review(self.root, 'p')['sheets']
+        self.assertTrue(Path(sheet).name.startswith('confirmar'))
+
+    def test_a_sentence_of_a_survey_is_told_apart_before_anyone_confirms_it(self):
+        for said, survey in (('90% respondents stated that it reduces the time', True), ('developers reported that they finished earlier', True),
+                             ('habitual users showed an estimated 55.9% speedup', False), ('we report that the time fell by 21%', False), ('participants completed the task faster', False)):
+            self.assertEqual(design.asked({'quote': said}), survey, said)
+        self.assertFalse(design.asked({'quote': '90% respondents stated it', 'came_from': 'measured'}))
 
     def test_one_study_alone_is_said(self):
         self.say()

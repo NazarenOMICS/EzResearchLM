@@ -90,24 +90,36 @@ De cada artículo tienes cómo empieza y qué concluye. De cada cosa que le atri
 o EN CONTRA de ella, y la frase en que se apoya, entre »« dentro de su página. Si con eso no alcanza, busca en {texts}\\<artículo>.txt, que
 lo trae entero, por página.
 
-Responde «sí» solo si las tres son ciertas:
+Antes de decidir mira, en esa página, cómo le salió eso al artículo, qué midió, en quién o en qué, y qué le salió: si es «sí» lo escribes, con sus
+palabras, en no más de treinta, y no con las de la afirmación. Un estudio puede tener varias partes (dos fases, un ensayo y una encuesta): di cómo salió ESE resultado y en
+cuántos, no la suma; si no queda claro, búscalo en el texto entero. Cómo salió es una de estas cuatro:
+   sorteo     repartieron al azar quién recibía qué y compararon
+   medición   lo midieron sin ese sorteo
+   encuesta   es lo que respondieron las personas
+   cálculo    un modelo, una simulación o el análisis de trabajos de otros
+Responde «sí» solo si las cuatro que siguen son ciertas:
 1. Es un resultado del propio artículo. Vale lo que midió, lo que calculó, lo que le dio un modelo o una simulación suyos y, si es una
-   revisión, lo que concluye de su propio análisis. No vale lo que cuenta de otros trabajos, lo que da por sabido ni lo que propone como
-   explicación posible.
+   revisión, lo que concluye de su propio análisis. No vale lo que cuenta de otros trabajos, lo que da por sabido, lo que propone como
+   explicación posible ni lo que aconseja o advierte.
 2. En lo que estudió se dan las condiciones que pone la afirmación (cuando…, si…, a igual…, los que…).
 3. A FAVOR: le salió lo que dice la afirmación. EN CONTRA: le salió lo opuesto, o que ese efecto no existe, no fue significativo o es
    despreciable. Lo tiene que decir el artículo, sin que lo deduzcas tú. Que haya estudiado un solo material o un solo rango no importa.
+4. Lo que midió es lo que nombra la afirmación, y en quienes ella nombra: si habla de lo que hace una persona, no lo prueba lo que hizo un
+   programa; si compara dos grupos, los tuvo que comparar; si compara lo que la gente cree con lo que pasó, tuvo que ver los dos.
+   Lo que las personas respondieron en una encuesta o una entrevista vale como resultado, aunque nadie lo haya medido: es «sí» y escribes
+   que lo respondieron. Si midió otra cosa que hace de medida de esa (cuánto entregan en vez de cuánto tardan), A FAVOR es «no, en
+   parte» y EN CONTRA es «sí», y escribes cuál midió.
 
 Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más:
-<xxxxxxxx>: sí   (si quedó A FAVOR)
-<xxxxxxxx>: sí, al revés   (si quedó EN CONTRA y le salió lo opuesto: donde la afirmación dice más, menos)
-<xxxxxxxx>: sí, sin efecto   (si quedó EN CONTRA y no halló diferencia, no fue significativa o es despreciable)
+<xxxxxxxx>: sí: <sorteo, medición, encuesta o cálculo>; <qué midió, en quién o en qué, y qué le salió>   (si quedó A FAVOR)
+<xxxxxxxx>: sí, al revés: <lo mismo>   (si quedó EN CONTRA y le salió lo opuesto: donde la afirmación dice más, menos)
+<xxxxxxxx>: sí, sin efecto: <lo mismo>   (si quedó EN CONTRA y no halló diferencia, no fue significativa o es despreciable)
 <xxxxxxxx>: no, cita: <de quién lo toma, o por qué no es suyo>
 <xxxxxxxx>: no, menciona: <qué condición no se da, o de qué habla en realidad>
 <xxxxxxxx>: no, en parte: <qué dice la afirmación que el artículo no muestra>
 Después responde solo cuántos «sí» y cuántos «no».
 '''
-CONFIRMED = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(s[ií])\b\W*(al rev[eé]s|sin efecto)?.*|no\W+(cita|menciona|en parte)\s*:?\s*(\S.*))', re.S | re.I)
+CONFIRMED = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(s[ií])\b\W*(al rev[eé]s|sin efecto)?\W*(.*)|no\W+(cita|menciona|en parte)\s*:?\s*(\S.*))', re.S | re.I)
 # What is cited as a study's own result, for or against, is what does most harm when it is not: one reader alone got one in four wrong (2026-12-28).
 HAS_TO_BE_CONFIRMED = ('found', 'contradicts')
 
@@ -418,7 +430,8 @@ def around(root, source, page, quote, before=BEFORE, after=AFTER):
 
 
 def pending(row):
-    return row['kind'] in HAS_TO_BE_CONFIRMED and not row.get('confirmed_by')
+    # What was confirmed with a bare yes is asked again: 9 of the 32 of one project did not hold when it had to say what was measured (2026-12-29).
+    return row['kind'] in HAS_TO_BE_CONFIRMED and not row.get('came_from')
 
 
 def confirmation(root, project, sources, record, names, label):
@@ -446,14 +459,22 @@ def confirm(record, line, reader):
     row = record['pairs'].get(match[1])
     if not row or not pending(row):
         raise ContractError(f'{match[1]} no está entre los que había que confirmar.')
+    came = re.match(r'(sorteo|medici[oó]n|encuesta|c[aá]lculo)\b\W*(.*)', match[4] or '', re.S | re.I)
+    if match[2] and not came:
+        raise ContractError(f'{match[1]}: después de «sí» di cómo salió: sorteo, medición, encuesta o cálculo; y qué midió.')
+    if match[2] and len(came[2].split()) < 4:
+        # A bare yes costs nothing: the seconds a program took to repair some code were confirmed as what it costs another programmer to change it (2026-12-29).
+        raise ContractError(f'{match[1]}: di qué midió, en quién o en qué, y qué le salió.')
     if match[2] and row['kind'] == 'contradicts':
         # «No significant change» told as «found the opposite» is a mistake that a thesis would repeat: 2 of the 3 against one statement (2026-12-28).
         if not match[3]:
             raise ContractError(f'{match[1]}: quedó EN CONTRA; di «sí, al revés» o «sí, sin efecto».')
         row['kind'] = 'contradicts' if match[3].casefold().startswith('al') else 'no_effect'
     row['confirmed_by'] = reader
-    if not match[2]:
-        less, why = match[4].casefold(), ' '.join(match[5].split())
+    if match[2]:
+        row.update(reason=' '.join(came[2].split()), came_from=design.CAME[design.plainly(came[1])])
+    else:
+        less, why = match[5].casefold(), ' '.join(match[6].split())
         for_it = row['kind'] == 'found'
         kind = {'cita': 'cites' if for_it else 'cites_against', 'menciona': 'mentions', 'en parte': 'partly' if for_it else 'unsure'}[less]
         row.update(first_read_as=row['kind'], kind=kind)
@@ -519,8 +540,9 @@ def standing(record, name):
             # The marker names this reading, not the page: a citation has to say what the article is being cited for.
             kinds.setdefault(row['kind'], []).append({**{k: row[k] for k in ('citation', 'page') if row.get(k)}, **({'marker': f'[EZ:{key}]'} if row.get('quote') else {}),
                                                       **{k: row[k] for k in ('quote', 'who', 'reason') if row.get(k)},
-                                                      **({'study': design.label(card)} if row['kind'] in design.OWN and (card := record.get('studies', {}).get(row['sha'])) else {})})
-    cards = {kind: [record.get('studies', {}).get(row['sha']) for row in rows if row and row['kind'] == kind] for kind in design.OWN if kind in kinds}
+                                                      **({'study': design.label(card)} if row['kind'] in design.OWN and (card := design.of_quote(record, row)) else {}),
+                                                      **({'here': how} if row['kind'] in design.OWN and (how := design.here(record, row)) else {})})
+    cards = {kind: [design.of_quote(record, row) for row in rows if row and row['kind'] == kind] for kind in design.OWN if kind in kinds}
     known = any(card for held in cards.values() for card in held)
     for kind, held in cards.items():
         # The ones that prove more go first: whoever writes takes the first ones.

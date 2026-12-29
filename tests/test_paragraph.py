@@ -82,7 +82,7 @@ class ParagraphTests(unittest.TestCase):
         self.assertTrue(value['references'][2].startswith('Zuñiga, J.-L. (2011). '))
         self.assertEqual(value['second_hand'][0]['read_in'], 'Pérez et al., 2011b')
         written = Path(value['file']).read_text(encoding='utf-8')
-        for part in (value['text'], '## Referencias', f'Pérez et al., 2011a, p. 2: lo halló. «{FOUND}»', 'Zuñiga, 2011, p. 2: halló lo contrario'):
+        for part in (value['text'], '## Referencias', f'Pérez et al., 2011a, p. 2: lo halló ({test_support.SEEN}). «{FOUND}»', 'Zuñiga, 2011, p. 2: halló lo contrario'):
             self.assertIn(part, written)
         self.assertNotIn('[EZ:', written)
         self.assertIn('volume = {7}', Path(value['file']).with_suffix('.bib').read_text(encoding='utf-8'))
@@ -151,13 +151,13 @@ class ParagraphTests(unittest.TestCase):
         self.assertEqual(value['unread'], 1)
         sheet = Path(value['sheet']).read_text(encoding='utf-8')
         names = re.findall(r'^\[([0-9a-f]{8})\] (\S+)', sheet, re.M)
-        self.assertEqual([who for _, who in names], ['Pérez', 'Zuñiga,', '(la'])
+        self.assertEqual([who for _, who in names], ['(la', 'Pérez', 'Zuñiga,'])
         target = Path(re.search(r'Escribe en (.+?\.txt) una línea', sheet)[1])
-        target.write_text(f'{names[0][0]}: fiel', encoding='utf-8')
+        target.write_text(f'{names[1][0]}: fiel', encoding='utf-8')
         text = re.sub(r'<(\w+)>', lambda m: support.pair_key(support.digest(CLAIM)[:8], self.sha(m[1])), text)
         again = lambda: paragraph.compose(self.root, 'p', text, library(self.root, 'p'), 'p', lookup, reader='x')
         self.assertEqual(again()['unread'], 1)
-        target.write_text(f'{names[1][0]}: no: no fue un experimento\n{names[2][0]}: no: nadie dice por qué', encoding='utf-8')
+        target.write_text(f'{names[2][0]}: no: no fue un experimento\n{names[0][0]}: no: nadie dice por qué', encoding='utf-8')
         [problem] = again()['problems']
         self.assertTrue(problem.endswith('la objeta: de Zuñiga, 2011, no fue un experimento; nadie dice por qué'), problem)
 
@@ -187,6 +187,41 @@ class ParagraphTests(unittest.TestCase):
         self.assertIn('no existe en este proyecto', self.refused(self.GOOD + ' Y más [EZ:00000000].'))
         self.assertIn('no es el marker de un estudio', self.refused(self.GOOD + ' Y más [EZ:qa1-1].'))
         self.assertIn('no cita ningún estudio', self.refused('El contador azul sube.'))
+        # It was moved to the end of the sentence before, which was then told to rest on a study it had nothing to do with.
+        self.assertIn('empieza una oración. Para nombrar al estudio en ella, [EZ:en texto', self.refused(self.GOOD + ' [EZ:<found>] midió además que sube.'))
+
+    def test_a_group_of_studies_cites_at_least_two(self):
+        against = ' En cambio, [EZ:en texto <against>] halló que no sube [EZ:<against>].'
+        self.assertIn('dice «Otros experimentos» y no cita a dos', self.refused('Otros experimentos hallaron lo mismo, y en uno subió de 12 a 30 [EZ:<found>].' + against))
+        # Who tells it of others can stand for several.
+        self.assertTrue(self.compose('Otros experimentos hallaron que sube [EZ:<found>, <taken>].' + against)['valid'])
+        self.assertTrue(self.compose('El contador azul sube [EZ:<found>], y lo repiten varios trabajos [EZ:<taken>].' + against)['valid'])
+        self.assertTrue(self.compose('En una revisión de otros estudios el contador azul sube [EZ:<found>].' + against)['valid'])
+
+    def test_a_reason_is_given_by_a_study_or_it_is_not_given(self):
+        self.assertIn('«se deben a» da una causa o una conclusión y no cita a nadie', self.refused(self.GOOD + ' Estas diferencias se deben a que no midieron lo mismo.'))
+        self.paper('cause', 'We measured that the blue counter rose from 3 to 5 units in our warm trials. It rose because the warm air dried its ink every single night.')
+        self.load()
+        support.review(self.root, 'p')
+        self.judge(cause='halló | p2: We measured that the blue counter rose from 3 to 5 units in our warm trials.')
+        text = self.GOOD + ' Sube porque el aire cálido le seca la tinta [EZ:<cause>].'
+        sheet = Path(self.compose(text, verdict=None)['sheet']).read_text(encoding='utf-8')
+        [name] = re.findall(r'^\[([0-9a-f]{8})\] \(por qué: «porque»\)$', sheet, re.M)
+        text = re.sub(r'<(\w+)>', lambda m: support.pair_key(support.digest(CLAIM)[:8], self.sha(m[1])), text)
+        target = Path(re.search(r'Escribe en (.+?\.txt) una línea', sheet)[1])
+
+        def read(line):
+            target.write_text(f'{name}: {line}', encoding='utf-8')
+            return paragraph.compose(self.root, 'p', text, library(self.root, 'p'), 'p', lookup, reader='x')
+        # «Faithful» alone is what a reader says without looking.
+        for line, said in (('fiel', 'copia la frase del estudio que da esa causa'), (f'fiel: {FOUND}', 'cuenta un resultado y no da una causa'),
+                           ('fiel: it rose because the moon was full over the cold town', 'no está en ninguno de sus estudios')):
+            self.assertIn(said, read(line)['rejected'][0])
+        ParagraphTests.read(self.compose(text, verdict=None)['sheet'], 'fiel')
+        with target.open('a', encoding='utf-8') as more:
+            more.write(f'\n{name}: fiel: It rose because the warm air dried its ink every single night.')
+        self.assertTrue(paragraph.compose(self.root, 'p', text, library(self.root, 'p'), 'p', lookup, reader='x')['ready'])
+        self.assertIn('la pone quien escribe', read('no: la pone quien escribe')['problems'][0])
 
     def test_the_two_sides_of_one_question_are_told_once(self):
         fall = 'El contador azul no sube a las dos semanas en ensayos cálidos.'

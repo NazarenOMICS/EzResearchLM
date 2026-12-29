@@ -33,38 +33,46 @@ ROLE = {'found': 'lo halló', 'partly': 'lo halló en parte', 'contradicts': 'ha
 SIDES = {'found': 'for', 'partly': 'for', 'cites': 'for', 'contradicts': 'against', 'no_effect': 'against', 'cites_against': 'against'}
 HOW = ('Escribe en un archivo el párrafo que responde, en prosa, solo con statements y según lo que use dice de cada una. Es un párrafo, de 150 a 250 palabras, y no un '
        'repaso de todo lo afirmado: usa las statements que responden la pregunta, cuenta cada hallazgo de un estudio una sola vez y ofrécele las demás a la persona; más largo, '
-       'solo si lo pide. Todo en su idioma, también los términos de los artículos. No escribas autores, años ni '
+       'solo si lo pide. Empieza por una oración sin cita que responda la pregunta en conjunto (la evidencia va para un lado, está dividida o no alcanza) y une los lados '
+       'con «en cambio» o «también»: es un párrafo, no una lista. Todo en su idioma, también los términos de los artículos. No escribas autores, años ni '
        'referencias: donde va una cita pon el marker del estudio, y EZ la escribe. «…aumenta la conductividad [EZ:a1b2c3d4, e5f6a7b8].» da «(García et al., '
        '2011; Li y Wu, 2015)»; «[EZ:en texto a1b2c3d4] hallaron que…» da «García et al. (2011)». Los que hallaron lo contrario van en su propia oración, con '
        'lo que hallaron, y los de no_effect también: no hallar diferencia no es hallar lo contrario. Si unos hallaron una cosa y '
        'otros otra, di con quiénes o con qué trabajó cada lado (está en quote, en reason o en study): suele ser lo que los separa. No cuentes '
        'votos («siete estudios contra tres»): di qué clase de estudio es cada uno de los que pesan (study, en articles), empezando por los primeros, que son los que más prueban, y '
-       'cumple caution. by_study dice cuántos de cada clase hay de cada lado. Sin study, dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase.')
+       'cumple caution. by_study dice cuántos de cada clase hay de cada lado. Sin study, dilo solo si lo dice su abstract, en articles. Cada oración dice lo que dice la frase (quote) de sus estudios, con sus condiciones, y nada más; una cifra va solo si está en esa frase. '
+       'Donde dice here, ese resultado no salió como dice la clase de su artículo: escríbelo según here y sin decir a cuántos. No expliques por qué difieren ni saques una conclusión si ningún estudio la dice, y si '
+       'escribes «otros estudios», pon el marker de cada uno.')
 
 LEFT_OUT = ('left_out son los que hallaron algo sobre lo mismo y el texto no nombra: si uno prueba más que otro que sí está (study), ponlo antes de que otro lo lea. ')
 
 READER = '''Encargo: compara cada oración de este texto con los estudios que cita, de a uno. No uses nada que sepas del tema ni abras otros
 archivos.
 
-Debajo de cada oración van sus estudios, cada uno con su [xxxxxxxx] y un trozo de la página, con la frase en que se apoya la cita entre »« .
-Más abajo está cómo empieza cada artículo. Una oración puede hablar de varios: para cada uno busca lo que dice DE ÉL y contesta tres cosas:
+Debajo de cada oración va un [xxxxxxxx] por la oración misma y después sus estudios, cada uno con su [xxxxxxxx] y un trozo de la página, con la frase
+en que se apoya la cita entre »« . Cada [xxxxxxxx] es de la ORACIÓN que tiene arriba: no le pongas lo que le falta a otra. Más abajo está cómo empieza cada artículo. Una oración puede hablar de varios: para cada uno busca lo que dice DE ÉL y contesta tres cosas:
 1. ¿Halló eso? La misma relación, en el mismo sentido, sobre lo mismo que midió, con sus condiciones y su cautela.
-2. ¿Es la clase de estudio que dice (experimento, encuesta, longitudinal, revisión…) y con esa gente o ese material? Míralo en CLASE, si la trae, y en cómo empieza.
-3. ¿La cifra es la suya y mide lo que la oración dice que mide?
+2. ¿Es la clase de estudio que dice (experimento, encuesta, longitudinal, revisión…) y con esa gente o ese material? Míralo en CLASE, si la trae, y en cómo empieza; lo que
+   dice OJO junto a su [xxxxxxxx] vale más.
+3. ¿La cifra es la suya y mide lo que la oración dice que mide? Si el estudio tuvo varias partes, cuántas personas son es de la parte que dio ese
+   resultado, no la suma.
 
 Es «fiel» si nada de lo que dice de él contradice lo que ves. Resumir, traducir y nombrar una cosa con otras palabras está bien, y un dato de
 contexto que no aparece en lo que tienes no alcanza para objetar.
 Es «no» si la oración dice más que el estudio: suma un hallazgo, lo invierte, lo lleva a casos que no estudió, lo afirma con más seguridad,
 pasa de «puede» a «es», de «se asocia» a «causa» o de lo que responden las personas a un efecto medido, cambia una cifra o lo que mide, le pone una clase de estudio que no es, o le da lo que
 dijo otro. En la que dice (la oración entera) mira lo que queda sin estudio, casi siempre al final: es «no» si explica, compara o concluye algo
-que ninguno de los suyos dice. En la que dice (sin cita), si cuenta un hallazgo que las demás no traen; si presenta, une o resume, es fiel.
+que ninguno de los suyos dice. No agrega nada si une o compara lo que ya está citado («en cambio», «halló lo contrario», «también»). En la que dice (por qué), la oración da una causa o saca una conclusión: es «fiel» solo si uno de sus estudios la dice,
+y entonces copias tal cual su frase, la que la da y no la que cuenta el resultado; si la pone quien escribe, es «no». En la que dice (sin cita), si cuenta un hallazgo que las demás no traen; si abre el tema, une o resume lo que dicen
+las demás («la evidencia está dividida»), es fiel.
 
 Escribe en {verdicts} una línea por cada [xxxxxxxx], con todos, y nada más:
 <xxxxxxxx>: fiel
+<xxxxxxxx>: fiel: <la frase copiada>   (solo en las que dicen (por qué))
 <xxxxxxxx>: no: <qué dice de más o distinto>
 Después responde solo cuántos leíste y cuántos son «no».
 '''
-READ = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(fiel)\b.*|no\s*[:,]\s*(\S.*))', re.S | re.I)
+READ = re.compile(r'\W*([0-9a-f]{8})\W*\s*:?\s*(?:(fiel)\b\W*(.*)|no\s*[:,]\s*(\S.*))', re.S | re.I)
 
 
 def initials(given):
@@ -147,7 +155,7 @@ def sentences(text):
     found = []
     for number, line in enumerate(text.splitlines()):
         # A marker written after the full stop belongs to the sentence that just ended.
-        line = re.sub(r'\s*([.!?])\s*(\[EZ:(?!\s*en texto)[^\]]*\])(?!\s*[.,;])', r' \2\1', line.strip())
+        line = re.sub(r'\s*([.!?])\s*(\[EZ:(?!\s*en texto)[^\]]*\])(?!\s*(?:[.,;]|[a-záéíóúñ]))', r' \2\1', line.strip())
         found += [(number, part) for part in re.split(r'(?<=[.!?])\s+(?=[^\W\d_]|[«"¿¡\[(])', line) if part]
     return found
 
@@ -162,6 +170,16 @@ def opposite(record, one, other):
     return one != other and len(both) > 1 and all(roles[one][sha] != roles[other][sha] for sha in both)
 
 
+# «Other experiments and comparisons also found reductions, and in a survey 90% (…) [one marker]»: the others were nobody's (2026-12-29).
+GROUP = re.compile(r'(?<!\bde )(?<!\bentre )\b(?:otr[oa]s|vari[oa]s|algun[oa]s|divers[oa]s|distint[oa]s|numeros[oa]s|much[oa]s|l[oa]s demás)\s+(?:\w+\s+)?(?:estudios|trabajos|experimentos|'
+                   r'comparaciones|encuestas|investigaciones|artículos|ensayos|revisiones|autores|simulaciones|modelos|mediciones)\b', re.I)
+# A reason, or a conclusion, is a finding too: «part of this variation is explained by the cost of using it» was said by none of the two it cited, and one of them
+# had found the opposite. The second reader had let it pass, because saying «faithful» costs nothing (2026-12-29).
+EXPLAINS = re.compile(r'\b(?:se explican?|explica(?:n|ría|rían|r|rse)?|se deben? a|debid[oa]s? a|a causa de|porque|por eso|gracias a|de ahí que|se atribuyen?|atribuyen?|'
+                      r'(?:lo que|lo cual|esto|eso) (?:sugiere|indica|muestra|demuestra))\b', re.I)
+REASON = re.compile(r'\b(?:because|due to|expla[in]\w*|attribut\w*|owing|caus\w+|driv(?:e|es|en|ing)|result(?:s|ed|ing)? (?:from|in)|le(?:d|ads?|ading) to|reasons?|therefore|thus|hence|'
+                    r'mediat\w*|accounts? for|contribut\w+|since|suggest\w*|indicat\w*|show\w*|as a consequence|consequently|porque|debid[oa]s? a|se deben? a|causa\w*|explica\w*|'
+                    r'atribu\w+|por lo tanto|sugier\w+|indica\w*|muestra\w*)\b', re.I)
 COUNTED = re.compile(r'\b(?:un solo|una sola|un único|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|\d+)\s+(?:estudios?|trabajos?|investigaci(?:ones|ón)|artículos?)\b', re.I)
 
 
@@ -194,11 +212,24 @@ def check(record, sources, late, text):
                     sides.setdefault(row['statement'], set()).add(SIDES[row['kind']])
             if any(len(side) > 1 for side in sides.values()):
                 problems.append(f'{mark}: en la misma cita van estudios que hallaron una cosa y estudios que hallaron la contraria. Sepáralos y di qué halló cada uno.')
+        if (first := MARK.match(sentence)) and not first[1].strip():
+            problems.append(f'{first[0]}: empieza una oración. Para nombrar al estudio en ella, [EZ:en texto {first[2]}]; si no, el marker va al final.')
         if BY_HAND.search(ANY_MARK.sub(' ', sentence)):
             problems.append(f'{short}: tiene una cita escrita a mano. Saca el autor y el año y pon el marker; para nombrarlo en la oración, [EZ:en texto <id>].')
+        prose = ANY_MARK.sub(' ', sentence)
+        if pairs and (group := GROUP.search(sentence)):
+            # A review, or who tells it of others, can stand for several.
+            after = {name for mark in MARK.finditer(sentence, group.end()) for name in re.split(r'\s*[,;]\s*', mark[2].lower())} & set(pairs)
+            rows_after = [record['pairs'][name] for name in after]
+            if len({row['sha'] for row in rows_after}) < 2 and not any(
+                    row['kind'] in ('cites', 'cites_against') or record.get('studies', {}).get(row['sha'], {}).get('kind') in ('sintesis', 'revision') for row in rows_after):
+                problems.append(f'{short}: dice «{group[0]}» y no cita a dos. Pon el marker de cada uno de los que lo hallaron, o saca esa parte.')
+        if not pairs and len(sentence) >= 40 and (why := EXPLAINS.search(prose)):
+            problems.append(f'{short}: «{why[0]}» da una causa o una conclusión y no cita a nadie. Pon el marker del estudio que la dice o sácala: cuenta con quiénes o '
+                            'con qué trabajó cada uno y deja que se vea.')
         if pairs:
             # How many were studied is on the card of the study, checked against its abstract: a writer had to take out «more than 10.000» (2026-12-28).
-            cards = [record.get('studies', {}).get(record['pairs'][name]['sha'], {}).get('who', '') for name in pairs]
+            cards = [(design.of_quote(record, record['pairs'][name]) or {}).get('who', '') for name in pairs]
             given = {figure.replace(',', '.') for said in [*cards, *(record['pairs'][name]['quote'] for name in pairs)] for figure in PRINTED.findall(said)}
             lost = [figure for figure in FIGURE.findall(ANY_MARK.sub(' ', sentence)) if figure.replace(',', '.') not in given]
             if lost:
@@ -238,7 +269,7 @@ def left_out(record, pairs):
             if row['statement'] in said and row['kind'] == kind and row['sha'] not in told:
                 kept.setdefault(row['sha'], (row, kind))
     cards = record.get('studies', {})
-    return [{'citation': row['citation'], 'role': ROLE[kind], 'about': record['statements'][row['statement']]['text'], **({'study': design.label(cards[sha])} if sha in cards else {})}
+    return [{'citation': row['citation'], 'role': ROLE[kind], 'about': record['statements'][row['statement']]['text'], **({'study': design.label(design.of_quote(record, row))} if sha in cards else {})}
             for sha, (row, kind) in sorted(kept.items(), key=lambda held: design.weight(cards.get(held[0])))]
 
 
@@ -259,8 +290,35 @@ def another_version(root, source):
 def parts(row):
     """[(id, study)] of a sentence: each study is judged on its own. With one verdict for a sentence of four, two models in three readings
     let pass that it called one of them by another kind of study (2026-12-28). And the sentence as a whole, for what it says that is
-    nobody's: «…, which would explain why it helps more in short tasks» closed a sentence of five faithful studies."""
-    return [*{digest([row['sentence'], study['sha'], study['quote']])[:8]: study for study in row['studies']}.items(), (row['id'], None)]
+    nobody's: «…, which would explain why it helps more in short tasks» closed a sentence of five faithful studies. A reason it gives is asked for apart."""
+    # Those two go first, beside their sentence: after the pages of its studies, a reader gave them the fault of the next one, and the writer
+    # took out the opening of the paragraph to be safe (2026-12-29).
+    return [(row['id'], None), *([(because(row), None)] if row.get('why') else []),
+            *{digest([row['sentence'], study['sha'], study['quote']])[:8]: study for study in row['studies']}.items()]
+
+
+def because(row):
+    return digest([row['sentence'], 'por qué', row['why']])[:8]
+
+
+def reason_given(root, sources, row, quote):
+    """What is wrong with the sentence that a reader copied as where a study gives that reason; None when it is there."""
+    from .answers import CHECKED, body_pages
+    from .local_pdf import locate
+    from .support import as_printed
+    from .vault import page_cache
+    quote = ' '.join(quote.strip().strip('«»"“”').split())
+    if not quote:
+        return 'copia la frase del estudio que da esa causa; si ninguno la da, es «no».'
+    if not REASON.search(quote):
+        return 'la frase que copiaste cuenta un resultado y no da una causa. Copia la que la da; si no la hay, es «no».'
+    for study in row['studies']:
+        source = sources[study['sha']]
+        body = body_pages(page_cache(root, source))
+        page, printed = as_printed(root, source, study['page'], quote)
+        if page in body and locate(printed, body, page)['level'] in CHECKED:
+            return None
+    return 'la frase que copiaste no está en ninguno de sus estudios. Cópiala tal cual; si no la hay, es «no».'
 
 
 def compared(root, project, record, rows, sources, key, reader=None, verdicts=None, show=False):
@@ -276,11 +334,13 @@ def compared(root, project, record, rows, sources, key, reader=None, verdicts=No
             lines = [line.strip() for line in source.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
         except (OSError, UnicodeDecodeError):
             raise ContractError(f'No se puede leer {source}: ¿el lector lo escribió?') from None
-        known = {name for row in rows for name, _ in parts(row)}
+        known, reasons = {name for row in rows for name, _ in parts(row)}, {because(row): row for row in rows if row.get('why')}
         for line in lines:
             match = READ.fullmatch(line)
-            if match and match[1] in known:
-                given[match[1]] = {'state': 'faithful' if match[2] else 'differs', **({} if match[2] else {'reason': ' '.join(match[3].split())}),
+            if match and match[2] and match[1] in reasons and (lacks := reason_given(root, sources, reasons[match[1]], match[3])):
+                wrong.append(f'{match[1]}: {lacks}')
+            elif match and match[1] in known:
+                given[match[1]] = {'state': 'faithful' if match[2] else 'differs', **({} if match[2] else {'reason': ' '.join(match[4].split())}),
                                    'reader': ' '.join(reader.split()), 'read_at': now()}
             else:
                 wrong.append(f'«{line[:60]}» ' + ('es de una oración que ya no está en el borrador.' if match else 'no tiene la forma del encargo.'))
@@ -289,7 +349,7 @@ def compared(root, project, record, rows, sources, key, reader=None, verdicts=No
     held, readings = record.get('sentences', {}), {}
     for row in rows:
         said = [(held[name], study) for name, study in parts(row) if name in held]
-        wrongly = [(reading['reason'], study) for reading, study in said if reading['state'] == 'differs']
+        wrongly = sorted(((reading['reason'], study) for reading, study in said if reading['state'] == 'differs'), key=lambda row: row[1] is None)
         if len(said) == len(parts(row)):
             readings[row['id']] = {'state': 'differs' if wrongly else 'faithful', 'reader': ', '.join(dict.fromkeys(reading['reader'] for reading, _ in said)),
                                    'reason': '; '.join((f'de {study["citation"]}, ' if study else '') + reason for reason, study in wrongly)}
@@ -300,8 +360,9 @@ def compared(root, project, record, rows, sources, key, reader=None, verdicts=No
         sheet.write_text(
             READER.format(verdicts=target) + '\n\nORACIONES\n\n'
             + '\n\n'.join('\n'.join([f'ORACIÓN: {row["sentence"]}', *(
-                f'[{name}] {study["citation"]}, p. {study["page"]}, {study["role"]}' + (f' ({study["detail"]})' if study.get('detail') else '') + ': '
-                + around(root, sources[study['sha']], study['page'], study['quote']) if study else f'[{name}] ({"la oración entera" if row["studies"] else "sin cita"})' for name, study in parts(row))])
+                f'[{name}] {study["citation"]}, p. {study["page"]}, {study["role"]}' + (f' ({study["detail"]})' if study.get('detail') else '') + (f'. OJO: {study["here"]}' if study.get('here') else '') + ': '
+                + around(root, sources[study['sha']], study['page'], study['quote']) if study else f'[{name}] (por qué: «{row["why"]}»)' if row.get('why') and name == because(row)
+                else f'[{name}] ({"la oración entera" if row["studies"] else "sin cita"})' for name, study in parts(row))])
                 for row in left)
             + '\n\nCÓMO EMPIEZA CADA ARTÍCULO\n\n' + '\n\n'.join(f'{name}: ' + (f'CLASE: {design.label(card)}. ' if (card := record.get('studies', {}).get(sha)) else '')
                                                               + opening(sources[sha], page_cache(root, sources[sha])) for sha, name in starts.items()) + '\n', encoding='utf-8')
@@ -358,7 +419,12 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
         row = record['pairs'][name]
         detail = row.get('reason') or row.get('who')
         return {'citation': ', '.join(filter(None, names[row['sha']])), 'sha': row['sha'], 'page': row['page'], 'role': ROLE[row['kind']], 'quote': row['quote'],
-                **({'detail': detail} if detail else {}), **({'study': design.label(card)} if (card := record.get('studies', {}).get(row['sha'])) else {})}
+                **({'detail': detail} if detail else {}), **({'here': how} if (how := design.here(record, row)) else {}), **({'study': design.label(card)} if (card := design.of_quote(record, row)) else {})}
+
+    def reason_of(sentence, held):
+        """The words with which a sentence gives a reason that is not already what its statement says."""
+        why = held and EXPLAINS.search(ANY_MARK.sub(' ', sentence))
+        return why[0] if why and not any(EXPLAINS.search(record['statements'][record['pairs'][name]['statement']]['text']) for name in held) else None
     lines, trace = {}, []
     for number, sentence, held in rows:
         told = {record['pairs'][name]['sha'] for mark in MARK.finditer(sentence) if mark[1].strip() for name in re.split(r'\s*[,;]\s*', mark[2].lower())}
@@ -367,7 +433,8 @@ def compose(root, project, text, sources, label, lookup, title=None, reader=None
         lines.setdefault(number, []).append(written)
         if held or len(sentence) >= 40 and not sentence.startswith(('#', '>', '|')):
             # With its studies: if one of them is read again and says something else, the sentence is compared again.
-            trace.append({'id': digest([sentence, [[name, record['pairs'][name]['quote']] for name in held]])[:8], 'sentence': written, 'studies': [study(name) for name in held]})
+            trace.append({'id': digest([sentence, [[name, record['pairs'][name]['quote']] for name in held]])[:8], 'sentence': written, 'studies': [study(name) for name in held],
+                          **({'why': why} if (why := reason_of(sentence, held)) else {})})
     used, without = sorted({record['pairs'][name]['statement'] for name in pairs}), left_out(record, pairs)
     key = digest([label, used])[:8]
     readings, left, sheet, target, wrong = compared(root, project, record, trace, by_hash, key, reader, verdicts, show)
@@ -458,7 +525,7 @@ def material(root, project, sources, names):
             about.setdefault(cite(source), []).append({'title': source.get('title'), **({'study': design.label(card)} if card else {'abstract': abstract(page_cache(root, source), 800)})})
     # Once per article, and of who takes it from someone else only from whom: what does not fit in one answer of the agent's tool (30.000 characters) it
     # cuts with a script of its own, and what it cut was the kind of study and the caution (2026-12-28).
-    rows = [{k: [{x: y for x, y in study.items() if x != ('study' if k in design.OWN else 'quote') or not set(design.OWN) & set(row)} for study in v]
+    rows = [{k: [{x: y for x, y in study.items() if x != 'page' and (x != ('study' if k in design.OWN else 'quote') or not set(design.OWN) & set(row))} for study in v]
              if k in ROLE else v for k, v in row.items()} for row in rows]
     return {'kind': 'draft_material', 'statements': rows, 'articles': dict(sorted(about.items())), 'use': {state: USE[state] for state in dict.fromkeys(row['state'] for row in rows)},
             **({'not_ready': waiting} if waiting else {}),

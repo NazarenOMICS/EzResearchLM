@@ -24,6 +24,8 @@ NAMED = 'The blue counter is a familiar object in warm trials and nobody has cou
 OTHER = 'A purple kettle boils quickly in a different fictional village with narrow streets.'
 CLAIM = 'El contador azul sube a las dos semanas en ensayos cálidos.'
 TERMS = 'blue counter rose after two weeks; blue counter warm trials'
+# What a second reader has to write to confirm a finding.
+SEEN = 'contó las unidades de los contadores de una sala y vio cuántas eran'
 
 
 class SupportTests(unittest.TestCase):
@@ -52,7 +54,7 @@ class SupportTests(unittest.TestCase):
         return support.review(self.root, 'p', run, answer, say=self.file, **more)
 
     @staticmethod
-    def confirmed(value, line='sí'):
+    def confirmed(value, line='sí', came='medición'):
         """Whether what is left is to confirm, with every finding confirmed by a second reader and every study told apart."""
         if not value.get('sheets') or not Path(value['sheets'][0]).name.startswith(('confirmar', 'estudios')):
             return False
@@ -62,7 +64,7 @@ class SupportTests(unittest.TestCase):
                 SupportTests.studied(text)
                 continue
             Path(re.search(r'Escribe en (.+?\.txt) una línea', text)[1]).write_text(
-                '\n'.join(f'{name}: ' + ('sí, al revés' if line == 'sí' and against else line) for name, against in
+                '\n'.join(f'{name}: ' + ('sí, al revés' if line == 'sí' and against else line) + (f': {came}; {SEEN}' if line.startswith('sí') else '') for name, against in
                           re.findall(r'^\[([0-9a-f]{8})\].*\n.*quedó (?:A FAVOR|(EN CONTRA))', text, re.M)), encoding='utf-8')
         return True
 
@@ -312,7 +314,7 @@ class SupportTests(unittest.TestCase):
         contract = {'question': {'original': '¿Subió?'}, 'scope': [{'id': 'sq1', 'question': '¿Subió?'}]}
         report = report_markdown(answer, contract, {'run_id': 'ez-1'}, support.of_run(self.root, 'p', support.digest('p')[:8]))
         self.assertIn('**Hay estudios a favor y en contra**: 1 lo halló, 1 halló lo contrario, 1 lo toma de otro.', report)
-        self.assertRegex(report, r'Lo halló: .*, p\. 2: «We measured')
+        self.assertRegex(report, r'Lo halló: .*, p\. 2 \(' + SEEN + r'\): «We measured')
         self.assertIn('no los cites para esto', report)
         self.assertNotIn('Qué se puede afirmar', report_markdown(answer, contract, {'run_id': 'ez-1'}))
 
@@ -328,6 +330,15 @@ class SupportTests(unittest.TestCase):
         target.write_text(written.replace(f'{name}: sí, al revés', f'{name}: sí'), encoding='utf-8')
         value = support.review(self.root, 'p', reader='segundo lector')
         self.assertIn('«sí, al revés» o «sí, sin efecto»', value['rejected'][0])
+        # Nor does it say what was measured, and that is where a reader sees that it was something else.
+        self.confirmed(value, 'sí, sin efecto')
+        target.write_text(f'{name}: sí, sin efecto', encoding='utf-8')
+        value = support.review(self.root, 'p', reader='segundo lector')
+        self.assertIn('di cómo salió: sorteo, medición, encuesta o cálculo', value['rejected'][0])
+        self.confirmed(value, 'sí, sin efecto')
+        target.write_text(f'{name}: sí, sin efecto: medición; no subió', encoding='utf-8')
+        value = support.review(self.root, 'p', reader='segundo lector')
+        self.assertIn('di qué midió, en quién o en qué, y qué le salió', value['rejected'][0])
         self.confirmed(value, 'sí, sin efecto')
         [row] = support.review(self.root, 'p', reader='segundo lector')['statements']
         self.assertEqual((row['state'], row['count']), ('disputed', '1 lo halló, 1 no halló ese efecto, 1 lo toma de otro'))

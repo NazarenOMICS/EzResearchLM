@@ -171,6 +171,38 @@ def read(root, sources, known, line):
     return source['content_sha256'], {'kind': kind, 'who': who, 'how': how, 'page': checked['page'], 'quote': checked['quote']}
 
 
+ASKED = re.compile(r"\b(?:respondents?|interviewees?|encuestad[oa]s?|entrevistad[oa]s?)\b|\bself-(?:report|assess)|"
+                   r"\b(?:participants?|developers?|users?|employees?|workers?|students?|engineers?|managers?|they)\b[^.;,]{0,25}\b(?:said|stated|felt|agreed|reported (?:that|feeling|being)|describe)\b", re.I)
+
+
+# How a result came out, told by whoever confirms it. The class is of the article, and an article can draw lots in one part and not in another.
+IN_PART = 'a cuántos en esta parte, sin confirmar'
+CAME = {'sorteo': 'draw', 'medicion': 'measured', 'encuesta': 'asked', 'calculo': 'computed'}
+
+
+def asked(row):
+    """Whether what is cited of a study is what people answered, whatever else the study measured."""
+    return row['came_from'] == 'asked' if row.get('came_from') else bool(ASKED.search(row.get('quote') or ''))
+
+
+def of_quote(record, row):
+    """The card of the study a reading is of, for the result it is cited for. «90% respondents stated that (…) reduces the time» came from a trial that also measured,
+    and a 30.7% reduction, from the part of a randomized experiment of which its authors say that it «was not randomized (…) and do[es] not support causal claims» (2026-12-29)."""
+    card = record.get('studies', {}).get(row['sha'])
+    # How many they were is of the whole article too: 151 in two phases, and 76 in the one that gave the result.
+    if card and card['how'] == 'medido' and asked(row):
+        return {**card, 'how': 'dicho', 'who': IN_PART}
+    if card and card['kind'] == 'experimento al azar' and row.get('came_from') == 'measured':
+        return {**card, 'kind': 'comparacion', 'who': IN_PART}
+    return card
+
+
+def here(record, row):
+    """What to say of a result that did not come out as the class of its article says."""
+    card, its = record.get('studies', {}).get(row['sha']), of_quote(record, row)
+    return None if card == its else 'es lo que respondieron las personas, no algo medido' if its['how'] != card['how'] else 'esta parte del estudio no se sorteó'
+
+
 def label(card):
     """«experimento al azar; 1.612 empleados de una empresa; medido»."""
     return '; '.join(filter(None, (SHOWN[card['kind']][0], card['who'], MEASURED[card['how']])))

@@ -2789,3 +2789,27 @@ las respuestas de Haiku). La primera medición dio 37 de 41 clases iguales y mos
 - **Vueltas perdidas.** La frase se busca en todo el artículo aunque falte la página, y con menos rigor en la copia: lo que se guarda es siempre el texto del artículo.
 
 Lo que sigue fallando: un modelo con datos ajenos quedó como experimento, y en uno con diarios de los participantes se dio por medido lo que respondieron. Costó 0,32 USD y unos 2 minutos y medio en dos vueltas.
+
+## 2026-12-29 — Aprobar le cuesta al lector: cómo salió cada resultado y quién dice cada causa
+
+El párrafo citado se probó en un segundo tema (asistentes de IA y programadores, 16 artículos; agente nuevo que solo tenía la guía, Sonnet). El primero pasó todos los controles y tenía dos cosas
+que ningún estudio decía: «otros experimentos y comparaciones hallaron también reducciones», sin citar a ninguno, y «parte de esta variación se explica por los costos propios del uso». La hoja
+ya le pedía al lector que objetara eso, y contestó «fiel». Es el mismo defecto en los dos controles: **si aprobar es una palabra, el lector aprueba sin mirar.**
+
+- **Un grupo de estudios cita al menos a dos** (`GROUP`). Lo rechaza EZ, sin lector. En los párrafos ya escritos no marca ninguna otra oración con citas.
+- **Una causa o una conclusión se pregunta aparte** (`EXPLAINS`, línea «por qué» de la hoja) y solo pasa con la frase del estudio que la da, copiada y buscada en sus páginas (`reason_given`). Sin cita se
+  rechaza. El mismo lector, en la misma hoja, puso «fiel» a la oración entera y «no» a esta línea.
+- **Confirmar un hallazgo pide decir cómo salió, qué se midió y en quién.** Los 32 hallazgos del tema estaban confirmados con un «sí»; al tener que escribirlo cayeron, entre otros, los segundos que
+  tardó *un programa* en reparar código, citados como lo que le cuesta a otro programador, y una advertencia sobre novatos que nadie midió. En teletrabajo objetó 3 de 17, y las tres con razón.
+  Una primera versión descartaba las encuestas por no ser mediciones: valen, y se dice que es lo que respondieron.
+- **La clase es del artículo; el resultado puede no salir de ahí** (`came_from`, `design.of_quote`, `here`). Un 30,7 % se contaba entre los experimentos al azar y venía de la fase de la que sus autores dicen
+  que no fue sorteada y no permite hablar de causas. También un 90 % de encuestados figuraba como medido. En esos casos no vale la cifra de personas del artículo entero (151, y en esa fase 76).
+- **Lo confirmado antes con un «sí» solo se vuelve a preguntar**, una vez, al mirar el proyecto.
+- El código de la oración entera va pegado a su oración: lejos, un lector le puso a una el defecto de la siguiente y el agente borró la apertura. La guía pide ahora una primera oración que responda.
+- Un marker al comienzo de una oración ya no se pasa a la anterior: se rechaza y se dice cómo nombrar al estudio.
+
+El último párrafo (196 s y 0,52 USD, contra 206 s y 0,46 USD del primero) abre con la respuesta, separa los dos lados, llama observacional al que lo es y no da causas. Confirmar de nuevo los hallazgos del tema
+costó 0,63 USD y 6 minutos y medio, una sola vez por proyecto.
+
+**Lo que no se sabe.** Todo se ajustó y se miró con estos dos temas y lo revisó quien hizo el cambio, sin lector a ciegas. El lector que compara oraciones no vio el 151 en dos lecturas: lo frena la regla, y
+solo cuando quien confirma dijo que esa parte no se sorteó. Si dice «sorteo» de algo que no lo fue, pasa.

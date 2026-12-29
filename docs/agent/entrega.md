@@ -83,7 +83,9 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
    un guion de menos o de la página vecina la corrige EZ con el texto de la página.
 5. Trae otra vez `sheets`: lo que un solo lector dio como hallazgo, a favor o en contra, lo confirma otro antes de citarlo. Dáselas
    a subagentes nuevos de un modelo intermedio, no al que leyó ni al más económico: son pocas y deciden qué se cita. De los que quedaron
-   en contra dice además si les salió al revés o si no hallaron ese efecto: en una tesis no es lo mismo. Con ellas pueden venir hojas `estudios-…`,
+   en contra dice además si les salió al revés o si no hallaron ese efecto: en una tesis no es lo mismo. Para decir que sí tiene que escribir cómo
+   salió ese resultado (sorteo, medición, encuesta o cálculo), qué se midió y en quién; un «sí» solo vuelve en `rejected`. Lo que se había confirmado
+   sin decirlo se pregunta otra vez, una sola. Con ellas pueden venir hojas `estudios-…`,
    que preguntan una sola vez por artículo qué clase de estudio es: esas las puede leer el modelo más económico. Repite el paso 4. Mientras haya `sheets`, falta leer.
 6. Escribe la respuesta con `statements`, cada una según su `state`:
 
@@ -100,7 +102,8 @@ que nombra el tema al pasar no respalda nada. Por eso, **antes de responderle a 
 
 **No decidas por cuántos.** Siete encuestas y un experimento no se suman: cada estudio trae en `study` qué hicieron sus autores (experimento al azar, comparación sin sorteo,
 encuesta, revisión…), a quiénes y si lo midieron o es lo que responden las personas, y van primero los que más prueban. `by_study` da la cuenta de cada lado, y
-`caution`, lo que esos estudios no permiten decir: cúmplelo al escribir. EZ no pone nota ni mira la revista; cuánto vale cada clase en su campo lo decide la
+`caution`, lo que esos estudios no permiten decir: cúmplelo al escribir. La clase es del artículo; si un resultado no salió así (una fase sin sortear, una
+encuesta dentro de un ensayo), lo dice `here` y vale más. EZ no pone nota ni mira la revista; cuánto vale cada clase en su campo lo decide la
 persona, así que dile de qué clase es cada uno. «A cuántos, sin confirmar» quiere decir que el lector no lo pudo mostrar, no que el artículo no lo diga.
 
 Los de `mentions` no se citan aunque NotebookLM los haya puesto; `cites_against` son los que cuentan que otro halló lo contrario. Di que lo leyó un lector automático, no una persona. Para
